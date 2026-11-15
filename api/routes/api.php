@@ -160,6 +160,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/card-categories/{id}',    [CardCategoryController::class, 'update']);
         Route::delete('/card-categories/{id}', [CardCategoryController::class, 'destroy']);
         Route::get('/card-stock',                     [CardStockController::class, 'index']);
+        Route::get('/card-stock/available',           [CardStockController::class, 'available']);
         Route::post('/card-stock/restock',            [CardStockController::class, 'restock']);
         Route::delete('/card-stock/movements/{id}',   [CardStockController::class, 'destroyMovement']);
         Route::get('/card-purchases',                 [CardStockController::class, 'purchases']);

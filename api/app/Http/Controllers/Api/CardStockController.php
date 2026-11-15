@@ -31,6 +31,18 @@ class CardStockController extends BaseApiController
         return response()->json(['stock' => $stocks, 'movements' => $movements]);
     }
 
+    // GET /api/admin/card-stock/available  — {category_id: qty, ...}
+    public function available()
+    {
+        $this->requireAdmin();
+        $rows = DB::table('card_stock')->get(['category_id', 'qty']);
+        $map  = [];
+        foreach ($rows as $r) {
+            $map[$r->category_id] = (int) $r->qty;
+        }
+        return response()->json($map);
+    }
+
     // POST /api/admin/card-stock/restock
     public function restock(Request $request)
     {

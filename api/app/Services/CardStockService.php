@@ -18,9 +18,19 @@ class CardStockService
         }
     }
 
-    /** Deduct qty from a category's stock. */
+    /** Return current stock qty for a category (0 if no row). */
+    public function getStock(int $catId): int
+    {
+        return (int) DB::table('card_stock')->where('category_id', $catId)->value('qty');
+    }
+
+    /** Deduct qty from a category's stock. Throws if insufficient. */
     public function deductStock(int $catId, int $qty): void
     {
+        $available = $this->getStock($catId);
+        if ($available < $qty) {
+            throw new \RuntimeException("المخزون غير كافٍ. المتاح: {$available}، المطلوب: {$qty}.");
+        }
         DB::table('card_stock')->where('category_id', $catId)->decrement('qty', $qty);
     }
 

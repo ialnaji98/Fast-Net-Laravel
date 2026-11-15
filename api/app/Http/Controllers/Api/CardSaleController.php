@@ -68,24 +68,35 @@ class CardSaleController extends BaseApiController
         $providerCost = round($qty * $faceValue * $providerPct / 100, 2);
         $grossProfit  = round($net - $providerCost, 2);
 
-        $id = DB::table('card_sales')->insertGetId([
-            'category_id'        => $cat->id,
-            'distributor_id'     => $request->distributor_id ? (int) $request->distributor_id : null,
-            'qty'                => $qty,
-            'sheets'             => $sheets,
-            'sheet_price'        => $sheetPrice,
-            'face_value'         => $faceValue,
-            'provider_share_pct' => $providerPct,
-            'net'                => $net,
-            'provider_cost'      => $providerCost,
-            'gross_profit'       => $grossProfit,
-            'day'                => $this->str($request->day),
-            'note'               => $this->str($request->note ?? ''),
-            'created_at'         => D::now(),
-        ]);
+        // Verify stock before committing anything
+        $available = $this->stock->getStock($cat->id);
+        if ($available < $qty) {
+            return response()->json([
+                'error'     => "المخزون غير كافٍ. المتاح: {$available} بطاقة، المطلوب: {$qty}.",
+                'available' => $available,
+            ], 422);
+        }
 
-        $this->stock->deductStock($cat->id, $qty);
-        $this->stock->addMovement($cat->id, 'out', $qty, 'sale', $id, 'بيع');
+        $id = DB::transaction(function () use ($cat, $qty, $sheets, $sheetPrice, $faceValue, $providerPct, $net, $providerCost, $grossProfit, $request) {
+            $id = DB::table('card_sales')->insertGetId([
+                'category_id'        => $cat->id,
+                'distributor_id'     => $request->distributor_id ? (int) $request->distributor_id : null,
+                'qty'                => $qty,
+                'sheets'             => $sheets,
+                'sheet_price'        => $sheetPrice,
+                'face_value'         => $faceValue,
+                'provider_share_pct' => $providerPct,
+                'net'                => $net,
+                'provider_cost'      => $providerCost,
+                'gross_profit'       => $grossProfit,
+                'day'                => $this->str($request->day),
+                'note'               => $this->str($request->note ?? ''),
+                'created_at'         => D::now(),
+            ]);
+            $this->stock->deductStock($cat->id, $qty);
+            $this->stock->addMovement($cat->id, 'out', $qty, 'sale', $id, 'بيع');
+            return $id;
+        });
 
         return response()->json(['id' => $id, 'net' => $net, 'gross_profit' => $grossProfit]);
     }

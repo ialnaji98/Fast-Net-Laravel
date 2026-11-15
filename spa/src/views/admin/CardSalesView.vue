@@ -67,10 +67,17 @@
                 <select v-model="form.category_id" @change="onCatChange">
                   <option value="">— اختر —</option>
                   <option v-for="c in cats" :key="c.id" :value="c.id">
-                    {{ c.name }} (₪{{ c.price }} · {{ c.sheet_size }} بطاقة/ورقة)
+                    {{ c.name }} (₪{{ c.price }} · {{ c.sheet_size }} بطاقة/ورقة · متاح: {{ stockMap[c.id] ?? 0 }})
                   </option>
                 </select>
               </label>
+
+              <!-- Stock indicator -->
+              <div v-if="availableQty !== null" :class="['stock-badge', stockInsufficient ? 'bad' : 'ok']">
+                <span v-html="icon(stockInsufficient ? 'warn' : 'check', 15)" />
+                المتاح في المخزون: <b>{{ availableQty }}</b> بطاقة
+                <span v-if="stockInsufficient"> — المطلوب {{ form.qty }} بطاقة (نقص {{ form.qty - availableQty }})</span>
+              </div>
 
               <!-- Distributor -->
               <label>الموزع
@@ -121,7 +128,10 @@
             </div>
           </div>
           <footer>
-            <button class="btn primary" @click="add" :disabled="saving || !form.category_id">
+            <div v-if="stockInsufficient" style="color:var(--danger);font-size:13px;margin-bottom:8px">
+              المخزون غير كافٍ — لا يمكن إتمام البيع
+            </div>
+            <button class="btn primary" @click="add" :disabled="saving || !form.category_id || stockInsufficient">
               {{ saving ? 'جاري…' : 'حفظ' }}
             </button>
           </footer>
@@ -145,6 +155,7 @@ const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const cats = ref([]); const distributors = ref([])
 const showAdd = ref(false)
 const providerSharePct = ref(40)
+const stockMap = ref({}) // category_id => qty
 
 const form = ref({
   category_id: '', distributor_id: '',
@@ -169,6 +180,8 @@ const summary = computed(() => ({
 
 function getSelectedCat() { return cats.value.find(c => c.id == form.value.category_id) }
 function getSelectedDist() { return distributors.value.find(d => d.id == form.value.distributor_id) }
+const availableQty = computed(() => form.value.category_id ? (stockMap.value[form.value.category_id] ?? 0) : null)
+const stockInsufficient = computed(() => availableQty.value !== null && form.value.qty > availableQty.value)
 
 function calcPreview() {
   const cat = getSelectedCat()
@@ -232,14 +245,19 @@ async function add() {
   saving.value = true
   try {
     await api('/admin/cards', { method:'POST', data: form.value })
-    toast('تم تسجيل البيع'); showAdd.value = false; load()
+    toast('تم تسجيل البيع'); showAdd.value = false
+    loadStock(); load()
   } catch (e) { fail(e) } finally { saving.value = false }
 }
 
 async function del(s) {
   if (!confirm(`حذف بيعة ${s.category_name} × ${s.qty}؟`)) return
-  try { await api(`/admin/cards/${s.id}`, { method:'DELETE' }); toast('تم الحذف'); load() }
+  try { await api(`/admin/cards/${s.id}`, { method:'DELETE' }); toast('تم الحذف'); loadStock(); load() }
   catch (e) { fail(e) }
+}
+
+async function loadStock() {
+  try { stockMap.value = await api('/admin/card-stock/available') } catch {}
 }
 
 onMounted(async () => {
@@ -249,10 +267,11 @@ onMounted(async () => {
       api('/admin/distributors'),
       api('/admin/settings'),
     ])
-    cats.value         = c.rows || []
-    distributors.value = d.rows || []
+    cats.value             = c.rows || []
+    distributors.value     = d.rows || []
     providerSharePct.value = +(s.provider_share_pct || 40)
   } catch {}
+  loadStock()
   load()
 })
 </script>
@@ -271,4 +290,9 @@ onMounted(async () => {
 .profit-row.total { padding-top:8px; border-top:1px solid var(--line); font-size:15px; font-weight:700; }
 .profit-row .ok  { color:var(--ok); }
 .profit-row .neg { color:var(--danger); }
+
+.stock-badge { display:flex; align-items:center; gap:7px; padding:9px 13px; border-radius:10px; font-size:13.5px; font-weight:500; }
+.stock-badge.ok  { background:var(--ok-soft);     color:var(--ok); }
+.stock-badge.bad { background:var(--danger-soft); color:var(--danger); }
+.stock-badge b   { font-weight:700; }
 </style>
