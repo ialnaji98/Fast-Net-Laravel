@@ -10,6 +10,7 @@ return new class extends Migration {
             $table->string('phone', 20)->default('');
             $table->string('notes', 500)->default('');
             $table->decimal('opening_balance', 10, 2)->default(0);
+            $table->decimal('sheet_price', 10, 2)->default(0); // default sheet price for this distributor
             $table->boolean('active')->default(true);
             $table->bigInteger('created_at');
         });

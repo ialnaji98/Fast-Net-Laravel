@@ -70,6 +70,7 @@ class DistributorController extends BaseApiController
             'name'            => $this->str($request->name),
             'phone'           => $this->str($request->phone ?? ''),
             'opening_balance' => $this->num($request->opening_balance ?? 0),
+            'sheet_price'     => $this->num($request->sheet_price ?? 0),
             'notes'           => $this->str($request->notes ?? ''),
             'created_at'      => D::now(),
         ]);
@@ -85,6 +86,7 @@ class DistributorController extends BaseApiController
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
         }
         if ($request->has('opening_balance')) $data['opening_balance'] = $this->num($request->opening_balance);
+        if ($request->has('sheet_price'))     $data['sheet_price']     = $this->num($request->sheet_price ?? 0);
         DB::table('distributors')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
     }

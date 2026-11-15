@@ -9,6 +9,7 @@ return new class extends Migration {
             $table->string('name')->unique();
             $table->decimal('price', 8, 2)->default(0);
             $table->decimal('discount', 5, 2)->default(0);
+            $table->unsignedSmallInteger('sheet_size')->default(60); // cards per sheet
             $table->boolean('active')->default(true);
             $table->bigInteger('created_at');
         });

@@ -56,14 +56,17 @@ class IspCardService
             $start = 1;
         }
 
-        $now     = D::now();
+        $now              = D::now();
+        $providerSharePct = (float) (DB::table('settings')->where('key', 'provider_share_pct')->value('value') ?? 40);
+
         $batchId = DB::table('card_batches')->insertGetId([
-            'file_name'   => $batchName,
-            'category_id' => $catId,
-            'imported_by' => $userId,
-            'card_count'  => 0,
-            'note'        => '',
-            'created_at'  => $now,
+            'file_name'          => $batchName,
+            'category_id'        => $catId,
+            'imported_by'        => $userId,
+            'card_count'         => 0,
+            'provider_share_pct' => $providerSharePct,
+            'note'               => '',
+            'created_at'         => $now,
         ]);
 
         $imported = 0;

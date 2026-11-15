@@ -14,6 +14,7 @@ return new class extends Migration {
             $table->unsignedBigInteger('category_id')->nullable()->index();
             $table->unsignedBigInteger('imported_by')->nullable();
             $table->integer('card_count')->default(0);
+            $table->decimal('provider_share_pct', 5, 2)->default(0); // snapshot from settings at import time
             $table->string('note', 300)->default('');
             $table->bigInteger('created_at');
         });

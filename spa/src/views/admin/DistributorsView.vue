@@ -8,7 +8,10 @@
     <div v-else-if="!rows.length" class="empty-state">لا يوجد موزعون</div>
     <div v-else class="list">
       <div v-for="d in rows" :key="d.id" class="list-row clickable" @click="$emit('navigate','dist')">
-        <div class="list-info"><b>{{ d.name }}</b><small>{{ d.phone }}</small></div>
+        <div class="list-info">
+          <b>{{ d.name }}</b>
+          <small>{{ d.phone }}{{ d.sheet_price > 0 ? ` · ورقة ₪${fMoney(d.sheet_price)}` : '' }}</small>
+        </div>
         <span :class="d.remaining<=0?'badge green':'badge amber'">₪{{ fMoney(d.remaining) }}</span>
       </div>
     </div>
@@ -19,6 +22,11 @@
           <div class="form">
             <label>الاسم<input v-model="form.name" required /></label>
             <label>الجوال<input v-model="form.phone" inputmode="tel" /></label>
+            <label>
+              سعر الورقة الافتراضي (₪)
+              <small>يُملأ تلقائياً عند اختيار هذا الموزع في البيع</small>
+              <input v-model.number="form.sheet_price" type="number" min="0" step="0.01" />
+            </label>
           </div>
         </div>
         <footer><button class="btn primary" @click="add" :disabled="saving">{{ saving?'جاري…':'حفظ' }}</button></footer>
@@ -37,7 +45,7 @@ defineEmits(['navigate'])
 const { api } = useApi()
 const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const showAdd = ref(false)
-const form = ref({ name:'', phone:'' })
+const form = ref({ name:'', phone:'', sheet_price:0 })
 
 async function load() {
   loading.value = true
@@ -45,7 +53,7 @@ async function load() {
 }
 async function add() {
   saving.value = true
-  try { await api('/admin/distributors', { method:'POST', data: form.value }); toast('تمت الإضافة'); showAdd.value=false; load() }
+  try { await api('/admin/distributors', { method:'POST', data: form.value }); toast('تمت الإضافة'); showAdd.value=false; form.value={name:'',phone:'',sheet_price:0}; load() }
   catch (e) { fail(e) } finally { saving.value = false }
 }
 onMounted(load)

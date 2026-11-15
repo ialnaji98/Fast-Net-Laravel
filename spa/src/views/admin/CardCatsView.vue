@@ -4,7 +4,7 @@
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else class="list">
       <div v-for="c in rows" :key="c.id" class="list-row">
-        <div class="list-info"><b>{{ c.name }}</b><small>سعر ₪{{ fMoney(c.price) }} · خصم {{ c.discount }}%</small></div>
+        <div class="list-info"><b>{{ c.name }}</b><small>سعر ₪{{ fMoney(c.price) }} · ورقة {{ c.sheet_size ?? 60 }} بطاقة</small></div>
         <button class="icon-btn" @click="startEdit(c)" v-html="icon('edit',18)" />
       </div>
     </div>
@@ -14,7 +14,8 @@
         <div class="modal-body">
           <div class="form">
             <label>الاسم<input v-model="form.name" required /></label>
-            <label>سعر البيع (₪)<input v-model.number="form.price" type="number" min="0" step="0.01" /></label>
+            <label>سعر البيع للمستخدم (₪)<input v-model.number="form.price" type="number" min="0" step="0.01" /></label>
+            <label>بطاقات الورقة الواحدة<input v-model.number="form.sheet_size" type="number" min="1" /></label>
             <label>الخصم (%)<input v-model.number="form.discount" type="number" min="0" max="100" step="0.01" /></label>
           </div>
         </div>
@@ -32,10 +33,10 @@ import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi(); const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const showAdd = ref(false); const editing = ref(null)
-const form = ref({ name:'', price:0, discount:0 })
+const form = ref({ name:'', price:0, sheet_size:60, discount:0 })
 
-function startEdit(c) { editing.value = c; form.value = { name: c.name, price: c.price, discount: c.discount } }
-function cancel() { showAdd.value=false; editing.value=null; form.value={name:'',price:0,discount:0} }
+function startEdit(c) { editing.value = c; form.value = { name: c.name, price: c.price, sheet_size: c.sheet_size??60, discount: c.discount } }
+function cancel() { showAdd.value=false; editing.value=null; form.value={name:'',price:0,sheet_size:60,discount:0} }
 
 async function load() {
   loading.value = true

@@ -22,6 +22,7 @@ class CardCategoryController extends BaseApiController
             'name'       => $this->str($request->name),
             'price'      => $this->num($request->price ?? 0),
             'discount'   => $this->num($request->discount ?? 0),
+            'sheet_size' => max(1, (int) ($request->sheet_size ?? 60)),
             'active'     => 1,
             'created_at' => D::now(),
         ]);
@@ -32,10 +33,11 @@ class CardCategoryController extends BaseApiController
     {
         $this->requireAdmin();
         $data = [];
-        if ($request->has('name'))     $data['name']     = $this->str($request->name);
-        if ($request->has('price'))    $data['price']    = $this->num($request->price);
-        if ($request->has('discount')) $data['discount'] = $this->num($request->discount);
-        if ($request->has('active'))   $data['active']   = $request->active ? 1 : 0;
+        if ($request->has('name'))       $data['name']       = $this->str($request->name);
+        if ($request->has('price'))      $data['price']      = $this->num($request->price);
+        if ($request->has('discount'))   $data['discount']   = $this->num($request->discount);
+        if ($request->has('sheet_size')) $data['sheet_size'] = max(1, (int) $request->sheet_size);
+        if ($request->has('active'))     $data['active']     = $request->active ? 1 : 0;
         DB::table('card_categories')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
     }
