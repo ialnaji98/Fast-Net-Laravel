@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Helpers\DateHelper as D;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class CardCategoryController extends BaseApiController
+{
+    public function index()
+    {
+        $this->requireAdmin();
+        return response()->json(['rows' => DB::table('card_categories')->orderBy('id')->get()]);
+    }
+
+    public function store(Request $request)
+    {
+        $this->requireAdmin();
+        $request->validate(['name' => 'required|string|max:200']);
+        $id = DB::table('card_categories')->insertGetId([
+            'name'       => $this->str($request->name),
+            'price'      => $this->num($request->price ?? 0),
+            'discount'   => $this->num($request->discount ?? 0),
+            'active'     => 1,
+            'created_at' => D::now(),
+        ]);
+        return response()->json(['id' => $id]);
+    }
+
+    public function update(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        $data = [];
+        if ($request->has('name'))     $data['name']     = $this->str($request->name);
+        if ($request->has('price'))    $data['price']    = $this->num($request->price);
+        if ($request->has('discount')) $data['discount'] = $this->num($request->discount);
+        if ($request->has('active'))   $data['active']   = $request->active ? 1 : 0;
+        DB::table('card_categories')->where('id', $id)->update($data);
+        return response()->json(['ok' => true]);
+    }
+
+    public function destroy(int $id)
+    {
+        $this->requireAdmin();
+        DB::table('card_categories')->where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    }
+}

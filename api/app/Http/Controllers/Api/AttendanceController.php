@@ -1,0 +1,280 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Helpers\DateHelper as D;
+use App\Helpers\SettingsHelper;
+use App\Services\AttendanceService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class AttendanceController extends BaseApiController
+{
+    public function __construct(private AttendanceService $attendance) {}
+
+    // GET /api/me/home
+    public function home(Request $request)
+    {
+        $uid   = $request->user()->id;
+        $today = D::today();
+        $cfg   = SettingsHelper::get();
+
+        $shift = $this->attendance->openShift($uid);
+        $exit  = $this->attendance->openExit($uid);
+
+        $todayRows = DB::table('attendance')
+            ->where('user_id', $uid)
+            ->where('day', $today)
+            ->get(['id', 'check_in', 'check_out'])
+            ->toArray();
+
+        $openTasks = DB::table('tasks')
+            ->where('user_id', $uid)
+            ->whereIn('status', ['open', 'submitted'])
+            ->count();
+
+        return response()->json([
+            'today'      => $today,
+            'open_shift' => $shift,
+            'open_exit'  => $exit,
+            'worked_ms'  => $this->attendance->workedMs($todayRows),
+            'shift_ms'   => ($cfg['shift_hours'] ?? 8) * 3600000,
+            'open_tasks' => $openTasks,
+        ]);
+    }
+
+    // GET /api/me/attendance?month=YYYY-MM
+    public function myAttendance(Request $request)
+    {
+        $uid   = $request->user()->id;
+        $month = $request->query('month', D::monthOf());
+
+        $rows = DB::table('attendance')
+            ->where('user_id', $uid)
+            ->where('day', 'like', "$month%")
+            ->orderBy('day')
+            ->get();
+
+        return response()->json(['rows' => $rows]);
+    }
+
+    // POST /api/attendance/in
+    public function checkIn(Request $request)
+    {
+        $uid = $request->user()->id;
+
+        if ($this->attendance->openShift($uid)) {
+            return response()->json(['error' => 'عندك وردية مفتوحة.'], 422);
+        }
+
+        $now = D::now();
+        $id  = DB::table('attendance')->insertGetId([
+            'user_id'    => $uid,
+            'day'        => D::today(),
+            'check_in'   => $now,
+            'check_out'  => null,
+            'note'       => null,
+            'created_at' => $now,
+        ]);
+
+        return response()->json(['id' => $id, 'check_in' => $now]);
+    }
+
+    // POST /api/attendance/out
+    public function checkOut(Request $request)
+    {
+        $uid   = $request->user()->id;
+        $shift = $this->attendance->openShift($uid);
+
+        if (!$shift) {
+            return response()->json(['error' => 'ما في وردية مفتوحة.'], 422);
+        }
+
+        $now = D::now();
+        DB::table('attendance')->where('id', $shift->id)->update([
+            'check_out' => $now,
+            'note'      => $this->str($request->note ?? '') ?: null,
+        ]);
+
+        return response()->json(['ok' => true, 'check_out' => $now]);
+    }
+
+    // POST /api/exits/out
+    public function exitOut(Request $request)
+    {
+        $uid = $request->user()->id;
+
+        if (!$this->attendance->openShift($uid)) {
+            return response()->json(['error' => 'ما في وردية مفتوحة.'], 422);
+        }
+        if ($this->attendance->openExit($uid)) {
+            return response()->json(['error' => 'عندك خروج مفتوح.'], 422);
+        }
+
+        $request->validate(['kind' => 'required|in:personal,work']);
+        $shift = $this->attendance->openShift($uid);
+        $now   = D::now();
+
+        $id = DB::table('exits')->insertGetId([
+            'user_id'       => $uid,
+            'attendance_id' => $shift->id,
+            'kind'          => $request->kind,
+            'reason'        => $this->str($request->reason ?? ''),
+            'expected_min'  => $this->num($request->expected_min ?? 0),
+            'out_at'        => $now,
+            'back_at'       => null,
+            'status'        => 'pending',
+            'created_at'    => $now,
+        ]);
+
+        return response()->json(['id' => $id]);
+    }
+
+    // POST /api/exits/back
+    public function exitBack(Request $request)
+    {
+        $uid  = $request->user()->id;
+        $exit = $this->attendance->openExit($uid);
+
+        if (!$exit) {
+            return response()->json(['error' => 'ما في خروج مفتوح.'], 422);
+        }
+
+        DB::table('exits')->where('id', $exit->id)->update(['back_at' => D::now()]);
+        return response()->json(['ok' => true]);
+    }
+
+    // GET /api/admin/attendance?day=&month=
+    public function index(Request $request)
+    {
+        $this->requireAdmin();
+        $day   = $request->query('day',   D::today());
+        $month = $request->query('month', D::monthOf());
+
+        $today = DB::table('attendance as a')
+            ->join('users as u', 'u.id', '=', 'a.user_id')
+            ->where('a.day', $day)
+            ->select('a.*', 'u.name', 'u.job_title', 'u.avatar')
+            ->get();
+
+        $monthly = DB::table('attendance as a')
+            ->join('users as u', 'u.id', '=', 'a.user_id')
+            ->where('a.day', 'like', "$month%")
+            ->where('u.active', 1)
+            ->select('a.*', 'u.name')
+            ->get();
+
+        $exits = DB::table('exits as e')
+            ->join('users as u', 'u.id', '=', 'e.user_id')
+            ->where('e.out_at', '>=', D::gazaTime($day, '00:00'))
+            ->where('e.out_at', '<',  D::gazaTime(D::addDays($day, 1), '00:00'))
+            ->select('e.*', 'u.name')
+            ->get();
+
+        $onLeaveIds = DB::table('leaves')
+            ->where('status', 'approved')
+            ->where('from_day', '<=', $day)
+            ->where('to_day', '>=', $day)
+            ->pluck('user_id');
+
+        $absent = DB::table('users')
+            ->where('active', 1)
+            ->whereNotIn('id', $today->pluck('user_id'))
+            ->whereNotIn('id', $onLeaveIds)
+            ->select('id', 'name', 'job_title', 'avatar')
+            ->get();
+
+        return response()->json([
+            'today'    => $today,
+            'monthly'  => $monthly,
+            'exits'    => $exits,
+            'absent'   => $absent,
+            'on_leave' => DB::table('users')->whereIn('id', $onLeaveIds)->select('id', 'name', 'job_title', 'avatar')->get(),
+        ]);
+    }
+
+    // POST /api/admin/attendance
+    public function storeAdmin(Request $request)
+    {
+        $this->requireAdmin();
+        $request->validate([
+            'user_id'  => 'required|integer',
+            'day'      => 'required|string',
+            'check_in' => 'required|string',
+        ]);
+
+        $day = $this->str($request->day);
+        $id  = DB::table('attendance')->insertGetId([
+            'user_id'    => (int) $request->user_id,
+            'day'        => $day,
+            'check_in'   => D::gazaTime($day, $request->check_in),
+            'check_out'  => $request->check_out ? D::gazaTime($day, $request->check_out) : null,
+            'note'       => $this->str($request->note ?? ''),
+            'created_at' => D::now(),
+        ]);
+
+        return response()->json(['id' => $id]);
+    }
+
+    // PUT /api/admin/attendance/:id
+    public function updateAdmin(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        $row = DB::table('attendance')->where('id', $id)->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $data = [];
+        if ($request->has('check_in') && $request->check_in) {
+            $data['check_in'] = D::gazaTime($row->day, $request->check_in);
+        }
+        if ($request->has('check_out')) {
+            $data['check_out'] = $request->check_out ? D::gazaTime($row->day, $request->check_out) : null;
+        }
+        if ($request->has('note')) {
+            $data['note'] = $this->str($request->note ?? '');
+        }
+
+        if ($data) DB::table('attendance')->where('id', $id)->update($data);
+        return response()->json(['ok' => true]);
+    }
+
+    // DELETE /api/admin/attendance/:id
+    public function destroyAdmin(int $id)
+    {
+        $this->requireAdmin();
+        DB::table('exits')->where('attendance_id', $id)->delete();
+        DB::table('attendance')->where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    }
+
+    // POST /api/admin/exits/:id/decide
+    public function decideExit(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        $exit = DB::table('exits')->where('id', $id)->first();
+        if (!$exit) return response()->json(['error' => 'غير موجود.'], 404);
+
+        DB::table('exits')->where('id', $id)->update([
+            'status'     => (bool) ($request->approve ?? true) ? 'approved' : 'rejected',
+            'admin_note' => $this->str($request->note ?? ''),
+        ]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    // POST /api/admin/exits/:id/back
+    public function exitBackAdmin(int $id)
+    {
+        $this->requireAdmin();
+        DB::table('exits')->where('id', $id)->update(['back_at' => D::now()]);
+        return response()->json(['ok' => true]);
+    }
+
+    // DELETE /api/admin/exits/:id
+    public function destroyExit(int $id)
+    {
+        $this->requireAdmin();
+        DB::table('exits')->where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    }
+}

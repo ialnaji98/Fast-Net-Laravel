@@ -1,0 +1,208 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Models\User;
+use App\Helpers\DateHelper as D;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+class EmployeeController extends BaseApiController
+{
+    // GET /api/admin/employees
+    public function index()
+    {
+        $this->requireAdmin();
+        $today = D::today();
+
+        $employees = DB::table('users as u')
+            ->leftJoin('departments as d', 'd.id', '=', 'u.department_id')
+            ->leftJoin('users as m', 'm.id', '=', 'u.manager_id')
+            ->leftJoin('roles as r', 'r.id', '=', 'u.role_id')
+            ->select('u.*', 'd.name as dept_name', 'd.color as dept_color',
+                     'm.name as manager_name', 'r.name as role_name')
+            ->orderBy('u.name')
+            ->get();
+
+        $presentIds = DB::table('attendance')
+            ->where('day', $today)
+            ->pluck('user_id')
+            ->toArray();
+
+        $openTaskCounts = DB::table('tasks')
+            ->whereIn('status', ['open','submitted'])
+            ->select('user_id', DB::raw('count(*) as cnt'))
+            ->groupBy('user_id')
+            ->pluck('cnt', 'user_id');
+
+        return response()->json([
+            'rows' => $employees->map(function ($e) use ($presentIds, $openTaskCounts) {
+                $arr = (array)$e;
+                unset($arr['password'], $arr['remember_token']);
+                $arr['present']    = in_array($e->id, $presentIds);
+                $arr['open_tasks'] = $openTaskCounts[$e->id] ?? 0;
+                return $arr;
+            }),
+        ]);
+    }
+
+    // GET /api/admin/employees/:id
+    public function show(int $id)
+    {
+        $this->requireAdmin();
+        $user = DB::table('users')->where('id', $id)->first();
+        if (!$user) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $attendance = DB::table('attendance')->where('user_id', $id)->orderByDesc('day')->limit(30)->get();
+        $overtime   = DB::table('overtime')->where('user_id', $id)->orderByDesc('day')->limit(20)->get();
+        $tasks      = DB::table('tasks')->where('user_id', $id)->orderByDesc('created_at')->limit(20)->get();
+        $salaries   = DB::table('salaries')->where('user_id', $id)->orderByDesc('week')->limit(10)->get();
+        $advances   = DB::table('money_requests')->where('user_id', $id)->orderByDesc('created_at')->limit(10)->get();
+
+        $arr = (array)$user;
+        unset($arr['password'], $arr['remember_token']);
+
+        return response()->json([
+            'user'       => $arr,
+            'attendance' => $attendance,
+            'overtime'   => $overtime,
+            'tasks'      => $tasks,
+            'salaries'   => $salaries,
+            'advances'   => $advances,
+        ]);
+    }
+
+    // POST /api/admin/employees
+    public function store(Request $request)
+    {
+        $this->requireAdmin();
+        $request->validate([
+            'name'     => 'required|string|max:200',
+            'phone'    => 'required|string|max:30',
+            'password' => 'required|string|min:6',
+        ]);
+
+        $phone = D::normPhone($request->phone);
+        if (DB::table('users')->where('phone', $phone)->exists()) {
+            return response()->json(['error' => 'رقم الهاتف مستخدم.'], 422);
+        }
+
+        $now = D::now();
+        $id  = DB::table('users')->insertGetId([
+            'name'          => $this->str($request->name),
+            'phone'         => $phone,
+            'password'      => Hash::make($request->password),
+            'role'          => 'employee',
+            'job_title'     => $this->str($request->job_title ?? ''),
+            'active'        => 1,
+            'id_number'     => $this->str($request->id_number ?? ''),
+            'address'       => $this->str($request->address ?? ''),
+            'payout_type'   => $this->str($request->payout_type ?? 'cash'),
+            'bank_name'     => $this->str($request->bank_name ?? ''),
+            'bank_account'  => $this->str($request->bank_account ?? ''),
+            'bank_iban'     => $this->str($request->bank_iban ?? ''),
+            'wallet_number' => $this->str($request->wallet_number ?? ''),
+            'base_salary'   => $this->num($request->base_salary ?? 0),
+            'start_date'    => $this->str($request->start_date ?? D::today()),
+            'notes'         => $this->str($request->notes ?? ''),
+            'department_id' => $request->department_id ? (int)$request->department_id : null,
+            'manager_id'    => $request->manager_id    ? (int)$request->manager_id    : null,
+            'role_id'       => $request->role_id       ? (int)$request->role_id       : null,
+            'created_at'    => $now,
+        ]);
+
+        return response()->json(['id' => $id]);
+    }
+
+    // PUT /api/admin/employees/:id
+    public function update(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        $user = DB::table('users')->where('id', $id)->first();
+        if (!$user) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $data = [];
+        $fields = ['name','job_title','id_number','address','payout_type','bank_name',
+                   'bank_account','bank_iban','wallet_number','start_date','notes'];
+
+        foreach ($fields as $f) {
+            if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
+        }
+
+        if ($request->has('phone')) {
+            $phone = D::normPhone($request->phone);
+            if (DB::table('users')->where('phone', $phone)->where('id', '!=', $id)->exists()) {
+                return response()->json(['error' => 'رقم الهاتف مستخدم.'], 422);
+            }
+            $data['phone'] = $phone;
+        }
+
+        if ($request->has('base_salary')) $data['base_salary'] = $this->num($request->base_salary);
+        if ($request->has('department_id')) $data['department_id'] = $request->department_id ? (int)$request->department_id : null;
+        if ($request->has('manager_id'))    $data['manager_id']    = $request->manager_id    ? (int)$request->manager_id    : null;
+        if ($request->has('role_id'))       $data['role_id']       = $request->role_id       ? (int)$request->role_id       : null;
+
+        if ($request->password) {
+            if (strlen($request->password) < 6) {
+                return response()->json(['error' => 'كلمة المرور قصيرة.'], 422);
+            }
+            $data['password'] = Hash::make($request->password);
+        }
+
+        DB::table('users')->where('id', $id)->update($data);
+        return response()->json(['ok' => true]);
+    }
+
+    // POST /api/admin/employees/:id/active
+    public function setActive(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        $active = (bool)($request->active ?? true);
+        DB::table('users')->where('id', $id)->update(['active' => $active ? 1 : 0]);
+        return response()->json(['ok' => true]);
+    }
+
+    // GET /api/admin/departments
+    public function departments()
+    {
+        $this->requireAdmin();
+        $rows = DB::table('departments')->orderBy('name')->get();
+        return response()->json(['rows' => $rows]);
+    }
+
+    // POST /api/admin/departments
+    public function storeDept(Request $request)
+    {
+        $this->requireAdmin();
+        $request->validate(['name' => 'required|string|max:200']);
+        $id = DB::table('departments')->insertGetId([
+            'name'       => $this->str($request->name),
+            'color'      => $this->str($request->color ?? '#6366f1'),
+            'created_at' => D::now(),
+        ]);
+        return response()->json(['id' => $id]);
+    }
+
+    // PUT /api/admin/departments/:id
+    public function updateDept(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        $data = [];
+        if ($request->has('name'))  $data['name']  = $this->str($request->name);
+        if ($request->has('color')) $data['color'] = $this->str($request->color);
+        DB::table('departments')->where('id', $id)->update($data);
+        return response()->json(['ok' => true]);
+    }
+
+    // DELETE /api/admin/departments/:id
+    public function destroyDept(int $id)
+    {
+        $this->requireAdmin();
+        if (DB::table('users')->where('department_id', $id)->exists()) {
+            return response()->json(['error' => 'القسم يحتوي على موظفين.'], 422);
+        }
+        DB::table('departments')->where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    }
+}

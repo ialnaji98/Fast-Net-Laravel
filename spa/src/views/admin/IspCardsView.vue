@@ -1,0 +1,433 @@
+<template>
+  <div class="page">
+
+    <!-- ===== Header ===== -->
+    <div class="page-hd">
+      <h2>بطاقات المزود (ISP)</h2>
+      <div class="page-hd-actions">
+        <button class="btn sm" @click="doExport" :disabled="exporting">
+          <span v-html="icon('download', 15)" /> {{ exporting ? '…' : 'تصدير' }}
+        </button>
+        <button class="btn sm" @click="showBatchesModal = true">
+          <span v-html="icon('inbox', 15)" /> الدفعات ({{ batches.length }})
+        </button>
+        <button class="btn primary sm" @click="showImport = true">
+          <span v-html="icon('upload', 15)" /> استيراد Excel
+        </button>
+        <button class="btn primary sm" @click="openAdd">
+          <span v-html="icon('plus', 15)" /> إضافة
+        </button>
+      </div>
+    </div>
+
+    <!-- ===== Filter bar ===== -->
+    <div class="filter-bar">
+      <div class="tabs">
+        <button :class="{ on: status === 'available' }" @click="setStatus('available')">متاحة ({{ stats.available }})</button>
+        <button :class="{ on: status === 'used' }"      @click="setStatus('used')">مستخدمة ({{ stats.used }})</button>
+        <button :class="{ on: status === 'blocked' }"   @click="setStatus('blocked')">محظورة ({{ stats.blocked }})</button>
+        <button :class="{ on: status === '' }"          @click="setStatus('')">الكل ({{ stats.total }})</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <select v-model="catFilter" @change="batchFilter='';load()" class="filter-sel">
+          <option value="">كل الأنواع</option>
+          <option v-for="c in cats" :key="c.id" :value="c.id">{{ c.name }}</option>
+        </select>
+        <select v-model="batchFilter" @change="catFilter='';load()" class="filter-sel">
+          <option value="">كل الدفعات</option>
+          <option v-for="b in batches" :key="b.id" :value="b.id">{{ b.file_name }}</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- ===== Search ===== -->
+    <div class="search-bar">
+      <span v-html="icon('search', 18)" />
+      <input v-model="q" placeholder="بحث بالمستخدم أو الاسم المختصر…" @input="debouncedLoad" />
+      <button v-if="q" class="icon-btn sm" @click="q='';load()" v-html="icon('close', 16)" />
+    </div>
+
+    <!-- ===== List ===== -->
+    <div v-if="loading" class="empty-state">جاري التحميل…</div>
+    <div v-else-if="!rows.length" class="empty-state">لا توجد بطاقات</div>
+    <div v-else class="list">
+      <div v-for="c in rows" :key="c.id" class="list-row">
+        <div class="list-info">
+          <b>{{ c.alias || c.username }}</b>
+          <small>
+            {{ c.alias_password || c.password }}
+            <template v-if="c.category_name"> · {{ c.category_name }}</template>
+          </small>
+        </div>
+        <span class="badge" :class="statusClass(c.status)">{{ statusLabel(c.status) }}</span>
+        <div class="row-actions">
+          <button class="icon-btn sm" @click.stop="startEdit(c)" v-html="icon('edit', 15)" />
+          <button class="icon-btn sm danger" @click.stop="toDelete = c" v-html="icon('trash', 15)" />
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Import Modal ===== -->
+    <Teleport to="body">
+      <div v-if="showImport" class="modal-wrap in" @click.self="closeImport">
+        <div class="modal wide">
+          <header>
+            <h3>استيراد البطاقات من Excel / CSV</h3>
+            <button class="icon-btn" @click="closeImport" v-html="icon('close', 22)" />
+          </header>
+          <div class="modal-body">
+            <div class="import-hint">
+              <span v-html="icon('info', 16)" />
+              <div>
+                العمود الأول = اسم المستخدم، العمود الثاني = كلمة المرور.
+                صف أول بعنوان <code>username</code> يُتخطى تلقائياً.
+                الصيغ المدعومة: <b>xlsx, xls, csv</b>
+              </div>
+            </div>
+            <div class="form">
+              <label>
+                اختر الملف
+                <input type="file" ref="fileInput" accept=".xlsx,.xls,.csv" @change="onFileSelect" style="padding:10px 0" />
+              </label>
+              <label>
+                اسم الدفعة (اختياري)
+                <input v-model="importForm.batch_name" placeholder="يُستخدم اسم الملف تلقائياً" />
+              </label>
+              <div class="cols">
+                <label>
+                  النوع
+                  <select v-model="importForm.category_id">
+                    <option value="">— اختياري —</option>
+                    <option v-for="c in cats" :key="c.id" :value="c.id">{{ c.name }}</option>
+                  </select>
+                </label>
+                <label>
+                  قالب الاختصار
+                  <select v-model="importForm.template_id">
+                    <option value="">— بدون قالب —</option>
+                    <option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div v-if="importFile" class="file-ready">
+              <span v-html="icon('check', 16)" />
+              <b>{{ importFile.name }}</b>
+              <span class="muted" style="margin-right:auto">{{ fFileSize(importFile.size) }}</span>
+            </div>
+            <div v-if="importResult" class="import-result" :class="importResult.error ? 'error' : 'success'">
+              <span v-html="icon(importResult.error ? 'info' : 'check', 16)" />
+              <span v-if="importResult.error">{{ importResult.error }}</span>
+              <span v-else>
+                تم استيراد <b>{{ importResult.imported }}</b> بطاقة في دفعة «{{ importResult.batch_name }}»
+                <template v-if="importResult.skipped > 0"> · تخطي <b>{{ importResult.skipped }}</b> مكرر</template>
+              </span>
+            </div>
+          </div>
+          <footer>
+            <button class="btn" @click="closeImport">إغلاق</button>
+            <button class="btn primary" @click="doImport" :disabled="!importFile || importing">
+              <span v-if="importing"><span v-html="icon('refresh', 15)" /> جاري الاستيراد…</span>
+              <span v-else><span v-html="icon('upload', 15)" /> استيراد الآن</span>
+            </button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ===== Batches Modal ===== -->
+    <Teleport to="body">
+      <div v-if="showBatchesModal" class="modal-wrap in" @click.self="showBatchesModal = false">
+        <div class="modal wide">
+          <header>
+            <h3>الدفعات المستوردة</h3>
+            <button class="icon-btn" @click="showBatchesModal = false" v-html="icon('close', 22)" />
+          </header>
+          <div class="modal-body">
+            <div v-if="!batches.length" class="empty-state">لا توجد دفعات</div>
+            <div v-else class="list">
+              <div v-for="b in batches" :key="b.id" class="list-row">
+                <div class="list-info">
+                  <b>{{ b.file_name }}</b>
+                  <small>
+                    {{ b.card_count }} بطاقة
+                    <template v-if="b.category_name"> · {{ b.category_name }}</template>
+                    <template v-if="b.importer_name"> · {{ b.importer_name }}</template>
+                  </small>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center">
+                  <select
+                    class="filter-sel"
+                    style="min-width:130px"
+                    @change="applyTplToBatch(b.id, $event.target.value); $event.target.value=''"
+                    title="تطبيق قالب على الدفعة"
+                  >
+                    <option value="">تطبيق قالب…</option>
+                    <option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}</option>
+                  </select>
+                  <button class="icon-btn" @click="filterByBatch(b)" title="عرض بطاقات الدفعة" v-html="icon('search', 16)" />
+                  <button class="icon-btn danger" @click="deleteBatch(b)" v-html="icon('trash', 16)" />
+                </div>
+              </div>
+            </div>
+          </div>
+          <footer>
+            <button class="btn" @click="showBatchesModal = false">إغلاق</button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ===== Add / Edit Modal ===== -->
+    <Teleport to="body">
+      <div v-if="showAdd || editing" class="modal-wrap in" @click.self="cancelEdit">
+        <div class="modal">
+          <header>
+            <h3>{{ editing ? 'تعديل بطاقة' : 'إضافة بطاقة' }}</h3>
+            <button class="icon-btn" @click="cancelEdit" v-html="icon('close', 22)" />
+          </header>
+          <div class="modal-body">
+            <div class="form">
+              <label>النوع
+                <select v-model="form.category_id">
+                  <option value="">— اختر —</option>
+                  <option v-for="c in cats" :key="c.id" :value="c.id">{{ c.name }}</option>
+                </select>
+              </label>
+              <div class="cols">
+                <label>اسم المستخدم
+                  <input v-model="form.username" :readonly="!!editing" :style="editing?'opacity:.6':''" placeholder="مطلوب" />
+                </label>
+                <label>كلمة المرور
+                  <input v-model="form.password" placeholder="اختياري" />
+                </label>
+              </div>
+              <div class="cols">
+                <label>الاسم المختصر
+                  <input v-model="form.alias" placeholder="اختياري" />
+                </label>
+                <label>كلمة مرور مختصرة
+                  <input v-model="form.alias_password" placeholder="اختياري" />
+                </label>
+              </div>
+              <label v-if="editing">الحالة
+                <select v-model="form.status">
+                  <option value="available">متاحة</option>
+                  <option value="used">مستخدمة</option>
+                  <option value="blocked">محظورة</option>
+                </select>
+              </label>
+              <label>ملاحظة
+                <input v-model="form.note" placeholder="اختياري" />
+              </label>
+            </div>
+          </div>
+          <footer>
+            <button class="btn" @click="cancelEdit">إلغاء</button>
+            <button class="btn primary" @click="saveCard" :disabled="saving">{{ saving ? 'جاري…' : 'حفظ' }}</button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ===== Delete Confirmation ===== -->
+    <Teleport to="body">
+      <div v-if="toDelete" class="modal-wrap in" @click.self="toDelete = null">
+        <div class="modal" style="max-width:380px">
+          <header>
+            <h3>تأكيد الحذف</h3>
+            <button class="icon-btn" @click="toDelete = null" v-html="icon('close', 22)" />
+          </header>
+          <div class="modal-body">
+            <p style="margin:8px 0">هل تريد حذف البطاقة <b>{{ toDelete.alias || toDelete.username }}</b>؟</p>
+          </div>
+          <footer>
+            <button class="btn" @click="toDelete = null">إلغاء</button>
+            <button class="btn danger" @click="doDelete" :disabled="deleting">{{ deleting ? 'جاري…' : 'حذف' }}</button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
+
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { useApi } from '../../composables/useApi'
+import { icon } from '../../composables/icons'
+import { toast, fail } from '../../composables/toast'
+
+const { api, http } = useApi()
+
+const loading  = ref(true)
+const rows     = ref([])
+const cats     = ref([])
+const batches  = ref([])
+const templates = ref([])
+const stats    = ref({ total: 0, available: 0, used: 0, blocked: 0 })
+
+const status      = ref('available')
+const catFilter   = ref('')
+const batchFilter = ref('')
+const q           = ref('')
+
+const showImport   = ref(false)
+const importFile   = ref(null)
+const fileInput    = ref(null)
+const importing    = ref(false)
+const importResult = ref(null)
+const importForm   = ref({ batch_name: '', category_id: '', template_id: '' })
+
+const showBatchesModal = ref(false)
+
+const showAdd  = ref(false)
+const editing  = ref(null)
+const saving   = ref(false)
+const form     = ref(emptyForm())
+
+const toDelete = ref(null)
+const deleting = ref(false)
+
+const exporting = ref(false)
+
+function emptyForm() {
+  return { category_id: '', username: '', password: '', alias: '', alias_password: '', status: 'available', note: '' }
+}
+
+function statusClass(s) {
+  return s === 'available' ? 'green' : s === 'used' ? 'red' : s === 'blocked' ? 'yellow' : ''
+}
+function statusLabel(s) {
+  return s === 'available' ? 'متاحة' : s === 'used' ? 'مستخدمة' : s === 'blocked' ? 'محظورة' : s || '—'
+}
+function fFileSize(b) {
+  return b < 1024 ? b + ' B' : b < 1048576 ? (b/1024).toFixed(1) + ' KB' : (b/1048576).toFixed(1) + ' MB'
+}
+
+let debTimer = null
+function debouncedLoad() { clearTimeout(debTimer); debTimer = setTimeout(load, 350) }
+function setStatus(s)    { status.value = s; load() }
+
+async function load() {
+  loading.value = true
+  try {
+    const params = {}
+    if (status.value)      params.status = status.value
+    if (catFilter.value)   params.cat    = catFilter.value
+    if (batchFilter.value) params.batch  = batchFilter.value
+    if (q.value)           params.q      = q.value
+    const res  = await api('/admin/isp-cards', { params })
+    rows.value  = res.rows
+    if (res.stats) stats.value = res.stats
+  } catch (e) { fail(e) }
+  finally { loading.value = false }
+}
+
+async function loadBatches() {
+  try { batches.value = (await api('/admin/card-batches')).rows || [] } catch {}
+}
+
+// ── Import ──────────────────────────────────────────────────────
+function onFileSelect(e) { importFile.value = e.target.files[0] || null; importResult.value = null }
+
+function closeImport() {
+  showImport.value = false; importFile.value = null; importResult.value = null
+  importForm.value = { batch_name: '', category_id: '', template_id: '' }
+  if (fileInput.value) fileInput.value.value = ''
+}
+
+async function doImport() {
+  if (!importFile.value) return
+  importing.value = true; importResult.value = null
+  try {
+    const fd = new FormData()
+    fd.append('file', importFile.value)
+    if (importForm.value.batch_name)  fd.append('batch_name',  importForm.value.batch_name)
+    if (importForm.value.category_id) fd.append('category_id', importForm.value.category_id)
+    if (importForm.value.template_id) fd.append('template_id', importForm.value.template_id)
+    const res = await http.post('/api/admin/isp-cards/import', fd)
+    importResult.value = { imported: res.data.imported, skipped: res.data.skipped || 0, batch_name: res.data.batch_name }
+    toast(`تم استيراد ${res.data.imported} بطاقة`)
+    loadBatches(); load()
+  } catch (e) {
+    importResult.value = { error: e.response?.data?.error || 'حدث خطأ أثناء الاستيراد.' }
+  }
+  finally { importing.value = false }
+}
+
+// ── Batches ─────────────────────────────────────────────────────
+function filterByBatch(b) {
+  batchFilter.value = b.id; catFilter.value = ''; showBatchesModal.value = false; load()
+}
+
+async function applyTplToBatch(batchId, tplId) {
+  if (!tplId) return
+  try {
+    const res = await api(`/admin/card-batches/${batchId}/apply-template`, { method: 'POST', data: { template_id: tplId } })
+    toast(`تم تحديث ${res.updated} بطاقة`)
+    load()
+  } catch (e) { fail(e) }
+}
+
+async function deleteBatch(b) {
+  if (!confirm(`حذف الدفعة "${b.file_name}" و${b.card_count} بطاقة؟`)) return
+  try {
+    await api(`/admin/card-batches/${b.id}`, { method: 'DELETE' })
+    toast('تم الحذف'); loadBatches(); load()
+  } catch (e) { fail(e) }
+}
+
+// ── Export ──────────────────────────────────────────────────────
+async function doExport() {
+  exporting.value = true
+  try {
+    const params = new URLSearchParams()
+    if (status.value)      params.append('status', status.value)
+    if (catFilter.value)   params.append('cat',    catFilter.value)
+    if (batchFilter.value) params.append('batch',  batchFilter.value)
+    const res = await http.get('/api/admin/isp-cards/export?' + params.toString(), { responseType: 'blob' })
+    const url = URL.createObjectURL(res.data)
+    const a   = document.createElement('a'); a.href = url; a.download = 'isp-cards.csv'; a.click()
+    URL.revokeObjectURL(url)
+  } catch (e) { fail(e) }
+  finally { exporting.value = false }
+}
+
+// ── Add / Edit ──────────────────────────────────────────────────
+function openAdd()    { showAdd.value = true;  form.value = emptyForm() }
+function startEdit(c) { editing.value = c;     form.value = { ...c, category_id: c.category_id || '' } }
+function cancelEdit() { showAdd.value = false; editing.value = null; form.value = emptyForm() }
+
+async function saveCard() {
+  if (!form.value.username && !editing.value) return fail({ message: 'اسم المستخدم مطلوب' })
+  saving.value = true
+  try {
+    if (editing.value) await api(`/admin/isp-cards/${editing.value.id}`, { method: 'PUT', data: form.value })
+    else               await api('/admin/isp-cards', { method: 'POST', data: form.value })
+    toast('تم الحفظ'); cancelEdit(); load()
+  } catch (e) { fail(e) }
+  finally { saving.value = false }
+}
+
+// ── Delete ──────────────────────────────────────────────────────
+async function doDelete() {
+  if (!toDelete.value) return
+  deleting.value = true
+  try {
+    await api(`/admin/isp-cards/${toDelete.value.id}`, { method: 'DELETE' })
+    toast('تم الحذف'); toDelete.value = null; load()
+  } catch (e) { fail(e) }
+  finally { deleting.value = false }
+}
+
+// ── Init ────────────────────────────────────────────────────────
+onMounted(async () => {
+  await Promise.all([
+    api('/admin/card-categories').then(r => { cats.value = r.rows || [] }).catch(() => {}),
+    api('/admin/card-templates').then(r => { templates.value = r.rows || [] }).catch(() => {}),
+    loadBatches(),
+  ])
+  load()
+})
+</script>

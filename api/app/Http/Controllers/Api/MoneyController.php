@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Helpers\DateHelper as D;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class MoneyController extends BaseApiController
+{
+    // GET /api/me/money
+    public function myMoney(Request $request)
+    {
+        $uid      = $request->user()->id;
+        $requests = DB::table('money_requests')->where('user_id', $uid)->orderByDesc('created_at')->get();
+        $salaries = DB::table('salaries')->where('user_id', $uid)->orderByDesc('week')->get();
+        $advances = DB::table('money_requests')
+            ->where('user_id', $uid)
+            ->where('status', 'approved')
+            ->where('repaid', 0)
+            ->sum('amount');
+
+        return response()->json([
+            'requests' => $requests,
+            'salaries' => $salaries,
+            'advances' => $advances,
+        ]);
+    }
+
+    // POST /api/money
+    public function store(Request $request)
+    {
+        $request->validate([
+            'amount' => 'required|numeric|min:1',
+            'reason' => 'required|string|max:300',
+        ]);
+
+        $uid = $request->user()->id;
+        $now = D::now();
+
+        $id = DB::table('money_requests')->insertGetId([
+            'user_id'    => $uid,
+            'amount'     => $this->num($request->amount),
+            'reason'     => $this->str($request->reason),
+            'status'     => 'pending',
+            'repaid'     => 0,
+            'created_at' => $now,
+        ]);
+
+        return response()->json(['id' => $id]);
+    }
+
+    // DELETE /api/money/:id
+    public function destroy(Request $request, int $id)
+    {
+        $uid = $request->user()->id;
+        $row = DB::table('money_requests')->where('id', $id)->where('user_id', $uid)->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+        if ($row->status !== 'pending') return response()->json(['error' => 'لا يمكن إلغاء طلب محسوم.'], 422);
+
+        DB::table('money_requests')->where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    }
+
+    // POST /api/salaries/:id/received
+    public function markReceived(Request $request, int $id)
+    {
+        $uid = $request->user()->id;
+        $row = DB::table('salaries')->where('id', $id)->where('user_id', $uid)->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+        DB::table('salaries')->where('id', $id)->update(['received' => 1, 'received_at' => D::now()]);
+        return response()->json(['ok' => true]);
+    }
+
+    // GET /api/admin/money?status=
+    public function index(Request $request)
+    {
+        $this->requireAdmin();
+        $q = DB::table('money_requests as m')
+            ->join('users as u', 'u.id', '=', 'm.user_id')
+            ->select('m.*', 'u.name');
+
+        if ($request->query('status')) $q->where('m.status', $request->query('status'));
+
+        return response()->json(['rows' => $q->orderByDesc('m.created_at')->get()]);
+    }
+
+    // POST /api/admin/money/:id/decide
+    public function decide(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        $request->validate(['status' => 'required|in:approved,rejected']);
+
+        DB::table('money_requests')->where('id', $id)->update([
+            'status'    => $request->status,
+            'admin_note'=> $this->str($request->note ?? ''),
+            'decided_at'=> D::now(),
+        ]);
+        return response()->json(['ok' => true]);
+    }
+
+    // POST /api/admin/money (admin records advance directly)
+    public function storeAdmin(Request $request)
+    {
+        $this->requireAdmin();
+        $request->validate([
+            'user_id' => 'required|integer',
+            'amount'  => 'required|numeric|min:1',
+            'reason'  => 'required|string|max:300',
+        ]);
+
+        $now = D::now();
+        $id  = DB::table('money_requests')->insertGetId([
+            'user_id'    => (int)$request->user_id,
+            'amount'     => $this->num($request->amount),
+            'reason'     => $this->str($request->reason),
+            'status'     => 'approved',
+            'repaid'     => 0,
+            'created_at' => $now,
+            'decided_at' => $now,
+        ]);
+
+        return response()->json(['id' => $id]);
+    }
+}

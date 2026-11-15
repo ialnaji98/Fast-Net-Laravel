@@ -1,0 +1,23 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# API (Laravel)
+api/vendor/
+api/.env
+api/.env.*
+!api/.env.example
+api/storage/logs/*.log
+api/storage/framework/cache/data/*
+api/storage/framework/sessions/*
+api/storage/framework/views/*
+api/public/storage
+api/public/hot
+api/.phpunit.result.cache
+api/.phpunit.cache/
+
+# SPA (Vue/Vite)
+spa/node_modules/
+spa/dist/
+spa/dist-ssr/
+spa/*.local

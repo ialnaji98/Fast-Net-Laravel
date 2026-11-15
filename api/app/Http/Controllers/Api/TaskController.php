@@ -1,0 +1,169 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Helpers\DateHelper as D;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class TaskController extends BaseApiController
+{
+    // GET /api/me/tasks
+    public function myTasks(Request $request)
+    {
+        $uid = $request->user()->id;
+        $rows = DB::table('tasks')->where('user_id', $uid)->orderByDesc('created_at')->get();
+        return response()->json(['rows' => $rows]);
+    }
+
+    // POST /api/tasks/extra
+    public function storeExtra(Request $request)
+    {
+        $request->validate(['title' => 'required|string|max:300']);
+        $uid = $request->user()->id;
+        $now = D::now();
+
+        $id = DB::table('tasks')->insertGetId([
+            'user_id'    => $uid,
+            'title'      => $this->str($request->title),
+            'details'    => $this->str($request->details ?? ''),
+            'due_day'    => $this->str($request->day ?? D::today()),
+            'priority'   => 'normal',
+            'status'     => 'submitted',
+            'extra'      => 1,
+            'created_at' => $now,
+        ]);
+
+        return response()->json(['id' => $id]);
+    }
+
+    // POST /api/tasks/:id/submit
+    public function submit(Request $request, int $id)
+    {
+        $uid = $request->user()->id;
+        $row = DB::table('tasks')->where('id', $id)->where('user_id', $uid)->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+        if (!in_array($row->status, ['open'])) {
+            return response()->json(['error' => 'لا يمكن تسليم المهمة.'], 422);
+        }
+
+        DB::table('tasks')->where('id', $id)->update([
+            'status'       => 'submitted',
+            'submit_note'  => $this->str($request->note ?? ''),
+            'submitted_at' => D::now(),
+        ]);
+        return response()->json(['ok' => true]);
+    }
+
+    // POST /api/tasks/:id/unsubmit
+    public function unsubmit(Request $request, int $id)
+    {
+        $uid = $request->user()->id;
+        $row = DB::table('tasks')->where('id', $id)->where('user_id', $uid)->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+        if ($row->status !== 'submitted') {
+            return response()->json(['error' => 'المهمة غير مسلّمة.'], 422);
+        }
+
+        DB::table('tasks')->where('id', $id)->update([
+            'status'       => 'open',
+            'submit_note'  => null,
+            'submitted_at' => null,
+        ]);
+        return response()->json(['ok' => true]);
+    }
+
+    // GET /api/admin/tasks?status=&user=&extra=
+    public function index(Request $request)
+    {
+        $this->requireAdmin();
+        $q = DB::table('tasks as t')
+            ->join('users as u', 'u.id', '=', 't.user_id')
+            ->select('t.*', 'u.name', 'u.job_title');
+
+        if ($request->query('status')) $q->where('t.status', $request->query('status'));
+        if ($request->query('user'))   $q->where('t.user_id', (int)$request->query('user'));
+        if ($request->query('extra'))  $q->where('t.extra', 1);
+
+        return response()->json(['rows' => $q->orderByDesc('t.created_at')->get()]);
+    }
+
+    // POST /api/admin/tasks
+    public function store(Request $request)
+    {
+        $this->requireAdmin();
+        $request->validate(['title' => 'required|string|max:300']);
+
+        $userIds = [];
+        if ($request->all_users) {
+            $userIds = DB::table('users')->where('active', 1)->where('role', '!=', 'admin')->pluck('id')->toArray();
+        } elseif ($request->user_ids) {
+            $userIds = (array)$request->user_ids;
+        }
+
+        $now     = D::now();
+        $title   = $this->str($request->title);
+        $details = $this->str($request->details ?? '');
+        $dueDay  = $this->str($request->due_day ?? D::today());
+        $priority= $this->str($request->priority ?? 'normal');
+        $ids     = [];
+
+        foreach ($userIds as $uid) {
+            $ids[] = DB::table('tasks')->insertGetId([
+                'user_id'    => (int)$uid,
+                'title'      => $title,
+                'details'    => $details,
+                'due_day'    => $dueDay,
+                'priority'   => $priority,
+                'status'     => 'open',
+                'extra'      => 0,
+                'created_at' => $now,
+            ]);
+        }
+
+        return response()->json(['ids' => $ids]);
+    }
+
+    // POST /api/admin/tasks/close-all
+    public function closeAll(Request $request)
+    {
+        $this->requireAdmin();
+        $q = DB::table('tasks')->where('status', 'submitted');
+        if ($request->query('user_id')) $q->where('user_id', (int)$request->query('user_id'));
+        $q->update(['status' => 'closed', 'closed_at' => D::now()]);
+        return response()->json(['ok' => true]);
+    }
+
+    // POST /api/admin/tasks/:id/close
+    public function close(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        DB::table('tasks')->where('id', $id)->update([
+            'status'    => 'closed',
+            'admin_note'=> $this->str($request->note ?? ''),
+            'closed_at' => D::now(),
+        ]);
+        return response()->json(['ok' => true]);
+    }
+
+    // POST /api/admin/tasks/:id/reopen
+    public function reopen(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        DB::table('tasks')->where('id', $id)->update([
+            'status'       => 'open',
+            'admin_note'   => $this->str($request->note ?? ''),
+            'submitted_at' => null,
+            'closed_at'    => null,
+        ]);
+        return response()->json(['ok' => true]);
+    }
+
+    // DELETE /api/admin/tasks/:id
+    public function destroy(int $id)
+    {
+        $this->requireAdmin();
+        DB::table('tasks')->where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    }
+}
