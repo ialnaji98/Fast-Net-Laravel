@@ -10,7 +10,7 @@
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else-if="!rows.length" class="empty-state">لا يوجد موظفون</div>
     <div v-else class="list">
-      <div v-for="e in rows" :key="e.id" class="list-row clickable" @click="$emit('navigate','emp')">
+      <div v-for="e in rows" :key="e.id" class="list-row clickable" @click="openDetail(e)">
         <div class="av av-def" style="background:var(--primary-soft);color:var(--primary)">{{ (e.name||'?')[0] }}</div>
         <div class="list-info">
           <b>{{ e.name }}</b>
@@ -46,11 +46,18 @@ import { ref, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { toast, fail } from '../../composables/toast'
+import { useNavStore } from '../../stores/nav'
 
-defineEmits(['navigate'])
+const emit = defineEmits(['navigate'])
+const nav = useNavStore()
 const { api } = useApi(); const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const roles = ref([]); const q = ref('')
 const showAdd = ref(false); const form = ref({ name:'', phone:'', password:'', role_id:'', base_salary:0 })
+
+function openDetail(e) {
+  nav.empId = e.id
+  emit('navigate', 'emp')
+}
 
 async function load() {
   loading.value = true

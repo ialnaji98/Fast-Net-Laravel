@@ -1,10 +1,475 @@
 <template>
   <div class="page">
-    <div class="page-hd"><button class="btn sm" @click="$emit('navigate','emps')" v-html="icon('arrow-right',16)" /><h2>بيانات الموظف</h2></div>
-    <div class="empty-state muted">اختر موظفاً من قائمة الموظفين لعرض تفاصيله</div>
+    <!-- Header -->
+    <div class="page-hd" style="gap:10px;flex-wrap:wrap">
+      <button class="btn sm" @click="$emit('navigate','emps')" v-html="icon('arrow-right',16)" />
+      <h2 style="flex:1;min-width:0">{{ emp?.name || 'بيانات الموظف' }}</h2>
+      <template v-if="emp">
+        <button class="btn sm" @click="openEdit" v-html="icon('edit',16)" />
+        <button
+          class="btn sm"
+          :class="emp.active ? 'danger-soft' : 'primary'"
+          @click="toggleActive"
+        >{{ emp.active ? 'إيقاف' : 'تفعيل' }}</button>
+      </template>
+    </div>
+
+    <!-- No employee selected -->
+    <div v-if="!empId" class="empty" style="padding:60px 0">
+      <span>اختر موظفاً من قائمة الموظفين</span>
+    </div>
+
+    <!-- Loading -->
+    <div v-else-if="loading" class="empty" style="padding:60px 0"><span>جاري التحميل…</span></div>
+
+    <!-- Content -->
+    <template v-else-if="emp">
+      <!-- Profile card -->
+      <div class="emp-profile">
+        <div class="emp-av" :class="avTint">{{ emp.name[0] }}</div>
+        <div class="emp-info">
+          <div class="emp-name">{{ emp.name }}</div>
+          <div class="emp-sub">{{ emp.job_title || '—' }}</div>
+          <div class="emp-badges">
+            <span v-if="emp.dept_name" class="badge" :style="`background:${emp.dept_color}22;color:${emp.dept_color}`">{{ emp.dept_name }}</span>
+            <span v-if="emp.role_name" class="badge grey">{{ emp.role_name }}</span>
+            <span class="badge" :class="emp.active ? 'green' : 'red'">{{ emp.active ? 'نشط' : 'موقوف' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI strip -->
+      <div class="kpi-strip">
+        <div class="kpi-tile">
+          <span class="kpi-lbl">المهام المفتوحة</span>
+          <span class="kpi-num" :class="kpis.open_tasks > 0 ? 'warn' : ''">{{ kpis.open_tasks }}</span>
+        </div>
+        <div class="kpi-tile">
+          <span class="kpi-lbl">حضور الشهر</span>
+          <span class="kpi-num">{{ kpis.attendance_month }}</span>
+        </div>
+        <div class="kpi-tile">
+          <span class="kpi-lbl">إجازات مقبولة</span>
+          <span class="kpi-num">{{ kpis.approved_leaves }}</span>
+        </div>
+        <div class="kpi-tile">
+          <span class="kpi-lbl">راتب الشهر (₪)</span>
+          <span class="kpi-num ok">{{ kpis.salary_net > 0 ? fNum(kpis.salary_net) : '—' }}</span>
+        </div>
+        <div class="kpi-tile">
+          <span class="kpi-lbl">مع الشركة</span>
+          <span class="kpi-num" style="font-size:15px">{{ tenure }}</span>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <nav class="tab-bar">
+        <button v-for="t in TABS" :key="t.key" :class="{ on: tab === t.key }" @click="tab = t.key">
+          {{ t.label }}
+          <span v-if="t.count" class="tab-cnt">{{ t.count }}</span>
+        </button>
+      </nav>
+
+      <!-- Tab: بيانات شخصية -->
+      <div v-if="tab === 'info'" class="info-grid">
+        <div class="info-sec">
+          <div class="info-sec-title">معلومات الاتصال</div>
+          <div class="info-row"><span class="info-lbl">الجوال</span><span class="info-val">{{ emp.phone || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">رقم الهوية</span><span class="info-val">{{ emp.id_number || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">العنوان</span><span class="info-val">{{ emp.address || '—' }}</span></div>
+        </div>
+        <div class="info-sec">
+          <div class="info-sec-title">معلومات الوظيفة</div>
+          <div class="info-row"><span class="info-lbl">المسمى الوظيفي</span><span class="info-val">{{ emp.job_title || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">القسم</span><span class="info-val">{{ emp.dept_name || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">الدور</span><span class="info-val">{{ emp.role_name || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">تاريخ التعيين</span><span class="info-val">{{ emp.start_date ? fDay(emp.start_date) : '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">الراتب الأساسي</span><span class="info-val"><b>{{ fMoney(emp.base_salary) }}</b> / شهر</span></div>
+          <div class="info-row"><span class="info-lbl">المدير المباشر</span><span class="info-val">{{ emp.manager_name || '—' }}</span></div>
+        </div>
+        <div class="info-sec">
+          <div class="info-sec-title">بيانات الدفع</div>
+          <div class="info-row"><span class="info-lbl">طريقة الدفع</span><span class="info-val">{{ PAYOUT[emp.payout_type] || emp.payout_type || '—' }}</span></div>
+          <div class="info-row" v-if="emp.bank_name"><span class="info-lbl">البنك</span><span class="info-val">{{ emp.bank_name }}</span></div>
+          <div class="info-row" v-if="emp.bank_account"><span class="info-lbl">رقم الحساب</span><span class="info-val dir-ltr">{{ emp.bank_account }}</span></div>
+          <div class="info-row" v-if="emp.bank_iban"><span class="info-lbl">IBAN</span><span class="info-val dir-ltr">{{ emp.bank_iban }}</span></div>
+          <div class="info-row" v-if="emp.wallet_number"><span class="info-lbl">رقم المحفظة</span><span class="info-val">{{ emp.wallet_number }}</span></div>
+        </div>
+        <div v-if="emp.notes" class="info-sec" style="grid-column:1/-1">
+          <div class="info-sec-title">ملاحظات</div>
+          <p style="margin:0;white-space:pre-line;color:var(--muted)">{{ emp.notes }}</p>
+        </div>
+      </div>
+
+      <!-- Tab: الحضور -->
+      <div v-else-if="tab === 'attendance'">
+        <div v-if="!attendance.length" class="empty">لا توجد سجلات حضور</div>
+        <div v-else class="att-table">
+          <div class="att-head">
+            <span>اليوم</span><span>الدخول</span><span>الخروج</span><span>المدة</span>
+          </div>
+          <div v-for="a in attendance" :key="a.id" class="att-row" :class="attClass(a)">
+            <span>{{ fDay(a.day) }}</span>
+            <span>{{ fTime(a.check_in) }}</span>
+            <span>{{ a.check_out ? fTime(a.check_out) : '—' }}</span>
+            <span>{{ a.check_out ? fDur(a.check_out - a.check_in) : '—' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: المهام -->
+      <div v-else-if="tab === 'tasks'">
+        <div v-if="!tasks.length" class="empty">لا توجد مهام</div>
+        <div v-else class="list" style="margin-top:0">
+          <div v-for="t in tasks" :key="t.id" class="li">
+            <div class="li-main">
+              <b>{{ t.title }}</b>
+              <span>{{ t.due_day ? fDay(t.due_day) : '' }}</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span class="badge" :class="priorityCls(t.priority)">{{ priorityLabel(t.priority) }}</span>
+              <span class="badge" :class="statusCls(t.status)">{{ statusLabel(t.status) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: الرواتب -->
+      <div v-else-if="tab === 'salaries'">
+        <div v-if="!salaries.length" class="empty">لا توجد سجلات رواتب</div>
+        <div v-else class="sal-table">
+          <div class="sal-head">
+            <span>الشهر</span><span>الأساسي</span><span>الإضافي</span><span>المكافأة</span><span>الخصومات</span><span>الصافي</span><span>الحالة</span>
+          </div>
+          <div v-for="s in salaries" :key="s.id" class="sal-row">
+            <span>{{ fMonth(s.month) }}</span>
+            <span>{{ fNum(s.base) }}</span>
+            <span>{{ s.overtime_pay > 0 ? '+' + fNum(s.overtime_pay) : '—' }}</span>
+            <span>{{ s.bonus > 0 ? '+' + fNum(s.bonus) : '—' }}</span>
+            <span style="color:var(--danger)">{{ s.deductions > 0 ? '−' + fNum(s.deductions) : '—' }}</span>
+            <span style="font-weight:700">{{ fNum(s.net) }}</span>
+            <span class="badge" :class="s.received_at ? 'green' : 'orange'">{{ s.received_at ? 'مستلم' : 'مدفوع' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: الإجازات -->
+      <div v-else-if="tab === 'leaves'">
+        <div v-if="!leaves.length" class="empty">لا توجد طلبات إجازة</div>
+        <div v-else class="list" style="margin-top:0">
+          <div v-for="l in leaves" :key="l.id" class="li">
+            <div class="li-main">
+              <b>{{ leaveTypeLabel(l.type) }} — {{ l.days }} {{ l.days === 1 ? 'يوم' : 'أيام' }}</b>
+              <span>{{ fDay(l.from_day) }} – {{ fDay(l.to_day) }}</span>
+            </div>
+            <span class="badge" :class="leaveStatusCls(l.status)">{{ leaveStatusLabel(l.status) }}</span>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- Edit modal -->
+    <Teleport to="body">
+      <div v-if="showEdit" class="modal-wrap in" @click.self="showEdit=false">
+        <div class="modal" style="max-width:520px">
+          <header>
+            <h3>تعديل بيانات الموظف</h3>
+            <button class="icon-btn" @click="showEdit=false" v-html="icon('close',22)" />
+          </header>
+          <div class="modal-body">
+            <div class="form">
+              <div class="edit-sec">معلومات أساسية</div>
+              <div class="cols">
+                <label>الاسم<input v-model="editForm.name" /></label>
+                <label>الجوال<input v-model="editForm.phone" inputmode="tel" /></label>
+              </div>
+              <div class="cols">
+                <label>المسمى الوظيفي<input v-model="editForm.job_title" /></label>
+                <label>القسم
+                  <select v-model="editForm.department_id">
+                    <option value="">— اختر —</option>
+                    <option v-for="d in departments" :key="d.id" :value="d.id">{{ d.name }}</option>
+                  </select>
+                </label>
+              </div>
+              <div class="cols">
+                <label>الدور
+                  <select v-model="editForm.role_id">
+                    <option value="">— بلا دور —</option>
+                    <option v-for="r in roles" :key="r.id" :value="r.id">{{ r.name }}</option>
+                  </select>
+                </label>
+                <label>المدير المباشر
+                  <select v-model="editForm.manager_id">
+                    <option value="">— بلا مدير —</option>
+                    <option v-for="m in managers" :key="m.id" :value="m.id">{{ m.name }}</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="edit-sec">الراتب والتعيين</div>
+              <div class="cols">
+                <label>الراتب الأساسي (₪)<input v-model.number="editForm.base_salary" type="number" min="0" /></label>
+                <label>تاريخ التعيين<input v-model="editForm.start_date" type="date" /></label>
+              </div>
+
+              <div class="edit-sec">بيانات الدفع</div>
+              <label>طريقة الدفع
+                <select v-model="editForm.payout_type" @change="onPayoutChange">
+                  <option value="cash">نقداً</option>
+                  <option value="bank">حساب بنكي</option>
+                  <option value="jawwal">محفظة جوال</option>
+                  <option value="palpay">محفظة بال باي</option>
+                </select>
+              </label>
+              <template v-if="editForm.payout_type === 'bank'">
+                <div class="cols">
+                  <label>اسم البنك<input v-model="editForm.bank_name" /></label>
+                  <label>رقم الحساب<input v-model="editForm.bank_account" dir="ltr" /></label>
+                </div>
+                <label>رقم IBAN<input v-model="editForm.bank_iban" dir="ltr" /></label>
+              </template>
+              <label v-if="editForm.payout_type === 'jawwal' || editForm.payout_type === 'palpay'">
+                رقم المحفظة<input v-model="editForm.wallet_number" />
+              </label>
+
+              <div class="edit-sec">معلومات شخصية</div>
+              <div class="cols">
+                <label>رقم الهوية<input v-model="editForm.id_number" /></label>
+                <label>العنوان<input v-model="editForm.address" /></label>
+              </div>
+              <label>ملاحظات<textarea v-model="editForm.notes" rows="2" /></label>
+
+              <div class="edit-sec">تغيير كلمة المرور</div>
+              <label>كلمة مرور جديدة (اتركه فارغاً للإبقاء)
+                <input v-model="editForm.password" type="password" autocomplete="new-password" />
+              </label>
+            </div>
+          </div>
+          <footer>
+            <button class="btn" @click="showEdit=false">إلغاء</button>
+            <button class="btn primary" @click="saveEdit" :disabled="saving">{{ saving ? 'جاري…' : 'حفظ' }}</button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
+
 <script setup>
+import { ref, computed, onMounted } from 'vue'
+import { useApi } from '../../composables/useApi'
+import { useNavStore } from '../../stores/nav'
 import { icon } from '../../composables/icons'
+import { fTime, fDay, fDur, fNum, fMoney, fMonth, PAYOUT } from '../../composables/format'
+import { toast, fail } from '../../composables/toast'
+
 defineEmits(['navigate'])
+
+const { api } = useApi()
+const nav     = useNavStore()
+const empId   = computed(() => nav.empId)
+
+const loading    = ref(false)
+const saving     = ref(false)
+const showEdit   = ref(false)
+const emp        = ref(null)
+const kpis       = ref({ open_tasks: 0, attendance_month: 0, approved_leaves: 0, salary_net: 0 })
+const attendance = ref([])
+const tasks      = ref([])
+const salaries   = ref([])
+const leaves     = ref([])
+const departments= ref([])
+const roles      = ref([])
+const managers   = ref([])
+
+const tab = ref('info')
+const TABS = computed(() => [
+  { key: 'info',       label: 'بيانات شخصية' },
+  { key: 'attendance', label: 'الحضور',  count: attendance.value.length },
+  { key: 'tasks',      label: 'المهام',  count: tasks.value.length },
+  { key: 'salaries',   label: 'الرواتب', count: salaries.value.length },
+  { key: 'leaves',     label: 'الإجازات',count: leaves.value.length },
+])
+
+const AV_TINTS = ['blue','green','teal','indigo','amber']
+const avTint = computed(() => {
+  const name = emp.value?.name || ''
+  let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return AV_TINTS[h % AV_TINTS.length]
+})
+
+const tenure = computed(() => {
+  if (!emp.value?.start_date) return '—'
+  const days = Math.floor((Date.now() - new Date(emp.value.start_date + 'T00:00:00Z')) / 86400000)
+  if (days < 30)  return days + ' يوم'
+  if (days < 365) return Math.floor(days / 30) + ' شهر'
+  const y = Math.floor(days / 365); const m = Math.floor((days % 365) / 30)
+  return y + ' سنة' + (m ? ' و' + m + ' شهر' : '')
+})
+
+async function load() {
+  if (!empId.value) return
+  loading.value = true
+  try {
+    const r   = await api(`/admin/employees/${empId.value}`)
+    emp.value        = r.user
+    kpis.value       = r.kpis       || {}
+    attendance.value = r.attendance || []
+    tasks.value      = r.tasks      || []
+    salaries.value   = r.salaries   || []
+    leaves.value     = r.leaves     || []
+  } catch (e) { fail(e) }
+  finally { loading.value = false }
+}
+
+async function loadLists() {
+  try {
+    const [d, r, e] = await Promise.all([
+      api('/admin/departments'),
+      api('/admin/roles'),
+      api('/admin/employees'),
+    ])
+    departments.value = d.rows || []
+    roles.value       = r.rows || []
+    managers.value    = (e.rows || []).filter(x => x.id !== empId.value)
+  } catch {}
+}
+
+const editForm = ref({})
+function openEdit() {
+  editForm.value = {
+    name:          emp.value.name           || '',
+    phone:         emp.value.phone          || '',
+    job_title:     emp.value.job_title      || '',
+    department_id: emp.value.department_id  || '',
+    role_id:       emp.value.role_id        || '',
+    manager_id:    emp.value.manager_id     || '',
+    base_salary:   emp.value.base_salary    || 0,
+    start_date:    emp.value.start_date     || '',
+    payout_type:   emp.value.payout_type    || 'cash',
+    bank_name:     emp.value.bank_name      || '',
+    bank_account:  emp.value.bank_account   || '',
+    bank_iban:     emp.value.bank_iban      || '',
+    wallet_number: emp.value.wallet_number  || '',
+    id_number:     emp.value.id_number      || '',
+    address:       emp.value.address        || '',
+    notes:         emp.value.notes          || '',
+    password:      '',
+  }
+  loadLists()
+  showEdit.value = true
+}
+
+function onPayoutChange() {
+  if (editForm.value.payout_type !== 'bank') {
+    editForm.value.bank_name = editForm.value.bank_account = editForm.value.bank_iban = ''
+  }
+  if (editForm.value.payout_type !== 'jawwal' && editForm.value.payout_type !== 'palpay') {
+    editForm.value.wallet_number = ''
+  }
+}
+
+async function saveEdit() {
+  saving.value = true
+  try {
+    const data = { ...editForm.value }
+    if (!data.password) delete data.password
+    await api(`/admin/employees/${empId.value}`, { method: 'PUT', data })
+    toast('تم الحفظ')
+    showEdit.value = false
+    load()
+  } catch (e) { fail(e) }
+  finally { saving.value = false }
+}
+
+async function toggleActive() {
+  const newState = !emp.value.active
+  try {
+    await api(`/admin/employees/${empId.value}/active`, { method: 'POST', data: { active: newState } })
+    emp.value.active = newState
+    toast(newState ? 'تم تفعيل الموظف' : 'تم إيقاف الموظف')
+  } catch (e) { fail(e) }
+}
+
+// Attendance helpers
+function attClass(a) {
+  if (!a.check_out) return 'att-pending'
+  const hrs = (a.check_out - a.check_in) / 3600000
+  return hrs >= 7.5 ? 'att-ok' : 'att-short'
+}
+
+// Task helpers
+const statusCls   = s => ({ open:'blue', submitted:'orange', closed:'green' }[s] || 'grey')
+const statusLabel = s => ({ open:'مفتوحة', submitted:'مرسلة', closed:'مغلقة' }[s] || s)
+const priorityCls = p => ({ high:'red', normal:'grey', low:'muted' }[p] || 'grey')
+const priorityLabel = p => ({ high:'عاجل', normal:'عادي', low:'منخفض' }[p] || p)
+
+// Leave helpers
+const leaveTypeLabel  = t => ({ annual:'سنوية', sick:'مرضية', emergency:'طارئة', unpaid:'بلا راتب' }[t] || t)
+const leaveStatusCls  = s => ({ pending:'orange', approved:'green', rejected:'red' }[s] || 'grey')
+const leaveStatusLabel = s => ({ pending:'قيد الانتظار', approved:'مقبولة', rejected:'مرفوضة' }[s] || s)
+
+onMounted(load)
 </script>
+
+<style scoped>
+/* Profile */
+.emp-profile { display:flex; align-items:center; gap:16px; padding:18px; background:var(--surface); border:1px solid var(--line); border-radius:16px; margin-bottom:14px; }
+.emp-av { width:60px; height:60px; border-radius:50%; display:grid; place-items:center; font-size:24px; font-weight:700; flex:none; }
+.emp-name { font-size:18px; font-weight:700; }
+.emp-sub  { font-size:13px; color:var(--muted); margin:3px 0 8px; }
+.emp-badges { display:flex; gap:6px; flex-wrap:wrap; }
+.emp-av.blue   { background:#eff6ff; color:#3b82f6; }
+.emp-av.green  { background:#f0fdf4; color:#22c55e; }
+.emp-av.teal   { background:#f0fdfa; color:#14b8a6; }
+.emp-av.indigo { background:#eef2ff; color:#6366f1; }
+.emp-av.amber  { background:#fffbeb; color:#f59e0b; }
+
+/* KPI */
+.kpi-strip { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+.kpi-tile  { flex:1; min-width:90px; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }
+.kpi-lbl   { display:block; font-size:11px; color:var(--muted); font-weight:600; margin-bottom:4px; }
+.kpi-num   { font-size:20px; font-weight:700; }
+.kpi-num.ok   { color:var(--ok); }
+.kpi-num.warn { color:var(--warning, #f59e0b); }
+
+/* Tabs */
+.tab-bar { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:16px; overflow-x:auto; }
+.tab-bar button { background:none; border:none; padding:9px 14px; cursor:pointer; font-size:14px; color:var(--muted); border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; display:flex; align-items:center; gap:5px; }
+.tab-bar button.on { color:var(--primary); border-bottom-color:var(--primary); font-weight:600; }
+.tab-cnt { background:var(--surface-2); border-radius:10px; padding:1px 6px; font-size:11px; }
+
+/* Info grid */
+.info-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; }
+.info-sec { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+.info-sec-title { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:10px; }
+.info-row { display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid var(--line); font-size:14px; }
+.info-row:last-child { border-bottom:none; }
+.info-lbl { color:var(--muted); }
+.info-val { font-weight:500; text-align:left; }
+.dir-ltr { direction:ltr; }
+
+/* Attendance table */
+.att-table { border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.att-head, .att-row { display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:8px; padding:9px 14px; font-size:13px; }
+.att-head { background:var(--surface-2); font-weight:700; color:var(--muted); }
+.att-row  { border-top:1px solid var(--line); }
+.att-row.att-ok     { }
+.att-row.att-short  { color:var(--warning, #f59e0b); }
+.att-row.att-pending{ color:var(--muted); }
+
+/* Salary table */
+.sal-table { border:1px solid var(--line); border-radius:12px; overflow:hidden; overflow-x:auto; }
+.sal-head, .sal-row { display:grid; grid-template-columns:2fr 1fr 1fr 1fr 1fr 1fr 1fr; gap:6px; padding:9px 14px; font-size:13px; min-width:600px; }
+.sal-head { background:var(--surface-2); font-weight:700; color:var(--muted); }
+.sal-row  { border-top:1px solid var(--line); }
+
+/* Edit section headers */
+.edit-sec { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; padding:12px 0 4px; border-top:1px solid var(--line); margin-top:4px; }
+.edit-sec:first-child { border-top:none; margin-top:0; padding-top:0; }
+
+/* Badge variants */
+.badge.orange { background:#fff7ed; color:#ea580c; }
+.badge.muted  { background:var(--surface-2); color:var(--muted); }
+</style>

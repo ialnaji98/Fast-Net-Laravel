@@ -51,25 +51,72 @@ class EmployeeController extends BaseApiController
     public function show(int $id)
     {
         $this->requireAdmin();
-        $user = DB::table('users')->where('id', $id)->first();
+
+        $user = DB::table('users as u')
+            ->leftJoin('departments as d', 'd.id', '=', 'u.department_id')
+            ->leftJoin('roles as r', 'r.id', '=', 'u.role_id')
+            ->leftJoin('users as m', 'm.id', '=', 'u.manager_id')
+            ->select('u.*', 'd.name as dept_name', 'd.color as dept_color',
+                     'r.name as role_name', 'm.name as manager_name')
+            ->where('u.id', $id)
+            ->first();
+
         if (!$user) return response()->json(['error' => 'غير موجود.'], 404);
 
-        $attendance = DB::table('attendance')->where('user_id', $id)->orderByDesc('day')->limit(30)->get();
-        $overtime   = DB::table('overtime')->where('user_id', $id)->orderByDesc('day')->limit(20)->get();
-        $tasks      = DB::table('tasks')->where('user_id', $id)->orderByDesc('created_at')->limit(20)->get();
-        $salaries   = DB::table('salaries')->where('user_id', $id)->orderByDesc('week')->limit(10)->get();
-        $advances   = DB::table('money_requests')->where('user_id', $id)->orderByDesc('created_at')->limit(10)->get();
+        $attendance = DB::table('attendance')
+            ->where('user_id', $id)
+            ->orderByDesc('day')
+            ->limit(30)
+            ->get();
+
+        $tasks = DB::table('tasks')
+            ->where('user_id', $id)
+            ->orderByDesc('created_at')
+            ->limit(30)
+            ->get();
+
+        $salaries = DB::table('salaries')
+            ->where('user_id', $id)
+            ->orderByDesc('paid_at')
+            ->limit(12)
+            ->get();
+
+        $leaves = DB::table('leaves')
+            ->where('user_id', $id)
+            ->orderByDesc('created_at')
+            ->limit(20)
+            ->get();
+
+        $thisMonth = date('Y-m');
+        $kpis = [
+            'open_tasks'       => DB::table('tasks')
+                ->where('user_id', $id)
+                ->whereIn('status', ['open', 'submitted'])
+                ->count(),
+            'attendance_month' => DB::table('attendance')
+                ->where('user_id', $id)
+                ->where('day', 'like', $thisMonth . '%')
+                ->count(),
+            'approved_leaves'  => DB::table('leaves')
+                ->where('user_id', $id)
+                ->where('status', 'approved')
+                ->count(),
+            'salary_net'       => (float)(DB::table('salaries')
+                ->where('user_id', $id)
+                ->where('month', $thisMonth)
+                ->value('net') ?? 0),
+        ];
 
         $arr = (array)$user;
         unset($arr['password'], $arr['remember_token']);
 
         return response()->json([
             'user'       => $arr,
+            'kpis'       => $kpis,
             'attendance' => $attendance,
-            'overtime'   => $overtime,
             'tasks'      => $tasks,
             'salaries'   => $salaries,
-            'advances'   => $advances,
+            'leaves'     => $leaves,
         ]);
     }
 
