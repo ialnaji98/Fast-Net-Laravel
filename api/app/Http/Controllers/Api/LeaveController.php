@@ -25,7 +25,19 @@ class LeaveController extends BaseApiController
             'reason'   => 'required|string|max:500',
         ]);
 
-        $uid = $request->user()->id;
+        $uid  = $request->user()->id;
+        $from = $this->str($request->from_day);
+        $to   = $this->str($request->to_day);
+
+        $overlap = DB::table('leaves')
+            ->where('user_id', $uid)
+            ->where('from_day', '<=', $to)
+            ->where('to_day',   '>=', $from)
+            ->exists();
+        if ($overlap) {
+            return response()->json(['error' => 'يوجد إجازة مسجلة تتداخل مع هذه الفترة.'], 422);
+        }
+
         $now = D::now();
 
         $id = DB::table('leaves')->insertGetId([
@@ -72,11 +84,23 @@ class LeaveController extends BaseApiController
             'to_day'   => 'required|string',
         ]);
 
+        $from = $this->str($request->from_day);
+        $to   = $this->str($request->to_day);
+
+        $overlap = DB::table('leaves')
+            ->where('user_id', (int)$request->user_id)
+            ->where('from_day', '<=', $to)
+            ->where('to_day',   '>=', $from)
+            ->exists();
+        if ($overlap) {
+            return response()->json(['error' => 'يوجد إجازة مسجلة تتداخل مع هذه الفترة.'], 422);
+        }
+
         $now = D::now();
         $id  = DB::table('leaves')->insertGetId([
             'user_id'    => (int)$request->user_id,
-            'from_day'   => $this->str($request->from_day),
-            'to_day'     => $this->str($request->to_day),
+            'from_day'   => $from,
+            'to_day'     => $to,
             'reason'     => $this->str($request->reason ?? ''),
             'status'     => 'approved',
             'admin_note' => $this->str($request->admin_note ?? ''),

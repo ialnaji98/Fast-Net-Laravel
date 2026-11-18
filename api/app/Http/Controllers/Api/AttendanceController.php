@@ -55,7 +55,15 @@ class AttendanceController extends BaseApiController
             ->orderBy('day')
             ->get();
 
-        return response()->json(['rows' => $rows]);
+        $attIds = $rows->pluck('id')->all();
+        $exits  = $attIds
+            ? DB::table('exits')
+                ->whereIn('attendance_id', $attIds)
+                ->orderBy('out_at')
+                ->get()
+            : collect();
+
+        return response()->json(['rows' => $rows, 'exits' => $exits]);
     }
 
     // POST /api/attendance/in
@@ -92,7 +100,7 @@ class AttendanceController extends BaseApiController
         $now = D::now();
         DB::table('attendance')->where('id', $shift->id)->update([
             'check_out' => $now,
-            'note'      => $this->str($request->note ?? '') ?: null,
+            'note'      => $this->str($request->note ?? ''),
         ]);
 
         return response()->json(['ok' => true, 'check_out' => $now]);
@@ -110,7 +118,10 @@ class AttendanceController extends BaseApiController
             return response()->json(['error' => 'عندك خروج مفتوح.'], 422);
         }
 
-        $request->validate(['kind' => 'required|in:personal,work']);
+        $request->validate([
+            'kind'   => 'required|in:personal,work',
+            'reason' => 'required|string|min:3|max:500',
+        ]);
         $shift = $this->attendance->openShift($uid);
         $now   = D::now();
 
@@ -258,7 +269,7 @@ class AttendanceController extends BaseApiController
             'out_at'       => 'required|string',
             'back_at'      => 'nullable|string',
             'expected_min' => 'nullable|integer',
-            'reason'       => 'nullable|string|max:500',
+            'reason'       => 'required|string|min:3|max:500',
         ]);
 
         $day = $this->str($request->day);

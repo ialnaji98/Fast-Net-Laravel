@@ -23,6 +23,9 @@
           {{ loading ? 'جاري…' : 'دخول' }}
         </button>
       </form>
+      <div style="text-align:center;margin-top:18px">
+        <router-link to="/store" style="font-size:13.5px;color:var(--primary);font-weight:600">🛒 متجر البطاقات العام</router-link>
+      </div>
     </div>
   </main>
 </template>

@@ -4,7 +4,13 @@
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else class="list">
       <div v-for="c in rows" :key="c.id" class="list-row">
-        <div class="list-info"><b>{{ c.name }}</b><small>سعر ₪{{ fMoney(c.price) }} · ورقة {{ c.sheet_size ?? 60 }} بطاقة</small></div>
+        <div class="list-info">
+          <b>{{ c.name }}</b>
+          <small>
+            سعر ₪{{ fMoney(c.price) }} · ورقة {{ c.sheet_size ?? 60 }} بطاقة
+            <span v-if="c.store_enabled" class="pill ok" style="margin-inline-start:6px">متجر ₪{{ fMoney(c.store_price) }}</span>
+          </small>
+        </div>
         <button class="icon-btn" @click="startEdit(c)" v-html="icon('edit',18)" />
       </div>
     </div>
@@ -17,6 +23,14 @@
             <label>سعر البيع للمستخدم (₪)<input v-model.number="form.price" type="number" min="0" step="0.01" /></label>
             <label>بطاقات الورقة الواحدة<input v-model.number="form.sheet_size" type="number" min="1" /></label>
             <label>الخصم (%)<input v-model.number="form.discount" type="number" min="0" max="100" step="0.01" /></label>
+            <div class="span2" style="border-top:1px solid var(--line);padding-top:14px;margin-top:4px">
+              <b style="font-size:13px;color:var(--muted)">إعدادات المتجر العام</b>
+            </div>
+            <label class="span2" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" v-model="form.store_enabled" style="width:auto" />
+              عرض هذا النوع في المتجر العام
+            </label>
+            <label>سعر البيع في المتجر (₪)<input v-model.number="form.store_price" type="number" min="0" step="0.01" placeholder="اتركه فارغاً لإخفائه" /></label>
           </div>
         </div>
         <footer><button class="btn primary" @click="save" :disabled="saving">{{ saving?'جاري…':'حفظ' }}</button></footer>
@@ -33,10 +47,15 @@ import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi(); const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const showAdd = ref(false); const editing = ref(null)
-const form = ref({ name:'', price:0, sheet_size:60, discount:0 })
+const emptyForm = () => ({ name:'', price:0, sheet_size:60, discount:0, store_enabled:false, store_price:null })
+const form = ref(emptyForm())
 
-function startEdit(c) { editing.value = c; form.value = { name: c.name, price: c.price, sheet_size: c.sheet_size??60, discount: c.discount } }
-function cancel() { showAdd.value=false; editing.value=null; form.value={name:'',price:0,sheet_size:60,discount:0} }
+function startEdit(c) {
+  editing.value = c
+  form.value = { name: c.name, price: c.price, sheet_size: c.sheet_size??60, discount: c.discount,
+    store_enabled: !!c.store_enabled, store_price: c.store_price ?? null }
+}
+function cancel() { showAdd.value=false; editing.value=null; form.value=emptyForm() }
 
 async function load() {
   loading.value = true

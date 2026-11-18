@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\StoreController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BroadbandController;
 use App\Http\Controllers\Api\CardCategoryController;
@@ -37,6 +38,13 @@ Route::post('/auth/login', [AuthController::class, 'login'])->middleware('thrott
 
 // Hotspot (public)
 Route::post('/hotspot/login', [HotspotController::class, 'login'])->middleware('throttle:25,10');
+
+// Public store
+Route::get('/store/catalog',                    [StoreController::class, 'catalog']);
+Route::post('/store/orders',                    [StoreController::class, 'createOrder'])->middleware('throttle:10,10');
+Route::post('/store/orders/{token}/verify',     [StoreController::class, 'verifyOtp'])->middleware('throttle:15,5');
+Route::post('/store/orders/{token}/resend',     [StoreController::class, 'resendOtp'])->middleware('throttle:5,10');
+Route::get('/store/orders/{token}',             [StoreController::class, 'getOrder']);
 
 // Authenticated routes
 Route::middleware('auth:sanctum')->group(function () {
@@ -263,5 +271,8 @@ Route::middleware('auth:sanctum')->group(function () {
         // Settings
         Route::get('/settings', [SettingsController::class, 'index']);
         Route::put('/settings', [SettingsController::class, 'update']);
+
+        // Store orders (admin)
+        Route::get('/store-orders', [StoreController::class, 'adminOrders']);
     });
 });

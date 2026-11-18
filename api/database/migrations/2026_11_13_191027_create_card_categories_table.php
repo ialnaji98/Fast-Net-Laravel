@@ -11,6 +11,8 @@ return new class extends Migration {
             $table->decimal('discount', 5, 2)->default(0);
             $table->unsignedSmallInteger('sheet_size')->default(60); // cards per sheet
             $table->boolean('active')->default(true);
+            $table->decimal('store_price', 8, 2)->nullable(); // public store selling price
+            $table->boolean('store_enabled')->default(false); // show in public store
             $table->bigInteger('created_at');
         });
     }

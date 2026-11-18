@@ -31,8 +31,43 @@ return new class extends Migration {
             $table->bigInteger('created_at');
             $table->index('user_id');
         });
+
+        Schema::create('store_orders', function (Blueprint $table) {
+            $table->id();
+            $table->string('token', 64)->unique();
+            $table->string('mobile', 20);
+            $table->string('otp', 64)->nullable();
+            $table->bigInteger('otp_expires_at')->nullable();
+            $table->unsignedTinyInteger('otp_attempts')->default(0);
+            $table->string('status', 20)->default('pending_otp'); // pending_otp|completed|failed|expired
+            $table->decimal('total', 10, 2)->default(0);
+            $table->bigInteger('created_at');
+            $table->bigInteger('completed_at')->nullable();
+            $table->index('token');
+        });
+
+        Schema::create('store_order_items', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('order_id')->index();
+            $table->unsignedBigInteger('card_cat_id')->nullable();
+            $table->string('cat_name', 100)->default('');
+            $table->unsignedSmallInteger('quantity')->default(1);
+            $table->decimal('unit_price', 8, 2)->default(0);
+        });
+
+        Schema::create('store_order_cards', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('order_id')->index();
+            $table->unsignedBigInteger('card_id')->nullable();
+            $table->string('cat_name', 100)->default('');
+            $table->string('username', 100)->default('');
+            $table->string('password', 100)->default('');
+        });
     }
     public function down(): void {
+        Schema::dropIfExists('store_order_cards');
+        Schema::dropIfExists('store_order_items');
+        Schema::dropIfExists('store_orders');
         Schema::dropIfExists('notifications');
         Schema::dropIfExists('tasks');
     }

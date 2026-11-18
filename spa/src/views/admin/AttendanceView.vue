@@ -169,7 +169,7 @@
             <label>وقت الخروج<input v-model="exitModal.out_at" type="time" /></label>
             <label>وقت الرجوع<input v-model="exitModal.back_at" type="time" placeholder="اختياري" /></label>
             <label>المدة المتوقعة (دقيقة)<input v-model.number="exitModal.expected_min" type="number" min="0" placeholder="0" /></label>
-            <label class="span2">السبب<input v-model="exitModal.reason" /></label>
+            <label class="span2">السبب<input v-model="exitModal.reason" required placeholder="أدخل سبب الخروج…" /></label>
           </div>
         </div>
         <footer>
@@ -292,6 +292,7 @@ async function saveExit() {
   const m = exitModal.value
   if (!m.user_id) return fail({ message: 'اختر موظفاً' })
   if (!m.out_at)  return fail({ message: 'أدخل وقت الخروج' })
+  if (!m.reason?.trim()) return fail({ message: 'سبب الخروج إجباري' })
   saving.value = true
   try {
     await api('/admin/exits', { method: 'POST', data: { user_id: m.user_id, day: day.value, kind: m.kind, out_at: m.out_at, back_at: m.back_at || undefined, expected_min: m.expected_min || undefined, reason: m.reason } })

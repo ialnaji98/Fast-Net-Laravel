@@ -64,7 +64,7 @@
               </select>
             </label>
             <label>المدة المتوقعة (دقيقة)<input v-model.number="exitForm.expected_min" type="number" min="0" placeholder="0" /></label>
-            <label class="span2">السبب<input v-model="exitForm.reason" placeholder="اختياري" /></label>
+            <label class="span2">السبب<input v-model="exitForm.reason" required placeholder="أدخل سبب الخروج…" /></label>
           </div>
         </div>
         <footer>
@@ -131,6 +131,7 @@ async function checkOut() {
 }
 
 async function exitOut() {
+  if (!exitForm.value.reason?.trim()) return fail({ message: 'سبب الخروج إجباري' })
   acting.value = true
   try {
     await api('/exits/out', { method: 'POST', data: exitForm.value })

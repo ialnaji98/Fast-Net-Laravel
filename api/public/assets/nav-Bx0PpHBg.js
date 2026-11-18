@@ -1,0 +1,1 @@
+import{s as e}from"./index-C2Hg79N0.js";var t=e(`nav`,{state:()=>({empId:null,distId:null,subId:null,bbSubId:null})});export{t};
