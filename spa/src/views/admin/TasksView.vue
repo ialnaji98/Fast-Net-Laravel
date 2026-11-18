@@ -2,51 +2,151 @@
   <div class="page">
     <div class="page-hd">
       <h2>المهام</h2>
-      <button class="btn primary sm" @click="showAdd = true">
+      <button class="btn primary sm" @click="openAdd">
         <span v-html="icon('plus',16)" /> مهمة جديدة
       </button>
     </div>
 
+    <!-- Tabs -->
     <div class="tabs">
-      <button :class="{ on: tab === 'open' }" @click="tab='open'">مفتوحة</button>
-      <button :class="{ on: tab === 'done' }" @click="tab='done'">منجزة</button>
+      <button :class="{ on: tab === 'open' }"      @click="tab='open'">
+        مفتوحة
+        <span v-if="count('open')" class="tab-cnt">{{ count('open') }}</span>
+      </button>
+      <button :class="{ on: tab === 'submitted' }" @click="tab='submitted'">
+        تم التسليم
+        <span v-if="count('submitted')" class="tab-cnt">{{ count('submitted') }}</span>
+      </button>
+      <button :class="{ on: tab === 'closed' }"    @click="tab='closed'">مغلقة</button>
+    </div>
+
+    <!-- Filter by employee -->
+    <div v-if="emps.length" style="margin-bottom:10px">
+      <select v-model="filterUser" style="border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--surface);color:var(--ink);font-size:13px">
+        <option value="">جميع الموظفين</option>
+        <option v-for="e in emps" :key="e.id" :value="e.id">{{ e.name }}</option>
+      </select>
     </div>
 
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <template v-else>
       <div v-if="!filtered.length" class="empty-state">لا توجد مهام</div>
       <div v-else class="list">
-        <div v-for="t in filtered" :key="t.id" class="list-row task-card">
+        <div v-for="t in filtered" :key="t.id" class="list-row clickable" @click="viewTask(t)">
           <div class="list-info">
             <b>{{ t.title }}</b>
-            <small>{{ t.name }} · {{ fDate(t.due_at) }}</small>
-            <p v-if="t.body" class="task-body">{{ t.body }}</p>
+            <small>{{ t.name }} · {{ t.due_day ? fDay(t.due_day) : '—' }}</small>
+            <p v-if="t.details" class="task-body">{{ t.details }}</p>
           </div>
-          <div style="display:flex;gap:6px">
-            <button v-if="t.status==='open'" class="icon-btn" @click="done(t)" v-html="icon('check',18)" title="إنجاز" />
-            <button class="icon-btn danger" @click="del(t)" v-html="icon('trash',18)" />
+          <div style="display:flex;gap:6px;align-items:center;flex-shrink:0" @click.stop>
+            <span class="badge" :class="priorityClass(t.priority)">{{ priorityLabel(t.priority) }}</span>
+            <button v-if="t.status!=='closed'" class="btn primary sm" @click="close(t)" title="إغلاق">
+              <span v-html="icon('check',15)" />
+            </button>
+            <button v-if="t.status==='closed'" class="btn sm" @click="reopen(t)" title="إعادة فتح">
+              <span v-html="icon('refresh',15)" />
+            </button>
+            <button class="icon-btn danger" @click="del(t)" v-html="icon('trash',16)" />
           </div>
         </div>
       </div>
     </template>
 
+    <!-- Close All (submitted tab only) -->
+    <div v-if="tab==='submitted' && filtered.length" style="margin-top:14px">
+      <button class="btn primary sm" @click="closeAll">
+        <span v-html="icon('check',15)" /> إغلاق الكل
+      </button>
+    </div>
+
+    <!-- Detail modal -->
+    <div v-if="detail" class="modal-wrap in" @click.self="detail=null">
+      <div class="modal" style="max-width:480px">
+        <header>
+          <h3>تفاصيل المهمة</h3>
+          <button class="icon-btn" @click="detail=null" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <div class="task-detail-title">{{ detail.title }}</div>
+
+          <div class="task-detail-meta">
+            <span class="badge" :class="statusClass(detail.status)">{{ statusLabel(detail.status) }}</span>
+            <span class="badge" :class="priorityClass(detail.priority)">{{ priorityLabel(detail.priority) }}</span>
+          </div>
+
+          <div class="task-detail-rows">
+            <div class="tdr"><span>الموظف</span><span>{{ detail.name }}</span></div>
+            <div class="tdr"><span>الموعد</span><span>{{ detail.due_day ? fDay(detail.due_day) : '—' }}</span></div>
+            <div v-if="detail.created_at" class="tdr"><span>تاريخ الإنشاء</span><span>{{ fDT(detail.created_at) }}</span></div>
+            <div v-if="detail.submitted_at" class="tdr"><span>تاريخ التسليم</span><span>{{ fDT(detail.submitted_at) }}</span></div>
+            <div v-if="detail.closed_at" class="tdr"><span>تاريخ الإغلاق</span><span>{{ fDT(detail.closed_at) }}</span></div>
+          </div>
+
+          <div v-if="detail.details" class="task-detail-section">
+            <div class="task-detail-sec-title">التفاصيل</div>
+            <p class="task-detail-body">{{ detail.details }}</p>
+          </div>
+
+          <div v-if="detail.submit_note" class="task-detail-section">
+            <div class="task-detail-sec-title">ملاحظة التسليم</div>
+            <p class="task-detail-body note-submit">{{ detail.submit_note }}</p>
+          </div>
+
+          <div v-if="detail.admin_note" class="task-detail-section">
+            <div class="task-detail-sec-title">ملاحظة الإدارة</div>
+            <p class="task-detail-body note-admin">{{ detail.admin_note }}</p>
+          </div>
+
+          <!-- Note input for close/reopen -->
+          <div v-if="detail.status !== 'closed'" class="task-detail-section">
+            <div class="task-detail-sec-title">ملاحظة (عند الإغلاق)</div>
+            <textarea v-model="detailNote" rows="2" class="detail-note-input" placeholder="اختياري…" />
+          </div>
+        </div>
+        <footer style="gap:8px">
+          <button v-if="detail.status!=='closed'" class="btn primary" @click="closeFromDetail" :disabled="saving">
+            <span v-html="icon('check',16)" /> إغلاق المهمة
+          </button>
+          <button v-if="detail.status==='closed'" class="btn" @click="reopenFromDetail" :disabled="saving">
+            <span v-html="icon('refresh',16)" /> إعادة فتح
+          </button>
+          <button class="btn danger-t" @click="delFromDetail" :disabled="saving">
+            <span v-html="icon('trash',15)" />
+          </button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Add modal -->
     <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
       <div class="modal">
-        <header><h3>مهمة جديدة</h3><button class="icon-btn" @click="showAdd=false" v-html="icon('close',22)" /></header>
+        <header>
+          <h3>مهمة جديدة</h3>
+          <button class="icon-btn" @click="showAdd=false" v-html="icon('close',22)" />
+        </header>
         <div class="modal-body">
           <div class="form">
             <label>العنوان<input v-model="form.title" required /></label>
             <label>الموظف
               <select v-model="form.user_id">
-                <option value="">— اختر —</option>
+                <option value="">— جميع الموظفين —</option>
                 <option v-for="e in emps" :key="e.id" :value="e.id">{{ e.name }}</option>
               </select>
             </label>
-            <label>الموعد<input v-model="form.due_date" type="date" /></label>
-            <label>التفاصيل<textarea v-model="form.body" rows="3" /></label>
+            <label>الأولوية
+              <select v-model="form.priority">
+                <option value="low">منخفضة</option>
+                <option value="normal">عادية</option>
+                <option value="high">عالية</option>
+              </select>
+            </label>
+            <label>الموعد<input v-model="form.due_day" type="date" /></label>
+            <label>التفاصيل<textarea v-model="form.details" rows="3" /></label>
           </div>
         </div>
-        <footer><button class="btn primary" @click="add" :disabled="saving">{{ saving ? 'جاري…' : 'حفظ' }}</button></footer>
+        <footer>
+          <button class="btn primary" @click="add" :disabled="saving">{{ saving ? 'جاري…' : 'حفظ' }}</button>
+        </footer>
       </div>
     </div>
   </div>
@@ -56,45 +156,138 @@
 import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
-import { fDate } from '../../composables/format'
+import { fDay, fDT } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi()
-const loading = ref(true)
-const saving = ref(false)
-const tab = ref('open')
-const rows = ref([])
-const emps = ref([])
-const showAdd = ref(false)
-const form = ref({ title: '', user_id: '', due_date: '', body: '' })
+const loading    = ref(true)
+const saving     = ref(false)
+const tab        = ref('open')
+const rows       = ref([])
+const emps       = ref([])
+const showAdd    = ref(false)
+const filterUser = ref('')
+const detail     = ref(null)
+const detailNote = ref('')
+const form       = ref({ title: '', user_id: '', priority: 'normal', due_day: '', details: '' })
 
-const filtered = computed(() => rows.value.filter(t => t.status === tab.value))
+const byTab = computed(() => rows.value.filter(t => t.status === tab.value))
+const filtered = computed(() => filterUser.value
+  ? byTab.value.filter(t => t.user_id == filterUser.value)
+  : byTab.value
+)
+const count = (s) => rows.value.filter(t => t.status === s).length
+
+function priorityClass(p) { return { high: 'red', normal: 'blue', low: 'amber' }[p] || 'blue' }
+function priorityLabel(p) { return { high: 'عالية', normal: 'عادية', low: 'منخفضة' }[p] || p }
+function statusClass(s)   { return { open: 'blue', submitted: 'amber', closed: 'green' }[s] || '' }
+function statusLabel(s)   { return { open: 'مفتوحة', submitted: 'تم التسليم', closed: 'مغلقة' }[s] || s }
+
+function viewTask(t) {
+  detail.value = t
+  detailNote.value = ''
+}
+
+function openAdd() {
+  form.value = { title: '', user_id: '', priority: 'normal', due_day: new Date().toISOString().slice(0,10), details: '' }
+  showAdd.value = true
+}
 
 async function load() {
   loading.value = true
   try {
     const [t, e] = await Promise.all([api('/admin/tasks'), api('/admin/employees')])
-    rows.value = t.rows || []; emps.value = e.rows || []
+    rows.value = t.rows || []
+    emps.value = e.rows || []
   } catch (e) { fail(e) }
   finally { loading.value = false }
 }
 
 async function add() {
+  if (!form.value.title.trim()) return
   saving.value = true
   try {
-    await api('/admin/tasks', { method: 'POST', data: { ...form.value, due_at: form.value.due_date ? new Date(form.value.due_date).getTime() : null } })
-    toast('تمت إضافة المهمة'); showAdd.value = false; form.value = { title:'',user_id:'',due_date:'',body:'' }; load()
+    const payload = {
+      title:     form.value.title,
+      details:   form.value.details,
+      due_day:   form.value.due_day,
+      priority:  form.value.priority,
+      user_ids:  form.value.user_id ? [form.value.user_id] : undefined,
+      all_users: !form.value.user_id || undefined,
+    }
+    await api('/admin/tasks', { method: 'POST', data: payload })
+    toast('تمت إضافة المهمة')
+    showAdd.value = false
+    load()
   } catch (e) { fail(e) }
   finally { saving.value = false }
 }
 
-async function done(t) {
+async function close(t) {
   try { await api(`/admin/tasks/${t.id}/close`, { method: 'POST' }); load() } catch (e) { fail(e) }
+}
+
+async function reopen(t) {
+  try { await api(`/admin/tasks/${t.id}/reopen`, { method: 'POST' }); load() } catch (e) { fail(e) }
+}
+
+async function closeFromDetail() {
+  saving.value = true
+  try {
+    await api(`/admin/tasks/${detail.value.id}/close`, { method: 'POST', data: { note: detailNote.value } })
+    detail.value = null
+    load()
+  } catch (e) { fail(e) }
+  finally { saving.value = false }
+}
+
+async function reopenFromDetail() {
+  saving.value = true
+  try {
+    await api(`/admin/tasks/${detail.value.id}/reopen`, { method: 'POST', data: { note: detailNote.value } })
+    detail.value = null
+    load()
+  } catch (e) { fail(e) }
+  finally { saving.value = false }
+}
+
+async function delFromDetail() {
+  if (!confirm('حذف المهمة؟')) return
+  saving.value = true
+  try {
+    await api(`/admin/tasks/${detail.value.id}`, { method: 'DELETE' })
+    detail.value = null
+    load()
+  } catch (e) { fail(e) }
+  finally { saving.value = false }
+}
+
+async function closeAll() {
+  if (!confirm('إغلاق جميع المهام المسلَّمة؟')) return
+  try { await api('/admin/tasks/close-all', { method: 'POST' }); toast('تم إغلاق الكل'); load() } catch (e) { fail(e) }
 }
 
 async function del(t) {
   if (!confirm('حذف المهمة؟')) return
   try { await api(`/admin/tasks/${t.id}`, { method: 'DELETE' }); load() } catch (e) { fail(e) }
 }
+
 onMounted(load)
 </script>
+
+<style scoped>
+.task-body { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+.task-detail-title    { font-size: 17px; font-weight: 700; margin-bottom: 10px; line-height: 1.4 }
+.task-detail-meta     { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px }
+.task-detail-rows     { background: var(--surface-2); border-radius: 10px; overflow: hidden; margin-bottom: 14px }
+.tdr                  { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px }
+.tdr:last-child       { border-bottom: none }
+.tdr span:first-child { color: var(--muted); flex-shrink: 0 }
+.tdr span:last-child  { font-weight: 600; text-align: left }
+.task-detail-section  { margin-bottom: 12px }
+.task-detail-sec-title{ font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 6px }
+.task-detail-body     { margin: 0; font-size: 14px; white-space: pre-line; line-height: 1.6 }
+.note-submit          { color: var(--accent) }
+.note-admin           { color: var(--ok) }
+.detail-note-input    { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); color: var(--ink); font-size: 14px; resize: vertical; font-family: inherit }
+</style>

@@ -8,19 +8,30 @@ use Illuminate\Support\Facades\DB;
 
 class BroadbandController extends BaseApiController
 {
-    // GET /api/admin/broadband?kind=
+    // GET /api/admin/broadband?kind=&q=
     public function index(Request $request)
     {
         $this->requireAdmin();
-        $q = DB::table('bb_subscribers');
-        if ($request->query('kind')) $q->where('kind', $request->query('kind'));
-        return response()->json(['rows' => $q->orderBy('name')->get()]);
+        $q = DB::table('bb_subscribers as s')
+               ->leftJoin('network_devices as nd', 'nd.id', '=', 's.network_device_id')
+               ->select('s.*', 'nd.name as device_name');
+        if ($request->query('kind')) $q->where('s.kind', $request->query('kind'));
+        if ($request->query('q')) {
+            $s = '%' . $request->query('q') . '%';
+            $q->where(function ($w) use ($s) {
+                $w->where('s.name', 'like', $s)->orWhere('s.phone', 'like', $s)->orWhere('s.ip_address', 'like', $s);
+            });
+        }
+        return response()->json(['rows' => $q->orderBy('s.name')->get()]);
     }
 
     public function show(int $id)
     {
         $this->requireAdmin();
-        $sub = DB::table('bb_subscribers')->where('id', $id)->first();
+        $sub = DB::table('bb_subscribers as s')
+                  ->leftJoin('network_devices as nd', 'nd.id', '=', 's.network_device_id')
+                  ->select('s.*', 'nd.name as device_name')
+                  ->where('s.id', $id)->first();
         if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
         $payments = DB::table('bb_payments')->where('subscriber_id', $id)->orderByDesc('day')->get();
         return response()->json(['subscriber' => $sub, 'payments' => $payments]);
@@ -30,21 +41,28 @@ class BroadbandController extends BaseApiController
     {
         $this->requireAdmin();
         $request->validate(['name' => 'required|string|max:200']);
-        $now = D::now();
-        $id  = DB::table('bb_subscribers')->insertGetId([
-            'name'          => $this->str($request->name),
-            'phone'         => $this->str($request->phone ?? ''),
-            'username'      => $this->str($request->username ?? ''),
-            'password'      => $this->str($request->password ?? ''),
-            'package'       => $this->str($request->package ?? ''),
-            'price'         => $this->num($request->price ?? 0),
-            'kind'          => $this->str($request->kind ?? 'broadband'),
-            'ip_address'    => $this->str($request->ip_address ?? ''),
-            'mac_address'   => $this->str($request->mac_address ?? ''),
-            'active'        => 1,
-            'expires_on'    => $request->expires_on ? $this->str($request->expires_on) : null,
-            'notes'         => $this->str($request->notes ?? ''),
-            'created_at'    => $now,
+        $id = DB::table('bb_subscribers')->insertGetId([
+            'name'            => $this->str($request->name),
+            'phone'           => $this->str($request->phone ?? ''),
+            'address'         => $this->str($request->address ?? ''),
+            'username'        => $this->str($request->username ?? ''),
+            'password'        => $this->str($request->password ?? ''),
+            'package'         => $this->str($request->package ?? ''),
+            'price'           => $this->num($request->price ?? 0),
+            'kind'            => $this->str($request->kind ?? 'broadband'),
+            'period'          => $this->str($request->period ?? 'month'),
+            'start_date'      => $this->str($request->start_date ?? ''),
+            'expires_on'      => $this->str($request->expires_on ?? ''),
+            'ip_address'      => $this->str($request->ip_address ?? ''),
+            'router_name'     => $this->str($request->router_name ?? ''),
+            'router_username' => $this->str($request->router_username ?? ''),
+            'router_password' => $this->str($request->router_password ?? ''),
+            'wifi_ssid'       => $this->str($request->wifi_ssid ?? ''),
+            'wifi_password'   => $this->str($request->wifi_password ?? ''),
+            'notes'            => $this->str($request->notes ?? ''),
+            'network_device_id'=> $request->network_device_id ? (int)$request->network_device_id : null,
+            'active'           => 1,
+            'created_at'       => D::now(),
         ]);
         return response()->json(['id' => $id]);
     }
@@ -53,11 +71,15 @@ class BroadbandController extends BaseApiController
     {
         $this->requireAdmin();
         $data = [];
-        foreach (['name','phone','username','password','package','kind','ip_address','mac_address','notes','expires_on'] as $f) {
+        $strFields = ['name','phone','address','username','password','package','kind','period',
+                      'start_date','expires_on','ip_address','router_name',
+                      'router_username','router_password','wifi_ssid','wifi_password','notes'];
+        foreach ($strFields as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
         }
-        if ($request->has('price'))  $data['price']  = $this->num($request->price);
-        if ($request->has('active')) $data['active'] = $request->active ? 1 : 0;
+        if ($request->has('price'))             $data['price']             = $this->num($request->price);
+        if ($request->has('active'))            $data['active']            = $request->active ? 1 : 0;
+        if ($request->has('network_device_id')) $data['network_device_id'] = $request->network_device_id ? (int)$request->network_device_id : null;
         DB::table('bb_subscribers')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
     }
@@ -77,7 +99,7 @@ class BroadbandController extends BaseApiController
         $sub = DB::table('bb_subscribers')->where('id', $id)->first();
         if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
 
-        $months = (int)($request->months ?? 1);
+        $months = max(1, (int)($request->months ?? 1));
         $nowDay = D::today();
         $curExp = $sub->expires_on && $sub->expires_on >= $nowDay ? $sub->expires_on : $nowDay;
         $newExp = D::addMonths($curExp, $months);
@@ -87,8 +109,9 @@ class BroadbandController extends BaseApiController
             'amount'        => $this->num($request->amount),
             'method'        => $this->str($request->method ?? 'cash'),
             'months'        => $months,
-            'from_day'      => $curExp,
-            'to_day'        => $newExp,
+            'period'        => $this->str($request->period ?? ($sub->period ?? 'month')),
+            'prev_expires'  => $curExp,
+            'new_expires'   => $newExp,
             'day'           => $this->str($request->day ?? $nowDay),
             'note'          => $this->str($request->note ?? ''),
             'created_at'    => D::now(),
@@ -104,10 +127,9 @@ class BroadbandController extends BaseApiController
         $p = DB::table('bb_payments')->where('id', $id)->first();
         if (!$p) return response()->json(['error' => 'غير موجود.'], 404);
 
-        // Revert expiry: subtract months
         $sub = DB::table('bb_subscribers')->where('id', $p->subscriber_id)->first();
-        if ($sub && $sub->expires_on === $p->to_day) {
-            DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update(['expires_on' => $p->from_day]);
+        if ($sub && $sub->expires_on === $p->new_expires) {
+            DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update(['expires_on' => $p->prev_expires]);
         }
 
         DB::table('bb_payments')->where('id', $id)->delete();

@@ -26,7 +26,9 @@ onMounted(async () => {
     document.title = `${settings.networkName} · دوام`
     if (st.setup_needed) { router.push('/setup'); return }
     if (!st.user) {
-      if (auth.token) auth.logout()
+      const hadToken = !!auth.token
+      auth.clearSession()
+      if (hadToken) sessionStorage.setItem('sessionExpired', '1')
       router.push('/login')
       return
     }

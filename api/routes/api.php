@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\IspCardController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Http\Controllers\Api\MoneyController;
 use App\Http\Controllers\Api\NetworkDeviceController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OvertimeController;
 use App\Http\Controllers\Api\PaymentAccountController;
 use App\Http\Controllers\Api\RoleController;
@@ -56,6 +57,12 @@ Route::middleware('auth:sanctum')->group(function () {
     // Overtime (employee)
     Route::post('/overtime',       [OvertimeController::class, 'store']);
     Route::delete('/overtime/{id}',[OvertimeController::class, 'destroy']);
+
+    // Notifications
+    Route::get('/me/notifications',           [NotificationController::class, 'index']);
+    Route::get('/me/notifications/count',     [NotificationController::class, 'count']);
+    Route::post('/me/notifications/read-all', [NotificationController::class, 'readAll']);
+    Route::post('/me/notifications/{id}/read',[NotificationController::class, 'readOne']);
 
     // Tasks (employee)
     Route::get('/me/tasks',          [TaskController::class, 'myTasks']);
@@ -103,6 +110,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/attendance',         [AttendanceController::class, 'storeAdmin']);
         Route::put('/attendance/{id}',     [AttendanceController::class, 'updateAdmin']);
         Route::delete('/attendance/{id}',  [AttendanceController::class, 'destroyAdmin']);
+        Route::post('/exits',              [AttendanceController::class, 'storeExitAdmin']);
         Route::post('/exits/{id}/decide',  [AttendanceController::class, 'decideExit']);
         Route::post('/exits/{id}/back',    [AttendanceController::class, 'exitBackAdmin']);
         Route::delete('/exits/{id}',       [AttendanceController::class, 'destroyExit']);

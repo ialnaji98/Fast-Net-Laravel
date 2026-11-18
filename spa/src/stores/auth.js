@@ -23,15 +23,23 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem('user', JSON.stringify(data.user))
   }
 
-  async function logout() {
-    try {
-      const { api } = useApi()
-      await api('/auth/logout', { method: 'POST' })
-    } catch {}
+  // Clear local session only — no API call (safe to call from 401 interceptor)
+  function clearSession() {
     token.value = ''
     user.value = null
     localStorage.removeItem('token')
     localStorage.removeItem('user')
+  }
+
+  async function logout() {
+    const prevToken = token.value
+    clearSession()
+    if (prevToken) {
+      try {
+        const { api } = useApi()
+        await api('/auth/logout', { method: 'POST' })
+      } catch {}
+    }
   }
 
   function setUser(u) {
@@ -39,5 +47,5 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem('user', JSON.stringify(u))
   }
 
-  return { token, user, isAdmin, hasPerm, login, logout, setUser }
+  return { token, user, isAdmin, hasPerm, login, logout, clearSession, setUser }
 })

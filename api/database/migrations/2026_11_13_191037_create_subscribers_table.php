@@ -17,6 +17,11 @@ return new class extends Migration {
             $table->decimal('monthly_price', 8, 2)->default(0);
             $table->string('start_date', 10)->default('');
             $table->string('end_date', 10)->default('');
+            $table->unsignedBigInteger('network_device_id')->nullable();
+            $table->string('router_username', 80)->default('');
+            $table->string('router_password', 80)->default('');
+            $table->string('wifi_ssid', 100)->default('');
+            $table->string('wifi_password', 80)->default('');
             $table->string('notes', 500)->default('');
             $table->boolean('active')->default(true);
             $table->bigInteger('created_at');

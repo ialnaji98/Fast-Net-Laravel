@@ -25,6 +25,14 @@
         <span v-html="themeIcon" />
         {{ theme.mode === 'dark' ? 'وضع فاتح' : 'وضع داكن' }}
       </button>
+
+      <!-- Notifications bell -->
+      <button class="side-bell" @click="showNotifs=true">
+        <span v-html="icon('bell',20)" />
+        <span class="bell-label">الإشعارات</span>
+        <span v-if="notifs.unread" class="bell-badge">{{ notifs.unread > 9 ? '9+' : notifs.unread }}</span>
+      </button>
+
       <a class="side-me" href="#" @click.prevent="go('me')">
         <div class="av av-def" :class="avColor" style="width:34px;height:34px;border-radius:50%;font-size:14px;font-weight:700;display:inline-grid;place-items:center">
           {{ (auth.user?.name || '?')[0] }}
@@ -58,6 +66,36 @@
       </a>
     </nav>
 
+    <!-- Notifications panel -->
+    <Teleport to="body">
+      <div v-if="showNotifs" class="modal-wrap in" @click.self="showNotifs=false">
+        <div class="modal notif-panel" style="max-width:400px">
+          <header>
+            <h3>الإشعارات</h3>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button v-if="notifs.unread" class="btn sm" @click="notifs.markAllRead()" style="font-size:12px">قراءة الكل</button>
+              <button class="icon-btn" @click="showNotifs=false" v-html="icon('close',22)" />
+            </div>
+          </header>
+          <div class="notif-list">
+            <div v-if="!notifs.items.length" class="empty-state" style="padding:32px 0">لا توجد إشعارات</div>
+            <div v-for="n in notifs.items" :key="n.id"
+              class="notif-row"
+              :class="{ unread: !n.read_at }"
+              @click="onNotifClick(n)">
+              <span class="notif-dot" v-if="!n.read_at" />
+              <div class="notif-body">
+                <div class="notif-title">{{ n.title }}</div>
+                <div v-if="n.body" class="notif-sub">{{ n.body }}</div>
+                <div class="notif-time">{{ fDT(n.created_at) }}</div>
+              </div>
+              <span class="notif-type-icon" v-html="icon(notifIcon(n.type), 16)" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- More sheet (mobile overlay) -->
     <Teleport to="body">
       <div v-if="showMoreSheet" class="modal-wrap in" @click.self="showMoreSheet = false">
@@ -81,17 +119,36 @@
 </template>
 
 <script setup>
-import { ref, computed, defineAsyncComponent } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import { useThemeStore } from '../stores/theme'
+import { useNotificationsStore } from '../stores/notifications'
 import { icon } from '../composables/icons'
+import { fDT } from '../composables/format'
 
-const auth = useAuthStore()
+const auth     = useAuthStore()
 const settings = useSettingsStore()
-const theme = useThemeStore()
+const theme    = useThemeStore()
+const notifs   = useNotificationsStore()
 
 const showMoreSheet = ref(false)
+const showNotifs    = ref(false)
+
+onMounted(() => notifs.startPolling())
+onUnmounted(() => notifs.stopPolling())
+
+function notifIcon(type) {
+  return { task_assigned: 'tasks', task_submitted: 'check', task_closed: 'check', task_reopened: 'refresh' }[type] || 'bell'
+}
+
+function onNotifClick(n) {
+  if (!n.read_at) notifs.markRead(n.id)
+  if (n.task_id) {
+    showNotifs.value = false
+    go(auth.isAdmin ? 'atasks' : 'tasks')
+  }
+}
 const themeIcon = computed(() => icon(theme.mode === 'dark' ? 'sun' : 'moon', 18))
 
 const AV_TINTS = ['blue', 'green', 'teal', 'indigo', 'amber']
@@ -120,6 +177,7 @@ const VIEWS = {
   acats:      defineAsyncComponent(() => import('./admin/CardCatsView.vue')),
   apay:       defineAsyncComponent(() => import('./admin/PayAccountsView.vue')),
   atrade:     defineAsyncComponent(() => import('./admin/TradeReportView.vue')),
+  asals:      defineAsyncComponent(() => import('./admin/SalariesView.vue')),
   aexp:       defineAsyncComponent(() => import('./admin/ExpensesView.vue')),
   asms:       defineAsyncComponent(() => import('./admin/SmsView.vue')),
   ainv:       defineAsyncComponent(() => import('./admin/InventoryAdminView.vue')),
@@ -162,6 +220,7 @@ const ADMIN_NAV = [
   { key: 'acats',      label: 'أنواع البطاقات',       icon: 'card' },
   { key: 'apay',       label: 'حسابات الحوالات',      icon: 'wallet' },
   { key: 'atrade',     label: 'المبيعات والمشتريات',  icon: 'chart' },
+  { key: 'asals',      label: 'الرواتب',              icon: 'wallet' },
   { key: 'aexp',       label: 'المصروفات',            icon: 'money' },
   { key: 'asms',       label: 'الرسائل SMS',          icon: 'phone' },
   { type: 'group', label: 'الإدارة والإعدادات' },
@@ -175,20 +234,22 @@ const ADMIN_NAV = [
 
 const empNav = computed(() => {
   const n = [
-    { key: 'home',  label: 'الرئيسية', icon: 'home' },
-    { key: 'tasks', label: 'مهامي',    icon: 'tasks' },
-    { key: 'inv',   label: 'المخزون',  icon: 'inbox' },
-    { key: 'money', label: 'الرواتب',  icon: 'wallet' },
+    { key: 'home',    label: 'الرئيسية',       icon: 'home' },
+    { key: 'tasks',   label: 'مهامي',           icon: 'tasks' },
+    { key: 'leave',   label: 'إجازاتي',         icon: 'calendar' },
+    { key: 'money',   label: 'الرواتب والسلف',  icon: 'wallet' },
+    { key: 'history', label: 'سجل الحضور',      icon: 'clock' },
+    { key: 'inv',     label: 'المخزون',          icon: 'inbox' },
   ]
-  if (auth.hasPerm('attendance',  'view')) n.push({ key: 'attendance', label: 'الحضور',         icon: 'clock' })
-  if (auth.hasPerm('tasks',       'view')) n.push({ key: 'atasks',     label: 'مهام الموظفين',  icon: 'tasks' })
-  if (auth.hasPerm('broadband',   'view')) n.push({ key: 'abb',        label: 'البرودباند',     icon: 'wifi' })
-  if (auth.hasPerm('devices',     'view')) n.push({ key: 'adevices',   label: 'الأجهزة',       icon: 'wifi' })
-  if (auth.hasPerm('cards',       'view')) n.push({ key: 'acards',     label: 'البطاقات',       icon: 'card' })
-  if (auth.hasPerm('distributors','view')) n.push({ key: 'adist',      label: 'الموزعين',       icon: 'users' })
-  if (auth.hasPerm('trade',       'view')) n.push({ key: 'atrade',     label: 'المبيعات',       icon: 'chart' })
-  if (auth.hasPerm('expenses',    'view')) n.push({ key: 'aexp',       label: 'المصروفات',      icon: 'money' })
-  if (auth.hasPerm('leaves',      'view')) n.push({ key: 'aleave',     label: 'الإجازات',       icon: 'calendar' })
+  if (auth.hasPerm('attendance',  'view')) n.push({ key: 'attendance', label: 'حضور الموظفين',   icon: 'clock' })
+  if (auth.hasPerm('tasks',       'view')) n.push({ key: 'atasks',     label: 'مهام الموظفين',   icon: 'tasks' })
+  if (auth.hasPerm('broadband',   'view')) n.push({ key: 'abb',        label: 'البرودباند',      icon: 'wifi' })
+  if (auth.hasPerm('devices',     'view')) n.push({ key: 'adevices',   label: 'الأجهزة',         icon: 'wifi' })
+  if (auth.hasPerm('cards',       'view')) n.push({ key: 'acards',     label: 'البطاقات',        icon: 'card' })
+  if (auth.hasPerm('distributors','view')) n.push({ key: 'adist',      label: 'الموزعين',        icon: 'users' })
+  if (auth.hasPerm('trade',       'view')) n.push({ key: 'atrade',     label: 'المبيعات',        icon: 'chart' })
+  if (auth.hasPerm('expenses',    'view')) n.push({ key: 'aexp',       label: 'المصروفات',       icon: 'money' })
+  if (auth.hasPerm('leaves',      'view')) n.push({ key: 'aleave',     label: 'إجازات الموظفين', icon: 'calendar' })
   n.push({ key: 'me', label: 'حسابي', icon: 'user' })
   return n
 })
@@ -222,3 +283,40 @@ const reload = () => {
   setTimeout(() => { activeKey.value = k }, 10)
 }
 </script>
+
+<style scoped>
+.side-bell {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 10px 16px; margin: 0;
+  background: none; border: none; cursor: pointer;
+  color: var(--muted); font-size: 14px; position: relative;
+  border-radius: 8px; transition: background .15s;
+}
+.side-bell:hover { background: var(--surface-2); color: var(--ink) }
+.bell-label { flex: 1; text-align: right }
+.bell-badge {
+  position: absolute; top: 6px; left: 10px;
+  background: var(--danger, #e53e3e); color: #fff;
+  border-radius: 10px; font-size: 10px; font-weight: 700;
+  padding: 1px 5px; min-width: 16px; text-align: center;
+  line-height: 14px;
+}
+.notif-panel .notif-list { max-height: 70vh; overflow-y: auto }
+.notif-row {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 16px; border-bottom: 1px solid var(--line);
+  cursor: pointer; transition: background .12s; position: relative;
+}
+.notif-row:hover { background: var(--surface-2) }
+.notif-row.unread { background: var(--primary-soft) }
+.notif-row.unread:hover { background: color-mix(in srgb, var(--primary-soft) 70%, var(--surface-2)) }
+.notif-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  background: var(--primary); margin-top: 5px;
+}
+.notif-body  { flex: 1; min-width: 0 }
+.notif-title { font-size: 14px; font-weight: 600; margin-bottom: 2px }
+.notif-sub   { font-size: 12px; color: var(--muted); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.notif-time  { font-size: 11px; color: var(--muted) }
+.notif-type-icon { flex-shrink: 0; color: var(--muted); margin-top: 2px }
+</style>

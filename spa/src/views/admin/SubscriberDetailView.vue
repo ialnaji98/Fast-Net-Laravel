@@ -1,10 +1,320 @@
 <template>
   <div class="page">
-    <div class="page-hd"><button class="btn sm" @click="$emit('navigate','asubs')" v-html="icon('arrow-right',16)" /><h2>تفاصيل المشترك</h2></div>
-    <div class="empty-state muted">اختر مشتركاً من القائمة لعرض تفاصيله</div>
+    <div class="page-hd" style="gap:10px;flex-wrap:wrap">
+      <button class="btn sm" @click="$emit('navigate','asubs')" v-html="icon('arrow-right',16)" />
+      <h2 style="flex:1;min-width:0">{{ sub?.name || 'تفاصيل المشترك' }}</h2>
+      <template v-if="sub">
+        <button class="btn sm" @click="openEdit" v-html="icon('edit',16)" />
+        <button class="btn sm" :class="sub.active ? 'danger-soft' : 'primary'" @click="toggleActive">
+          {{ sub.active ? 'إيقاف' : 'تفعيل' }}
+        </button>
+        <button class="btn danger sm" @click="del" v-html="icon('trash',15)" />
+      </template>
+    </div>
+
+    <div v-if="!subId" class="empty-state">اختر مشتركاً من القائمة</div>
+    <div v-else-if="loading" class="empty-state">جاري التحميل…</div>
+
+    <template v-else-if="sub">
+      <!-- Status strip -->
+      <div class="status-strip">
+        <div class="status-item">
+          <span class="status-lbl">الحالة</span>
+          <span class="badge" :class="sub.active?'green':'red'">{{ sub.active?'نشط':'موقوف' }}</span>
+        </div>
+        <div class="status-item" v-if="sub.device_type">
+          <span class="status-lbl">نوع الجهاز</span>
+          <span class="status-val">{{ sub.device_type }}</span>
+        </div>
+        <div class="status-item" v-if="sub.ip_address">
+          <span class="status-lbl">IP</span>
+          <span class="status-val dir-ltr">{{ sub.ip_address }}</span>
+        </div>
+        <div class="status-item" v-if="sub.device_name">
+          <span class="status-lbl">الجهاز المغذي</span>
+          <span class="status-val">{{ sub.device_name }}</span>
+        </div>
+        <div class="status-item" v-if="sub.address">
+          <span class="status-lbl">العنوان</span>
+          <span class="status-val">{{ sub.address }}</span>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <nav class="tab-bar">
+        <button :class="{on:tab==='info'}"   @click="tab='info'">المعلومات</button>
+        <button :class="{on:tab==='conn'}"   @click="tab='conn'">بيانات الاتصال</button>
+        <button :class="{on:tab==='payments'}" @click="tab='payments'">
+          الدفعات
+          <span v-if="payments.length" class="tab-cnt">{{ payments.length }}</span>
+        </button>
+      </nav>
+
+      <!-- Tab: المعلومات -->
+      <div v-if="tab==='info'" class="info-grid">
+        <div class="info-sec">
+          <div class="info-sec-title">بيانات المشترك</div>
+          <div class="info-row"><span class="info-lbl">الاسم</span><span class="info-val">{{ sub.name }}</span></div>
+          <div class="info-row"><span class="info-lbl">الجوال</span><span class="info-val">{{ sub.phone || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">العنوان</span><span class="info-val">{{ sub.address || '—' }}</span></div>
+        </div>
+        <div class="info-sec">
+          <div class="info-sec-title">بيانات الجهاز</div>
+          <div class="info-row"><span class="info-lbl">نوع الجهاز (AP)</span><span class="info-val">{{ sub.device_type || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">عنوان IP</span><span class="info-val dir-ltr">{{ sub.ip_address || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">الجهاز المغذي</span><span class="info-val">{{ sub.device_name || '—' }}</span></div>
+        </div>
+        <div v-if="sub.notes" class="info-sec" style="grid-column:1/-1">
+          <div class="info-sec-title">ملاحظات</div>
+          <p style="margin:0;white-space:pre-line;color:var(--muted)">{{ sub.notes }}</p>
+        </div>
+      </div>
+
+      <!-- Tab: بيانات الاتصال -->
+      <div v-else-if="tab==='conn'" class="info-grid">
+        <div class="info-sec">
+          <div class="info-sec-title">الراوتر</div>
+          <div class="info-row">
+            <span class="info-lbl">اسم المستخدم</span>
+            <div class="cred-row">
+              <span class="info-val dir-ltr">{{ sub.router_username || '—' }}</span>
+              <button v-if="sub.router_username" class="icon-btn xs" @click="copy(sub.router_username)" v-html="icon('copy',14)" title="نسخ" />
+            </div>
+          </div>
+          <div class="info-row">
+            <span class="info-lbl">كلمة المرور</span>
+            <div class="cred-row">
+              <span class="info-val dir-ltr">{{ showRouterPw ? (sub.router_password||'—') : '••••••••' }}</span>
+              <button v-if="sub.router_password" class="icon-btn xs" @click="showRouterPw=!showRouterPw" v-html="icon(showRouterPw?'eye-off':'eye',14)" :title="showRouterPw?'إخفاء':'إظهار'" />
+              <button v-if="sub.router_password" class="icon-btn xs" @click="copy(sub.router_password)" v-html="icon('copy',14)" title="نسخ" />
+            </div>
+          </div>
+        </div>
+        <div class="info-sec">
+          <div class="info-sec-title">شبكة الواي فاي</div>
+          <div class="info-row">
+            <span class="info-lbl">اسم الشبكة (SSID)</span>
+            <div class="cred-row">
+              <span class="info-val dir-ltr">{{ sub.wifi_ssid || '—' }}</span>
+              <button v-if="sub.wifi_ssid" class="icon-btn xs" @click="copy(sub.wifi_ssid)" v-html="icon('copy',14)" title="نسخ" />
+            </div>
+          </div>
+          <div class="info-row">
+            <span class="info-lbl">كلمة المرور</span>
+            <div class="cred-row">
+              <span class="info-val dir-ltr">{{ showWifiPw ? (sub.wifi_password||'—') : '••••••••' }}</span>
+              <button v-if="sub.wifi_password" class="icon-btn xs" @click="showWifiPw=!showWifiPw" v-html="icon(showWifiPw?'eye-off':'eye',14)" :title="showWifiPw?'إخفاء':'إظهار'" />
+              <button v-if="sub.wifi_password" class="icon-btn xs" @click="copy(sub.wifi_password)" v-html="icon('copy',14)" title="نسخ" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: الدفعات -->
+      <div v-else-if="tab==='payments'">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+          <button class="btn primary sm" @click="openPay"><span v-html="icon('plus',14)" /> دفعة جديدة</button>
+        </div>
+        <div v-if="!payments.length" class="empty-state">لا توجد دفعات</div>
+        <div v-else class="list">
+          <div v-for="p in payments" :key="p.id" class="list-row">
+            <div class="list-info">
+              <b>{{ fMoney(p.amount) }}</b>
+              <small>{{ fDay(p.day) }}{{ p.note ? ' · ' + p.note : '' }}</small>
+            </div>
+            <button class="icon-btn sm danger" @click="delPayment(p)" v-html="icon('trash',14)" />
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- Edit modal -->
+    <div v-if="showEdit" class="modal-wrap in" @click.self="showEdit=false">
+      <div class="modal" style="max-width:520px">
+        <header>
+          <h3>تعديل بيانات المشترك</h3>
+          <button class="icon-btn" @click="showEdit=false" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <div class="form cols">
+            <label>الاسم<input v-model="editForm.name" required /></label>
+            <label>الجوال<input v-model="editForm.phone" inputmode="tel" /></label>
+            <label class="span2">العنوان<input v-model="editForm.address" /></label>
+            <label>نوع الجهاز (AP)<input v-model="editForm.device_type" /></label>
+            <label>عنوان IP<input v-model="editForm.ip_address" dir="ltr" /></label>
+            <label class="span2">الجهاز المغذي
+              <select v-model="editForm.network_device_id">
+                <option :value="null">— بدون —</option>
+                <option v-for="d in networkDevices" :key="d.id" :value="d.id">{{ d.name }}</option>
+              </select>
+            </label>
+            <label>اسم مستخدم الراوتر<input v-model="editForm.router_username" dir="ltr" /></label>
+            <label>كلمة مرور الراوتر<input v-model="editForm.router_password" dir="ltr" /></label>
+            <label>اسم شبكة الواي فاي (SSID)<input v-model="editForm.wifi_ssid" dir="ltr" /></label>
+            <label>كلمة مرور الواي فاي<input v-model="editForm.wifi_password" dir="ltr" /></label>
+            <label class="span2">ملاحظات<textarea v-model="editForm.notes" rows="2" /></label>
+          </div>
+        </div>
+        <footer>
+          <button class="btn primary" @click="saveEdit" :disabled="saving">{{ saving?'جاري…':'حفظ التعديل' }}</button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Pay modal -->
+    <div v-if="showPayModal" class="modal-wrap in" @click.self="showPayModal=false">
+      <div class="modal" style="max-width:380px">
+        <header>
+          <h3>دفعة جديدة</h3>
+          <button class="icon-btn" @click="showPayModal=false" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <div class="form cols">
+            <label>المبلغ (₪)<input v-model.number="payForm.amount" type="number" min="0.01" step="0.01" /></label>
+            <label>تاريخ الدفعة<input v-model="payForm.day" type="date" /></label>
+            <label class="span2">ملاحظة<input v-model="payForm.note" /></label>
+          </div>
+        </div>
+        <footer>
+          <button class="btn primary" @click="addPayment" :disabled="saving">{{ saving?'جاري…':'تسجيل الدفعة' }}</button>
+        </footer>
+      </div>
+    </div>
   </div>
 </template>
+
 <script setup>
+import { ref, computed, watch } from 'vue'
+import { useApi } from '../../composables/useApi'
+import { useNavStore } from '../../stores/nav'
 import { icon } from '../../composables/icons'
-defineEmits(['navigate'])
+import { fDay, fMoney } from '../../composables/format'
+import { toast, fail } from '../../composables/toast'
+
+const emit = defineEmits(['navigate'])
+const { api } = useApi()
+const nav = useNavStore()
+
+const loading        = ref(false)
+const saving         = ref(false)
+const sub            = ref(null)
+const payments       = ref([])
+const networkDevices = ref([])
+const tab            = ref('info')
+const showEdit       = ref(false)
+const showPayModal   = ref(false)
+const showRouterPw   = ref(false)
+const showWifiPw     = ref(false)
+const editForm       = ref({})
+const payForm        = ref({ amount: 0, day: new Date().toISOString().slice(0,10), note: '' })
+
+const subId = computed(() => nav.subId)
+const today = new Date().toISOString().slice(0, 10)
+
+async function load() {
+  if (!subId.value) return
+  loading.value = true
+  tab.value = 'info'
+  showRouterPw.value = false
+  showWifiPw.value   = false
+  try {
+    const r = await api(`/admin/subscribers/${subId.value}`)
+    sub.value      = r.subscriber
+    payments.value = r.payments || []
+  } catch (e) { fail(e) } finally { loading.value = false }
+}
+
+async function loadNetworkDevices() {
+  try {
+    const r = await api('/admin/network-devices')
+    networkDevices.value = r.rows || r.devices || r || []
+  } catch {}
+}
+
+function copy(text) {
+  if (!text) return
+  navigator.clipboard.writeText(text).then(() => toast('تم النسخ'))
+}
+
+function openEdit() {
+  editForm.value = { ...sub.value }
+  showEdit.value = true
+  if (!networkDevices.value.length) loadNetworkDevices()
+}
+
+function openPay() {
+  payForm.value = { amount: 0, day: today, note: '' }
+  showPayModal.value = true
+}
+
+async function saveEdit() {
+  saving.value = true
+  try {
+    await api(`/admin/subscribers/${subId.value}`, { method:'PUT', data: editForm.value })
+    toast('تم التعديل')
+    showEdit.value = false
+    load()
+  } catch (e) { fail(e) } finally { saving.value = false }
+}
+
+async function toggleActive() {
+  try {
+    await api(`/admin/subscribers/${subId.value}`, { method:'PUT', data: { active: !sub.value.active } })
+    load()
+  } catch (e) { fail(e) }
+}
+
+async function del() {
+  if (!confirm(`حذف مشترك "${sub.value.name}"؟ لا يمكن التراجع.`)) return
+  try {
+    await api(`/admin/subscribers/${subId.value}`, { method:'DELETE' })
+    toast('تم الحذف')
+    nav.subId = null
+    emit('navigate', 'asubs')
+  } catch (e) { fail(e) }
+}
+
+async function addPayment() {
+  if (!payForm.value.amount) return
+  saving.value = true
+  try {
+    await api(`/admin/subscribers/${subId.value}/payments`, { method:'POST', data: payForm.value })
+    toast('تم تسجيل الدفعة')
+    showPayModal.value = false
+    load()
+  } catch (e) { fail(e) } finally { saving.value = false }
+}
+
+async function delPayment(p) {
+  if (!confirm('حذف هذه الدفعة؟')) return
+  try {
+    await api(`/admin/subscriber-payments/${p.id}`, { method:'DELETE' })
+    toast('تم الحذف')
+    load()
+  } catch (e) { fail(e) }
+}
+
+watch(subId, (v) => { if (v) load() }, { immediate: true })
 </script>
+
+<style scoped>
+.status-strip    { display: flex; gap: 10px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-bottom: 14px }
+.status-item     { display: flex; flex-direction: column; gap: 3px; min-width: 70px }
+.status-lbl      { font-size: 11px; color: var(--muted); font-weight: 600 }
+.status-val      { font-size: 15px; font-weight: 700 }
+.tab-bar         { display: flex; gap: 2px; border-bottom: 2px solid var(--line); margin-bottom: 14px }
+.tab-bar button  { background: none; border: none; padding: 8px 14px; font-size: 14px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; display: flex; align-items: center; gap: 5px }
+.tab-bar button.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600 }
+.tab-cnt         { background: var(--primary-soft); color: var(--primary); border-radius: 10px; padding: 1px 6px; font-size: 11px; font-weight: 700 }
+.info-grid       { display: grid; grid-template-columns: 1fr 1fr; gap: 14px }
+@media (max-width: 540px) { .info-grid { grid-template-columns: 1fr } }
+.info-sec        { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.info-sec-title  { font-size: 11px; font-weight: 700; color: var(--muted); padding: 10px 14px 6px; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .4px }
+.info-row        { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 13px }
+.info-row:last-child { border-bottom: none }
+.info-lbl        { color: var(--muted); flex-shrink: 0 }
+.info-val        { font-weight: 600; text-align: left; word-break: break-all }
+.dir-ltr         { direction: ltr }
+.cred-row        { display: flex; align-items: center; gap: 4px }
+.icon-btn.xs     { width: 26px; height: 26px; padding: 0; display: grid; place-items: center }
+</style>

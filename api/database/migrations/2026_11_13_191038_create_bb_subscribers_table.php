@@ -24,6 +24,7 @@ return new class extends Migration {
             $table->string('router_username', 60)->default('');
             $table->string('router_password', 60)->default('');
             $table->string('notes', 500)->default('');
+            $table->unsignedBigInteger('network_device_id')->nullable();
             $table->boolean('active')->default(true);
             $table->bigInteger('created_at');
         });

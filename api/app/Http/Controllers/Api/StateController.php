@@ -11,7 +11,7 @@ class StateController extends BaseApiController
     public function index()
     {
         $setupNeeded = !DB::table('users')->where('role', 'admin')->exists();
-        $user = auth()->user();
+        $user = auth('sanctum')->user();
 
         return response()->json([
             'setup_needed' => $setupNeeded,

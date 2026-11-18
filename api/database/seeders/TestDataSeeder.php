@@ -296,6 +296,83 @@ class TestDataSeeder extends Seeder
         DB::table('salaries')->insert($salaryRows);
         $this->command->info('✓ Salaries: ' . count($salaryRows));
 
+        // ── 16. Broadband subscribers (12) ──────────────────────────
+        $bbSubs = [
+            ['name'=>'أحمد محمد الكرمي',   'phone'=>'0599100001','address'=>'غزة - الرمال',          'package'=>'20 ميغا', 'price'=>150,'ip_address'=>'192.168.1.10','router_name'=>'Huawei HG8245H','router_username'=>'admin','router_password'=>'Admin@1234', 'wifi_ssid'=>'FastNet-Karmi',    'wifi_password'=>'karmi2024!',  'username'=>'ahmed.karmi',   'password'=>'ak@2024'],
+            ['name'=>'محمد علي شبير',       'phone'=>'0599100002','address'=>'غزة - الشجاعية',        'package'=>'10 ميغا', 'price'=>100,'ip_address'=>'192.168.1.11','router_name'=>'TP-Link Archer','router_username'=>'admin','router_password'=>'tplink123',   'wifi_ssid'=>'Shabir-WiFi',     'wifi_password'=>'shabir1234',  'username'=>'moh.shabir',    'password'=>'ms#1234'],
+            ['name'=>'سمير حسن أبو عمرو',  'phone'=>'0598200001','address'=>'غزة - تل الهوا',         'package'=>'50 ميغا', 'price'=>250,'ip_address'=>'192.168.1.12','router_name'=>'ZTE F660',      'router_username'=>'root',  'router_password'=>'zte@2024',    'wifi_ssid'=>'AbuAmro-Net',     'wifi_password'=>'amro@net24',  'username'=>'samir.amro',    'password'=>'sa2024$'],
+            ['name'=>'خالد يوسف الغول',     'phone'=>'0599300002','address'=>'خانيونس - المنطقة الوسطى','package'=>'20 ميغا', 'price'=>150,'ip_address'=>'192.168.1.13','router_name'=>'Huawei B315',   'router_username'=>'admin','router_password'=>'ghoul123',   'wifi_ssid'=>'Ghoul-WiFi',      'wifi_password'=>'ghoul2024',   'username'=>'kh.ghoul',      'password'=>'kg@24'],
+            ['name'=>'فاطمة إبراهيم حمدان', 'phone'=>'0597400003','address'=>'رفح - حي السلام',       'package'=>'10 ميغا', 'price'=>100,'ip_address'=>'192.168.1.14','router_name'=>'D-Link DIR-825','router_username'=>'admin','router_password'=>'dlink@2024', 'wifi_ssid'=>'Hamdan-Home',     'wifi_password'=>'hamdan2024',  'username'=>'f.hamdan',      'password'=>'fh2024!'],
+            ['name'=>'عمر نصر المصري',      'phone'=>'0599500004','address'=>'غزة - النصر',            'package'=>'100 ميغا','price'=>400,'ip_address'=>'192.168.1.15','router_name'=>'Mikrotik RB750','router_username'=>'admin','router_password'=>'mikro!2024', 'wifi_ssid'=>'Masri-NET',       'wifi_password'=>'masri@2024',  'username'=>'omar.masri',    'password'=>'om@fast'],
+            ['name'=>'رامي عبد الله سالم',  'phone'=>'0598600005','address'=>'غزة - الزيتون',          'package'=>'20 ميغا', 'price'=>150,'ip_address'=>'192.168.1.16','router_name'=>'Huawei HG8245H','router_username'=>'admin','router_password'=>'salem!123',  'wifi_ssid'=>'Salem-WiFi',      'wifi_password'=>'salem2024',   'username'=>'rami.salem',    'password'=>'rs#2024'],
+            ['name'=>'نور أحمد العمري',     'phone'=>'0599700006','address'=>'غزة - المدينة',          'package'=>'10 ميغا', 'price'=>100,'ip_address'=>'192.168.1.17','router_name'=>'TP-Link WR940N','router_username'=>'admin','router_password'=>'tp!2024',   'wifi_ssid'=>'Omari-Home',      'wifi_password'=>'omari2024',   'username'=>'nour.omari',    'password'=>'no@2024'],
+            ['name'=>'يوسف حمدي البلبيسي',  'phone'=>'0597800007','address'=>'خانيونس - الشوكة',       'package'=>'30 ميغا', 'price'=>200,'ip_address'=>'192.168.1.18','router_name'=>'ZTE ZXHN H108N','router_username'=>'admin','router_password'=>'balb@2024', 'wifi_ssid'=>'Balbisi-Net',     'wifi_password'=>'balbisi!24',  'username'=>'y.balbisi',     'password'=>'yb2024'],
+            ['name'=>'مريم سعيد القاسم',    'phone'=>'0599900008','address'=>'دير البلح - المنصورة',   'package'=>'50 ميغا', 'price'=>250,'ip_address'=>'192.168.1.19','router_name'=>'Huawei B612',   'router_username'=>'admin','router_password'=>'qasim2024', 'wifi_ssid'=>'Qasim-WiFi',      'wifi_password'=>'qasim@24',    'username'=>'mariam.qasim',  'password'=>'mq@fast'],
+            ['name'=>'إبراهيم محمد عودة',   'phone'=>'0598000009','address'=>'غزة - البريج',           'package'=>'20 ميغا', 'price'=>150,'ip_address'=>'192.168.1.20','router_name'=>'Mikrotik hAP',  'router_username'=>'admin','router_password'=>'odeh@2024', 'wifi_ssid'=>'Odeh-Network',    'wifi_password'=>'odeh2024!',   'username'=>'ibrahim.odeh',  'password'=>'io#2024'],
+            ['name'=>'سارة وليد الحلبي',    'phone'=>'0599100010','address'=>'خانيونس - عبسان',        'package'=>'10 ميغا', 'price'=>100,'ip_address'=>'192.168.1.21','router_name'=>'D-Link DSL-224','router_username'=>'admin','router_password'=>'halabi123', 'wifi_ssid'=>'Halabi-WiFi',     'wifi_password'=>'halabi2024',  'username'=>'sara.halabi',   'password'=>'sh@24'],
+        ];
+
+        $today   = date('Y-m-d');
+        $nowMs   = (int)(microtime(true) * 1000);
+        $bbSubIds = [];
+
+        foreach ($bbSubs as $i => $s) {
+            $start   = date('Y-m-d', strtotime('-' . rand(3, 18) . ' months'));
+            $expires = date('Y-m-d', strtotime($start . ' +' . rand(1, 6) . ' months'));
+            $active  = $expires >= $today ? 1 : (rand(0, 3) > 0 ? 0 : 1);
+
+            $bbSubIds[] = DB::table('bb_subscribers')->insertGetId([
+                'name'            => $s['name'],
+                'phone'           => $s['phone'],
+                'address'         => $s['address'],
+                'username'        => $s['username'],
+                'password'        => $s['password'],
+                'package'         => $s['package'],
+                'price'           => $s['price'],
+                'kind'            => 'broadband',
+                'period'          => 'month',
+                'start_date'      => $start,
+                'expires_on'      => $expires,
+                'ip_address'      => $s['ip_address'],
+                'router_name'     => $s['router_name'],
+                'router_username' => $s['router_username'],
+                'router_password' => $s['router_password'],
+                'wifi_ssid'       => $s['wifi_ssid'],
+                'wifi_password'   => $s['wifi_password'],
+                'notes'           => '',
+                'active'          => $active,
+                'created_at'      => $nowMs - ($i * 86400000),
+            ]);
+        }
+
+        // Add 1–3 payments per subscriber
+        $bbPayments = [];
+        foreach ($bbSubIds as $j => $subId) {
+            $sub = DB::table('bb_subscribers')->where('id', $subId)->first();
+            $payCount = rand(1, 3);
+            $cursor   = $sub->start_date;
+            for ($p = 0; $p < $payCount; $p++) {
+                $prev    = $cursor;
+                $next    = date('Y-m-d', strtotime($cursor . ' +1 month'));
+                $cursor  = $next;
+                $payDay  = date('Y-m-d', strtotime($prev . ' -3 days'));
+                $bbPayments[] = [
+                    'subscriber_id' => $subId,
+                    'amount'        => $sub->price,
+                    'method'        => ['cash','jawwal','bank'][rand(0,2)],
+                    'months'        => 1,
+                    'period'        => 'month',
+                    'prev_expires'  => $prev,
+                    'new_expires'   => $next,
+                    'day'           => $payDay,
+                    'note'          => '',
+                    'created_at'    => $nowMs - (($j + 1) * 86400000),
+                ];
+            }
+        }
+        DB::table('bb_payments')->insert($bbPayments);
+        $this->command->info('✓ BB subscribers: ' . count($bbSubIds) . ' | payments: ' . count($bbPayments));
+
         $total = DB::table('users')->count()
             + DB::table('departments')->count()
             + DB::table('distributors')->count()

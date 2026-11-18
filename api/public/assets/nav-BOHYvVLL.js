@@ -1,0 +1,1 @@
+import{s as e}from"./index-DS8zdb52.js";var t=e(`nav`,{state:()=>({empId:null,distId:null,subId:null,bbSubId:null})});export{t};

@@ -20,5 +20,20 @@ return new class extends Migration {
             $table->bigInteger('closed_at')->nullable();
         });
     }
-    public function down(): void { Schema::dropIfExists('tasks'); }
+        Schema::create('notifications', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->string('type', 40);
+            $table->string('title', 200);
+            $table->string('body', 500)->default('');
+            $table->unsignedBigInteger('task_id')->nullable();
+            $table->bigInteger('read_at')->nullable();
+            $table->bigInteger('created_at');
+            $table->index('user_id');
+        });
+    }
+    public function down(): void {
+        Schema::dropIfExists('notifications');
+        Schema::dropIfExists('tasks');
+    }
 };

@@ -1,35 +1,195 @@
 <template>
   <div class="page">
     <div class="page-hd"><h2>مهامي</h2></div>
+
+    <div class="tabs">
+      <button :class="{ on: tab === 'open' }"      @click="tab='open'">
+        مفتوحة
+        <span v-if="count('open')" class="tab-cnt">{{ count('open') }}</span>
+      </button>
+      <button :class="{ on: tab === 'submitted' }" @click="tab='submitted'">
+        بانتظار المراجعة
+        <span v-if="count('submitted')" class="tab-cnt">{{ count('submitted') }}</span>
+      </button>
+      <button :class="{ on: tab === 'closed' }"    @click="tab='closed'">مغلقة</button>
+    </div>
+
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
-    <div v-else-if="!rows.length" class="empty-state">لا توجد مهام مسندة إليك</div>
+    <div v-else-if="!filtered.length" class="empty-state">لا توجد مهام</div>
     <div v-else class="list">
-      <div v-for="t in rows" :key="t.id" class="list-row task-card">
+      <div v-for="t in filtered" :key="t.id" class="list-row clickable" @click="viewTask(t)">
         <div class="list-info">
           <b>{{ t.title }}</b>
-          <small>{{ fDate(t.due_at) }}</small>
-          <p v-if="t.body" class="task-body">{{ t.body }}</p>
+          <small>{{ t.due_day ? fDay(t.due_day) : 'بدون موعد' }}</small>
+          <p v-if="t.details" class="task-body">{{ t.details }}</p>
         </div>
-        <button v-if="t.status==='open'" class="btn success sm" @click="done(t)">إنجاز</button>
-        <span v-else class="badge green">منجزة</span>
+        <div style="display:flex;gap:6px;flex-shrink:0;align-items:center" @click.stop>
+          <span class="badge" :class="priorityClass(t.priority)">{{ priorityLabel(t.priority) }}</span>
+          <template v-if="t.status==='open'">
+            <button class="btn primary sm" @click="openSubmit(t)">تسليم</button>
+          </template>
+          <template v-else-if="t.status==='submitted'">
+            <span class="badge amber">بانتظار المراجعة</span>
+          </template>
+          <template v-else>
+            <span class="badge green">مغلقة</span>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- Detail modal -->
+    <div v-if="detail" class="modal-wrap in" @click.self="detail=null">
+      <div class="modal" style="max-width:460px">
+        <header>
+          <h3>تفاصيل المهمة</h3>
+          <button class="icon-btn" @click="detail=null" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <div class="task-detail-title">{{ detail.title }}</div>
+
+          <div class="task-detail-meta">
+            <span class="badge" :class="statusClass(detail.status)">{{ statusLabel(detail.status) }}</span>
+            <span class="badge" :class="priorityClass(detail.priority)">{{ priorityLabel(detail.priority) }}</span>
+          </div>
+
+          <div class="task-detail-rows">
+            <div class="tdr"><span>الموعد</span><span>{{ detail.due_day ? fDay(detail.due_day) : '—' }}</span></div>
+            <div v-if="detail.created_at" class="tdr"><span>تاريخ الإنشاء</span><span>{{ fDT(detail.created_at) }}</span></div>
+            <div v-if="detail.submitted_at" class="tdr"><span>تاريخ التسليم</span><span>{{ fDT(detail.submitted_at) }}</span></div>
+            <div v-if="detail.closed_at" class="tdr"><span>تاريخ الإغلاق</span><span>{{ fDT(detail.closed_at) }}</span></div>
+          </div>
+
+          <div v-if="detail.details" class="task-detail-section">
+            <div class="task-detail-sec-title">التفاصيل</div>
+            <p class="task-detail-body">{{ detail.details }}</p>
+          </div>
+
+          <div v-if="detail.submit_note" class="task-detail-section">
+            <div class="task-detail-sec-title">ملاحظتك عند التسليم</div>
+            <p class="task-detail-body note-submit">{{ detail.submit_note }}</p>
+          </div>
+
+          <div v-if="detail.admin_note" class="task-detail-section">
+            <div class="task-detail-sec-title">ملاحظة المدير</div>
+            <p class="task-detail-body note-admin">{{ detail.admin_note }}</p>
+          </div>
+        </div>
+        <footer v-if="detail.status==='open' || detail.status==='submitted'" style="gap:8px">
+          <button v-if="detail.status==='open'" class="btn primary" @click="() => { const t = detail; detail = null; openSubmit(t) }">
+            تسليم المهمة
+          </button>
+          <button v-if="detail.status==='submitted'" class="btn" @click="unsubmitFromDetail" :disabled="saving">
+            <span v-html="icon('refresh',15)" /> إلغاء التسليم
+          </button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Submit note modal -->
+    <div v-if="submitTarget" class="modal-wrap in" @click.self="submitTarget=null">
+      <div class="modal">
+        <header>
+          <h3>تسليم المهمة</h3>
+          <button class="icon-btn" @click="submitTarget=null" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <p style="margin:0 0 12px;font-weight:600">{{ submitTarget.title }}</p>
+          <div class="form">
+            <label>ملاحظة (اختياري)<textarea v-model="submitNote" rows="3" placeholder="أضف ملاحظة عند التسليم…" /></label>
+          </div>
+        </div>
+        <footer>
+          <button class="btn primary" @click="submitTask" :disabled="saving">{{ saving ? 'جاري…' : 'تسليم' }}</button>
+        </footer>
       </div>
     </div>
   </div>
 </template>
+
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
-import { fDate } from '../../composables/format'
+import { icon } from '../../composables/icons'
+import { fDay, fDT } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
-const { api } = useApi(); const loading = ref(true); const rows = ref([])
+const { api } = useApi()
+const loading      = ref(true)
+const saving       = ref(false)
+const tab          = ref('open')
+const rows         = ref([])
+const submitTarget = ref(null)
+const submitNote   = ref('')
+const detail       = ref(null)
+
+const filtered = computed(() => rows.value.filter(t => t.status === tab.value))
+const count    = (s) => rows.value.filter(t => t.status === s).length
+
+function priorityClass(p) { return { high: 'red', normal: 'blue', low: 'amber' }[p] || 'blue' }
+function priorityLabel(p) { return { high: 'أولوية عالية', normal: 'عادية', low: 'منخفضة' }[p] || p }
+function statusClass(s)   { return { open: 'blue', submitted: 'amber', closed: 'green' }[s] || '' }
+function statusLabel(s)   { return { open: 'مفتوحة', submitted: 'بانتظار المراجعة', closed: 'مغلقة' }[s] || s }
+
+function viewTask(t) { detail.value = t }
+
+function openSubmit(t) {
+  submitTarget.value = t
+  submitNote.value = ''
+}
 
 async function load() {
   loading.value = true
-  try { rows.value = (await api('/me/tasks')).rows || [] } catch (e) { fail(e) } finally { loading.value = false }
+  try { rows.value = (await api('/me/tasks')).rows || [] }
+  catch (e) { fail(e) }
+  finally { loading.value = false }
 }
-async function done(t) {
-  try { await api(`/tasks/${t.id}/submit`, { method:'POST' }); toast('أحسنت!'); load() } catch (e) { fail(e) }
+
+async function submitTask() {
+  saving.value = true
+  try {
+    await api(`/tasks/${submitTarget.value.id}/submit`, { method: 'POST', data: { note: submitNote.value } })
+    toast('أحسنت! تم تسليم المهمة')
+    submitTarget.value = null
+    load()
+  } catch (e) { fail(e) }
+  finally { saving.value = false }
 }
+
+async function unsubmit(t) {
+  try {
+    await api(`/tasks/${t.id}/unsubmit`, { method: 'POST' })
+    toast('تم إلغاء التسليم')
+    load()
+  } catch (e) { fail(e) }
+}
+
+async function unsubmitFromDetail() {
+  saving.value = true
+  try {
+    await api(`/tasks/${detail.value.id}/unsubmit`, { method: 'POST' })
+    toast('تم إلغاء التسليم')
+    detail.value = null
+    load()
+  } catch (e) { fail(e) }
+  finally { saving.value = false }
+}
+
 onMounted(load)
 </script>
+
+<style scoped>
+.task-body            { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+.task-detail-title    { font-size: 17px; font-weight: 700; margin-bottom: 10px; line-height: 1.4 }
+.task-detail-meta     { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px }
+.task-detail-rows     { background: var(--surface-2); border-radius: 10px; overflow: hidden; margin-bottom: 14px }
+.tdr                  { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px }
+.tdr:last-child       { border-bottom: none }
+.tdr span:first-child { color: var(--muted); flex-shrink: 0 }
+.tdr span:last-child  { font-weight: 600; text-align: left }
+.task-detail-section  { margin-bottom: 12px }
+.task-detail-sec-title{ font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 6px }
+.task-detail-body     { margin: 0; font-size: 14px; white-space: pre-line; line-height: 1.6 }
+.note-submit          { color: var(--accent) }
+.note-admin           { color: var(--ok) }
+</style>

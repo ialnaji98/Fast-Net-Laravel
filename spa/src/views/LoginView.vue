@@ -12,7 +12,8 @@
         <small>{{ settings.networkName }} · نظام الدوام</small>
       </div>
       <h1>تسجيل الدخول</h1>
-      <p class="muted">ادخل برقم جوالك وكلمة السر اللي أعطتك إياها الإدارة.</p>
+      <p v-if="sessionExpired" class="session-notice">انتهت صلاحية الجلسة، يرجى إعادة تسجيل الدخول.</p>
+      <p v-else class="muted">ادخل برقم جوالك وكلمة السر اللي أعطتك إياها الإدارة.</p>
       <form class="form" @submit.prevent="submit">
         <label>رقم الجوال<input v-model="phone" inputmode="tel" autocomplete="username" required placeholder="059xxxxxxx" /></label>
         <label>كلمة السر<input v-model="password" type="password" autocomplete="current-password" required /></label>
@@ -44,6 +45,9 @@ const password = ref('')
 const error = ref('')
 const loading = ref(false)
 const themeIcon = computed(() => icon(theme.mode === 'dark' ? 'sun' : 'moon', 20))
+
+const sessionExpired = ref(sessionStorage.getItem('sessionExpired') === '1')
+if (sessionExpired.value) sessionStorage.removeItem('sessionExpired')
 
 async function submit() {
   error.value = ''

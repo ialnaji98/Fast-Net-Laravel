@@ -34,6 +34,15 @@ class TaskController extends BaseApiController
             'created_at' => $now,
         ]);
 
+        // Notify admins about the extra task
+        $task = DB::table('tasks')->where('id', $id)->first();
+        $emp  = DB::table('users')->where('id', $uid)->first();
+        $this->notifyAdmins('task_submitted',
+            'مهمة إضافية بانتظار المراجعة',
+            ($emp->name ?? '') . ': ' . $task->title,
+            $id
+        );
+
         return response()->json(['id' => $id]);
     }
 
@@ -52,6 +61,15 @@ class TaskController extends BaseApiController
             'submit_note'  => $this->str($request->note ?? ''),
             'submitted_at' => D::now(),
         ]);
+
+        // Notify admins
+        $emp = DB::table('users')->where('id', $uid)->first();
+        $this->notifyAdmins('task_submitted',
+            'تم تسليم مهمة',
+            ($emp->name ?? '') . ': ' . $row->title,
+            $id
+        );
+
         return response()->json(['ok' => true]);
     }
 
@@ -67,7 +85,7 @@ class TaskController extends BaseApiController
 
         DB::table('tasks')->where('id', $id)->update([
             'status'       => 'open',
-            'submit_note'  => null,
+            'submit_note'  => '',
             'submitted_at' => null,
         ]);
         return response()->json(['ok' => true]);
@@ -109,7 +127,7 @@ class TaskController extends BaseApiController
         $ids     = [];
 
         foreach ($userIds as $uid) {
-            $ids[] = DB::table('tasks')->insertGetId([
+            $taskId = DB::table('tasks')->insertGetId([
                 'user_id'    => (int)$uid,
                 'title'      => $title,
                 'details'    => $details,
@@ -119,6 +137,10 @@ class TaskController extends BaseApiController
                 'extra'      => 0,
                 'created_at' => $now,
             ]);
+            $ids[] = $taskId;
+
+            // Notify the employee
+            $this->notify((int)$uid, 'task_assigned', 'مهمة جديدة', $title, $taskId);
         }
 
         return response()->json(['ids' => $ids]);
@@ -130,7 +152,15 @@ class TaskController extends BaseApiController
         $this->requireAdmin();
         $q = DB::table('tasks')->where('status', 'submitted');
         if ($request->query('user_id')) $q->where('user_id', (int)$request->query('user_id'));
+
+        // Collect tasks before closing to notify employees
+        $tasks = (clone $q)->get();
         $q->update(['status' => 'closed', 'closed_at' => D::now()]);
+
+        foreach ($tasks as $t) {
+            $this->notify($t->user_id, 'task_closed', 'تم قبول المهمة', $t->title, $t->id);
+        }
+
         return response()->json(['ok' => true]);
     }
 
@@ -138,11 +168,17 @@ class TaskController extends BaseApiController
     public function close(Request $request, int $id)
     {
         $this->requireAdmin();
+        $task = DB::table('tasks')->where('id', $id)->first();
         DB::table('tasks')->where('id', $id)->update([
             'status'    => 'closed',
             'admin_note'=> $this->str($request->note ?? ''),
             'closed_at' => D::now(),
         ]);
+
+        if ($task) {
+            $this->notify($task->user_id, 'task_closed', 'تم قبول المهمة', $task->title, $id);
+        }
+
         return response()->json(['ok' => true]);
     }
 
@@ -150,12 +186,18 @@ class TaskController extends BaseApiController
     public function reopen(Request $request, int $id)
     {
         $this->requireAdmin();
+        $task = DB::table('tasks')->where('id', $id)->first();
         DB::table('tasks')->where('id', $id)->update([
             'status'       => 'open',
             'admin_note'   => $this->str($request->note ?? ''),
             'submitted_at' => null,
             'closed_at'    => null,
         ]);
+
+        if ($task) {
+            $this->notify($task->user_id, 'task_reopened', 'تم إعادة فتح مهمة', $task->title, $id);
+        }
+
         return response()->json(['ok' => true]);
     }
 
@@ -165,5 +207,28 @@ class TaskController extends BaseApiController
         $this->requireAdmin();
         DB::table('tasks')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
+    }
+
+    // --- Helpers ---
+
+    private function notify(int $userId, string $type, string $title, string $body = '', ?int $taskId = null): void
+    {
+        DB::table('notifications')->insert([
+            'user_id'    => $userId,
+            'type'       => $type,
+            'title'      => $title,
+            'body'       => $body,
+            'task_id'    => $taskId,
+            'read_at'    => null,
+            'created_at' => D::now(),
+        ]);
+    }
+
+    private function notifyAdmins(string $type, string $title, string $body = '', ?int $taskId = null): void
+    {
+        $adminIds = DB::table('users')->where('role', 'admin')->pluck('id');
+        foreach ($adminIds as $aid) {
+            $this->notify($aid, $type, $title, $body, $taskId);
+        }
     }
 }

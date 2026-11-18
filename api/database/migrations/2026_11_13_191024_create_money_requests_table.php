@@ -13,6 +13,8 @@ return new class extends Migration {
             $table->string('status', 20)->default('pending');
             $table->string('admin_note', 300)->default('');
             $table->unsignedBigInteger('salary_id')->nullable();
+            $table->tinyInteger('repaid')->default(0);
+            $table->bigInteger('repaid_at')->nullable();
             $table->bigInteger('created_at');
             $table->bigInteger('decided_at')->nullable();
         });

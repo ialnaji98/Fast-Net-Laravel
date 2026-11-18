@@ -13,7 +13,7 @@ class MoneyController extends BaseApiController
     {
         $uid      = $request->user()->id;
         $requests = DB::table('money_requests')->where('user_id', $uid)->orderByDesc('created_at')->get();
-        $salaries = DB::table('salaries')->where('user_id', $uid)->orderByDesc('week')->get();
+        $salaries = DB::table('salaries')->where('user_id', $uid)->orderByDesc('paid_at')->get();
         $advances = DB::table('money_requests')
             ->where('user_id', $uid)
             ->where('status', 'approved')
@@ -68,7 +68,7 @@ class MoneyController extends BaseApiController
         $uid = $request->user()->id;
         $row = DB::table('salaries')->where('id', $id)->where('user_id', $uid)->first();
         if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
-        DB::table('salaries')->where('id', $id)->update(['received' => 1, 'received_at' => D::now()]);
+        DB::table('salaries')->where('id', $id)->update(['received_at' => D::now()]);
         return response()->json(['ok' => true]);
     }
 

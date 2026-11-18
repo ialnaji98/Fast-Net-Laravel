@@ -1,7 +1,372 @@
 <template>
   <div class="page">
-    <div class="page-hd"><h2>تفاصيل مشترك البرودباند</h2></div>
-    <div class="empty-state muted">قيد التطوير — سيعرض تفاصيل المشترك وسجل المدفوعات</div>
+    <!-- Header -->
+    <div class="page-hd" style="gap:10px;flex-wrap:wrap">
+      <button class="btn sm" @click="$emit('navigate','abb')" v-html="icon('arrow-right',16)" />
+      <h2 style="flex:1;min-width:0">{{ sub?.name || 'تفاصيل المشترك' }}</h2>
+      <template v-if="sub">
+        <button class="btn sm" @click="openEdit" v-html="icon('edit',16)" />
+        <button class="btn sm" :class="sub.active ? 'danger-soft' : 'primary'" @click="toggleActive">
+          {{ sub.active ? 'إيقاف' : 'تفعيل' }}
+        </button>
+        <button class="btn danger sm" @click="del" v-html="icon('trash',15)" />
+      </template>
+    </div>
+
+    <div v-if="!subId" class="empty-state">اختر مشتركاً من القائمة</div>
+    <div v-else-if="loading" class="empty-state">جاري التحميل…</div>
+
+    <template v-else-if="sub">
+      <!-- Status strip -->
+      <div class="status-strip">
+        <div class="status-item">
+          <span class="status-lbl">الحالة</span>
+          <span class="badge" :class="sub.active?'green':'red'">{{ sub.active?'نشط':'موقوف' }}</span>
+        </div>
+        <div class="status-item">
+          <span class="status-lbl">ينتهي</span>
+          <span class="badge" :class="expiryClass">{{ sub.expires_on ? fDay(sub.expires_on) : 'غير محدد' }}</span>
+        </div>
+        <div class="status-item">
+          <span class="status-lbl">الرسوم</span>
+          <span class="status-val">{{ fMoney(sub.price) }}/شهر</span>
+        </div>
+        <div class="status-item" v-if="sub.package">
+          <span class="status-lbl">الباقة</span>
+          <span class="status-val">{{ sub.package }}</span>
+        </div>
+        <div class="status-item" v-if="sub.device_name">
+          <span class="status-lbl">الجهاز المغذي</span>
+          <span class="status-val">{{ sub.device_name }}</span>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <nav class="tab-bar">
+        <button :class="{on:tab==='info'}"     @click="tab='info'">المعلومات</button>
+        <button :class="{on:tab==='creds'}"    @click="tab='creds'">بيانات الاتصال</button>
+        <button :class="{on:tab==='payments'}" @click="tab='payments'">
+          الدفعات
+          <span v-if="payments.length" class="tab-cnt">{{ payments.length }}</span>
+        </button>
+      </nav>
+
+      <!-- Tab: المعلومات -->
+      <div v-if="tab==='info'" class="info-grid">
+        <div class="info-sec">
+          <div class="info-sec-title">بيانات المشترك</div>
+          <div class="info-row"><span class="info-lbl">الاسم</span><span class="info-val">{{ sub.name }}</span></div>
+          <div class="info-row"><span class="info-lbl">الجوال</span><span class="info-val">{{ sub.phone || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">العنوان</span><span class="info-val">{{ sub.address || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">عنوان IP</span><span class="info-val dir-ltr">{{ sub.ip_address || '—' }}</span></div>
+        </div>
+        <div class="info-sec">
+          <div class="info-sec-title">تفاصيل الاشتراك</div>
+          <div class="info-row"><span class="info-lbl">الباقة</span><span class="info-val">{{ sub.package || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">الرسوم الشهرية</span><span class="info-val">{{ fMoney(sub.price) }}</span></div>
+          <div class="info-row"><span class="info-lbl">تاريخ البدء</span><span class="info-val">{{ sub.start_date ? fDay(sub.start_date) : '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">تاريخ الانتهاء</span><span class="info-val"><span class="badge sm" :class="expiryClass">{{ sub.expires_on ? fDay(sub.expires_on) : '—' }}</span></span></div>
+          <div class="info-row"><span class="info-lbl">الجهاز المغذي</span><span class="info-val">{{ sub.device_name || '—' }}</span></div>
+        </div>
+        <div v-if="sub.notes" class="info-sec" style="grid-column:1/-1">
+          <div class="info-sec-title">ملاحظات</div>
+          <p style="margin:0;white-space:pre-line;color:var(--muted)">{{ sub.notes }}</p>
+        </div>
+      </div>
+
+      <!-- Tab: بيانات الاتصال -->
+      <div v-else-if="tab==='creds'" class="info-grid">
+        <div class="info-sec">
+          <div class="info-sec-title">البرودباند</div>
+          <div class="info-row">
+            <span class="info-lbl">اسم المستخدم</span>
+            <div class="cred-row">
+              <span class="info-val dir-ltr">{{ sub.username || '—' }}</span>
+              <button v-if="sub.username" class="icon-btn xs" @click="copy(sub.username)" v-html="icon('copy',14)" title="نسخ" />
+            </div>
+          </div>
+          <div class="info-row">
+            <span class="info-lbl">كلمة المرور</span>
+            <div class="cred-row">
+              <span class="info-val dir-ltr">{{ showPass.bb ? (sub.password||'—') : '••••••••' }}</span>
+              <button class="icon-btn xs" @click="showPass.bb=!showPass.bb" v-html="icon(showPass.bb?'eye-off':'eye',14)" :title="showPass.bb?'إخفاء':'إظهار'" />
+              <button v-if="sub.password" class="icon-btn xs" @click="copy(sub.password)" v-html="icon('copy',14)" title="نسخ" />
+            </div>
+          </div>
+        </div>
+
+        <div class="info-sec">
+          <div class="info-sec-title">الراوتر</div>
+          <div class="info-row">
+            <span class="info-lbl">اسم الراوتر</span>
+            <div class="cred-row">
+              <span class="info-val">{{ sub.router_name || '—' }}</span>
+            </div>
+          </div>
+          <div class="info-row">
+            <span class="info-lbl">اسم المستخدم</span>
+            <div class="cred-row">
+              <span class="info-val dir-ltr">{{ sub.router_username || '—' }}</span>
+              <button v-if="sub.router_username" class="icon-btn xs" @click="copy(sub.router_username)" v-html="icon('copy',14)" title="نسخ" />
+            </div>
+          </div>
+          <div class="info-row">
+            <span class="info-lbl">كلمة المرور</span>
+            <div class="cred-row">
+              <span class="info-val dir-ltr">{{ showPass.router ? (sub.router_password||'—') : '••••••••' }}</span>
+              <button class="icon-btn xs" @click="showPass.router=!showPass.router" v-html="icon(showPass.router?'eye-off':'eye',14)" :title="showPass.router?'إخفاء':'إظهار'" />
+              <button v-if="sub.router_password" class="icon-btn xs" @click="copy(sub.router_password)" v-html="icon('copy',14)" title="نسخ" />
+            </div>
+          </div>
+        </div>
+
+        <div class="info-sec" style="grid-column:1/-1">
+          <div class="info-sec-title">شبكة الواي فاي</div>
+          <div class="info-row">
+            <span class="info-lbl">اسم الشبكة (SSID)</span>
+            <div class="cred-row">
+              <span class="info-val dir-ltr">{{ sub.wifi_ssid || '—' }}</span>
+              <button v-if="sub.wifi_ssid" class="icon-btn xs" @click="copy(sub.wifi_ssid)" v-html="icon('copy',14)" title="نسخ" />
+            </div>
+          </div>
+          <div class="info-row">
+            <span class="info-lbl">كلمة المرور</span>
+            <div class="cred-row">
+              <span class="info-val dir-ltr">{{ showPass.wifi ? (sub.wifi_password||'—') : '••••••••' }}</span>
+              <button class="icon-btn xs" @click="showPass.wifi=!showPass.wifi" v-html="icon(showPass.wifi?'eye-off':'eye',14)" :title="showPass.wifi?'إخفاء':'إظهار'" />
+              <button v-if="sub.wifi_password" class="icon-btn xs" @click="copy(sub.wifi_password)" v-html="icon('copy',14)" title="نسخ" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: الدفعات -->
+      <div v-else-if="tab==='payments'">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+          <button class="btn primary sm" @click="openPay"><span v-html="icon('plus',14)" /> دفعة جديدة</button>
+        </div>
+        <div v-if="!payments.length" class="empty-state">لا توجد دفعات</div>
+        <div v-else class="list">
+          <div v-for="p in payments" :key="p.id" class="list-row">
+            <div class="list-info">
+              <b>{{ fMoney(p.amount) }}</b>
+              <small>{{ fDay(p.day) }} · {{ p.months }} شهر · {{ methodLabel(p.method) }}</small>
+            </div>
+            <div style="text-align:left;font-size:12px;color:var(--muted)">
+              <div>{{ fDay(p.prev_expires) }}</div>
+              <div style="color:var(--success)">→ {{ fDay(p.new_expires) }}</div>
+            </div>
+            <button class="icon-btn sm danger" @click="delPayment(p)" v-html="icon('trash',14)" />
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- Edit modal -->
+    <div v-if="showEdit" class="modal-wrap in" @click.self="showEdit=false">
+      <div class="modal" style="max-width:520px">
+        <header>
+          <h3>تعديل بيانات المشترك</h3>
+          <button class="icon-btn" @click="showEdit=false" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <div class="form-section">المعلومات الأساسية</div>
+          <div class="form cols">
+            <label>الاسم<input v-model="editForm.name" required /></label>
+            <label>رقم الجوال<input v-model="editForm.phone" inputmode="tel" /></label>
+            <label>الباقة<input v-model="editForm.package" /></label>
+            <label>الرسوم الشهرية (₪)<input v-model.number="editForm.price" type="number" min="0" /></label>
+            <label>تاريخ الاشتراك<input v-model="editForm.start_date" type="date" /></label>
+            <label>تاريخ الانتهاء<input v-model="editForm.expires_on" type="date" /></label>
+            <label class="span2">العنوان<input v-model="editForm.address" /></label>
+            <label>IP Address<input v-model="editForm.ip_address" dir="ltr" /></label>
+            <div></div>
+          </div>
+          <div class="form-section">بيانات البرودباند</div>
+          <div class="form cols">
+            <label>اسم المستخدم<input v-model="editForm.username" dir="ltr" /></label>
+            <label>كلمة المرور<input v-model="editForm.password" dir="ltr" /></label>
+          </div>
+          <div class="form-section">بيانات الراوتر</div>
+          <div class="form cols">
+            <label class="span2">اسم الراوتر<input v-model="editForm.router_name" /></label>
+            <label>اسم المستخدم<input v-model="editForm.router_username" dir="ltr" /></label>
+            <label>كلمة المرور<input v-model="editForm.router_password" dir="ltr" /></label>
+          </div>
+          <div class="form-section">بيانات الواي فاي</div>
+          <div class="form cols">
+            <label>اسم الشبكة (SSID)<input v-model="editForm.wifi_ssid" dir="ltr" /></label>
+            <label>كلمة المرور<input v-model="editForm.wifi_password" dir="ltr" /></label>
+          </div>
+          <div class="form" style="margin-top:4px">
+            <label>ملاحظات<textarea v-model="editForm.notes" rows="2" /></label>
+          </div>
+        </div>
+        <footer>
+          <button class="btn primary" @click="saveEdit" :disabled="saving">{{ saving?'جاري…':'حفظ التعديل' }}</button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Pay modal -->
+    <div v-if="showPayModal" class="modal-wrap in" @click.self="showPayModal=false">
+      <div class="modal" style="max-width:400px">
+        <header>
+          <h3>دفعة جديدة</h3>
+          <button class="icon-btn" @click="showPayModal=false" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <div class="form cols">
+            <label>المبلغ (₪)<input v-model.number="payForm.amount" type="number" min="0.01" step="0.01" /></label>
+            <label>عدد الأشهر<input v-model.number="payForm.months" type="number" min="1" max="24" /></label>
+            <label>طريقة الدفع
+              <select v-model="payForm.method">
+                <option value="cash">نقد</option>
+                <option value="bank">بنك</option>
+                <option value="jawwal">جوال</option>
+              </select>
+            </label>
+            <label>تاريخ الدفعة<input v-model="payForm.day" type="date" /></label>
+            <label class="span2">ملاحظة<input v-model="payForm.note" /></label>
+          </div>
+        </div>
+        <footer>
+          <button class="btn primary" @click="addPayment" :disabled="saving">{{ saving?'جاري…':'تسجيل الدفعة' }}</button>
+        </footer>
+      </div>
+    </div>
   </div>
 </template>
-<script setup></script>
+
+<script setup>
+import { ref, computed, watch } from 'vue'
+import { useApi } from '../../composables/useApi'
+import { useNavStore } from '../../stores/nav'
+import { icon } from '../../composables/icons'
+import { fMoney, fDay } from '../../composables/format'
+import { toast, fail } from '../../composables/toast'
+
+const emit = defineEmits(['navigate'])
+const { api } = useApi()
+const nav = useNavStore()
+
+const loading      = ref(false)
+const saving       = ref(false)
+const sub          = ref(null)
+const payments     = ref([])
+const tab          = ref('info')
+const showEdit     = ref(false)
+const showPayModal = ref(false)
+const showPass     = ref({ bb: false, router: false, wifi: false })
+const editForm     = ref({})
+const payForm      = ref({ amount: 0, months: 1, method: 'cash', day: new Date().toISOString().slice(0,10), note: '' })
+
+const subId = computed(() => nav.bbSubId)
+const today = new Date().toISOString().slice(0, 10)
+
+const expiryClass = computed(() => {
+  if (!sub.value?.expires_on) return ''
+  const diff = (new Date(sub.value.expires_on) - new Date(today)) / 86400000
+  if (diff < 0) return 'red'
+  if (diff <= 7) return 'amber'
+  return 'green'
+})
+
+function methodLabel(m) { return { cash:'نقد', bank:'بنك', jawwal:'جوال' }[m] || m }
+
+async function copy(val) {
+  try { await navigator.clipboard.writeText(val); toast('تم النسخ') } catch {}
+}
+
+async function load() {
+  if (!subId.value) return
+  loading.value = true
+  try {
+    const r = await api(`/admin/broadband/${subId.value}`)
+    sub.value      = r.subscriber
+    payments.value = r.payments || []
+  } catch(e) { fail(e) } finally { loading.value = false }
+}
+
+function openEdit() {
+  editForm.value = { ...sub.value }
+  if (editForm.value.start_date?.length > 10) editForm.value.start_date = editForm.value.start_date.slice(0,10)
+  if (editForm.value.expires_on?.length  > 10) editForm.value.expires_on  = editForm.value.expires_on.slice(0,10)
+  showEdit.value = true
+}
+
+function openPay() {
+  payForm.value = { amount: sub.value?.price || 0, months: 1, method: 'cash', day: today, note: '' }
+  showPayModal.value = true
+}
+
+async function saveEdit() {
+  saving.value = true
+  try {
+    await api(`/admin/broadband/${subId.value}`, { method:'PUT', data: editForm.value })
+    toast('تم التعديل')
+    showEdit.value = false
+    load()
+  } catch(e) { fail(e) } finally { saving.value = false }
+}
+
+async function toggleActive() {
+  try {
+    await api(`/admin/broadband/${subId.value}`, { method:'PUT', data: { active: !sub.value.active } })
+    load()
+  } catch(e) { fail(e) }
+}
+
+async function del() {
+  if (!confirm(`حذف مشترك "${sub.value.name}"؟ لا يمكن التراجع.`)) return
+  try {
+    await api(`/admin/broadband/${subId.value}`, { method:'DELETE' })
+    toast('تم الحذف')
+    nav.bbSubId = null
+    emit('navigate', 'abb')
+  } catch(e) { fail(e) }
+}
+
+async function addPayment() {
+  if (!payForm.value.amount) return
+  saving.value = true
+  try {
+    await api(`/admin/broadband/${subId.value}/payments`, { method:'POST', data: payForm.value })
+    toast('تم تسجيل الدفعة')
+    showPayModal.value = false
+    load()
+  } catch(e) { fail(e) } finally { saving.value = false }
+}
+
+async function delPayment(p) {
+  if (!confirm('حذف هذه الدفعة؟')) return
+  try { await api(`/admin/broadband-payments/${p.id}`, { method:'DELETE' }); load() } catch(e) { fail(e) }
+}
+
+watch(subId, (id) => { if (id) { tab.value = 'info'; showPass.value = {bb:false,router:false,wifi:false}; load() } }, { immediate: true })
+</script>
+
+<style scoped>
+.status-strip    { display: flex; gap: 10px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-bottom: 14px }
+.status-item     { display: flex; flex-direction: column; gap: 3px; min-width: 70px }
+.status-lbl      { font-size: 11px; color: var(--muted); font-weight: 600 }
+.status-val      { font-size: 15px; font-weight: 700 }
+.tab-bar         { display: flex; gap: 2px; border-bottom: 2px solid var(--line); margin-bottom: 14px }
+.tab-bar button  { background: none; border: none; padding: 8px 14px; font-size: 14px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; display: flex; align-items: center; gap: 5px }
+.tab-bar button.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600 }
+.tab-cnt         { background: var(--primary-soft); color: var(--primary); border-radius: 10px; padding: 1px 6px; font-size: 11px; font-weight: 700 }
+.info-grid       { display: grid; grid-template-columns: 1fr 1fr; gap: 14px }
+@media (max-width: 540px) { .info-grid { grid-template-columns: 1fr } }
+.info-sec        { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.info-sec-title  { font-size: 11px; font-weight: 700; color: var(--muted); padding: 10px 14px 6px; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .4px }
+.info-row        { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 13px }
+.info-row:last-child { border-bottom: none }
+.info-lbl        { color: var(--muted); flex-shrink: 0 }
+.info-val        { font-weight: 600; text-align: left; word-break: break-all }
+.dir-ltr         { direction: ltr }
+.cred-row        { display: flex; align-items: center; gap: 4px }
+.icon-btn.xs     { width: 26px; height: 26px; padding: 0; display: grid; place-items: center }
+.badge.sm        { font-size: 11px; padding: 2px 7px }
+.form-section    { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px }
+.form-section:first-child { padding-top: 0 }
+</style>

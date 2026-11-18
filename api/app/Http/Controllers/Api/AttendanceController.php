@@ -69,12 +69,11 @@ class AttendanceController extends BaseApiController
 
         $now = D::now();
         $id  = DB::table('attendance')->insertGetId([
-            'user_id'    => $uid,
-            'day'        => D::today(),
-            'check_in'   => $now,
-            'check_out'  => null,
-            'note'       => null,
-            'created_at' => $now,
+            'user_id'   => $uid,
+            'day'       => D::today(),
+            'check_in'  => $now,
+            'check_out' => null,
+            'note'      => '',
         ]);
 
         return response()->json(['id' => $id, 'check_in' => $now]);
@@ -118,6 +117,7 @@ class AttendanceController extends BaseApiController
         $id = DB::table('exits')->insertGetId([
             'user_id'       => $uid,
             'attendance_id' => $shift->id,
+            'day'           => D::today(),
             'kind'          => $request->kind,
             'reason'        => $this->str($request->reason ?? ''),
             'expected_min'  => $this->num($request->expected_min ?? 0),
@@ -205,12 +205,12 @@ class AttendanceController extends BaseApiController
 
         $day = $this->str($request->day);
         $id  = DB::table('attendance')->insertGetId([
-            'user_id'    => (int) $request->user_id,
-            'day'        => $day,
-            'check_in'   => D::gazaTime($day, $request->check_in),
-            'check_out'  => $request->check_out ? D::gazaTime($day, $request->check_out) : null,
-            'note'       => $this->str($request->note ?? ''),
-            'created_at' => D::now(),
+            'user_id'   => (int) $request->user_id,
+            'day'       => $day,
+            'check_in'  => D::gazaTime($day, $request->check_in),
+            'check_out' => $request->check_out ? D::gazaTime($day, $request->check_out) : null,
+            'note'      => $this->str($request->note ?? ''),
+            'edited'    => true,
         ]);
 
         return response()->json(['id' => $id]);
@@ -245,6 +245,46 @@ class AttendanceController extends BaseApiController
         DB::table('exits')->where('attendance_id', $id)->delete();
         DB::table('attendance')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
+    }
+
+    // POST /api/admin/exits
+    public function storeExitAdmin(Request $request)
+    {
+        $this->requireAdmin();
+        $request->validate([
+            'user_id'      => 'required|integer',
+            'day'          => 'required|string',
+            'kind'         => 'required|in:personal,work',
+            'out_at'       => 'required|string',
+            'back_at'      => 'nullable|string',
+            'expected_min' => 'nullable|integer',
+            'reason'       => 'nullable|string|max:500',
+        ]);
+
+        $day = $this->str($request->day);
+        $att = DB::table('attendance')
+            ->where('user_id', (int)$request->user_id)
+            ->where('day', $day)
+            ->first();
+
+        if (!$att) {
+            return response()->json(['error' => 'لا يوجد حضور لهذا الموظف في هذا اليوم.'], 422);
+        }
+
+        $id = DB::table('exits')->insertGetId([
+            'user_id'       => (int)$request->user_id,
+            'attendance_id' => $att->id,
+            'day'           => $day,
+            'kind'          => $request->kind,
+            'reason'        => $this->str($request->reason ?? ''),
+            'expected_min'  => $this->num($request->expected_min ?? 0),
+            'out_at'        => D::gazaTime($day, $request->out_at),
+            'back_at'       => $request->back_at ? D::gazaTime($day, $request->back_at) : null,
+            'status'        => 'approved',
+            'created_at'    => D::now(),
+        ]);
+
+        return response()->json(['id' => $id]);
     }
 
     // POST /api/admin/exits/:id/decide

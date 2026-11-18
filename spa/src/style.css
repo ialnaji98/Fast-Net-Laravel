@@ -284,6 +284,7 @@ a.kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-col
 .toast.err { background: var(--danger); color: #fff; }
 @media (min-width: 861px) { .toast { bottom: 28px; } }
 .form-err { margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--danger-soft); color: var(--danger); font-weight: 600; font-size: 14px; }
+.session-notice { margin: 0 0 16px; padding: 10px 12px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 14px; }
 
 /* stats */
 .stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -335,6 +336,7 @@ a.kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-col
 .tabs button { min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-weight: 600; font-size: 13.5px; cursor: pointer; transition: background .15s, color .15s; }
 .tabs button.on { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
 .tabs button:hover:not(.on) { background: var(--surface); color: var(--ink); }
+.tab-cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; margin-right: 4px; }
 
 /* ---------- search bar ---------- */
 .search-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 10px; }
