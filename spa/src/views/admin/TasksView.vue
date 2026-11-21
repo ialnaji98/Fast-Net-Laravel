@@ -321,13 +321,18 @@ onMounted(load)
 </script>
 
 <style scoped>
-.filter-bar          { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px }
-.search-wrap         { position: relative; flex: 1 1 180px; min-width: 160px; display: flex; align-items: center }
+.filter-bar          { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; margin-bottom: 12px }
+.search-wrap         { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center }
 .search-icon         { position: absolute; right: 9px; color: var(--muted); pointer-events: none; display: flex }
 .search-input        { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 32px 7px 30px; background: var(--surface); color: var(--ink); font-size: 13px; outline: none; transition: border-color .15s }
 .search-input:focus  { border-color: var(--primary) }
 .search-clear        { position: absolute; left: 8px; background: none; border: none; cursor: pointer; color: var(--muted); display: flex; padding: 0 }
 .filter-select       { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--surface); color: var(--ink); font-size: 13px; flex-shrink: 0 }
+@media (max-width: 600px) {
+  .filter-bar        { flex-direction: column; align-items: stretch }
+  .search-wrap       { flex: none }
+  .filter-select     { width: 100% }
+}
 .task-body { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
 .task-detail-title    { font-size: 17px; font-weight: 700; margin-bottom: 10px; line-height: 1.4 }
 .task-detail-meta     { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px }
