@@ -10,13 +10,17 @@
       </div>
     </div>
 
-    <!-- Distributor filter -->
-    <div v-if="distributors.length" style="margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <select v-model="filterDist" @change="load" style="border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--surface);color:var(--ink);font-size:13px">
+    <div class="filter-bar">
+      <div class="search-wrap">
+        <span class="search-icon" v-html="icon('search',15)" />
+        <input v-model="searchQ" class="search-input" placeholder="بحث بنوع البطاقة أو الموزع…" @input="load" />
+        <button v-if="searchQ" class="search-clear" @click="searchQ='';load()" v-html="icon('close',13)" />
+      </div>
+      <select v-if="distributors.length" v-model="filterDist" @change="load" class="filter-select">
         <option value="">جميع الموزعين</option>
         <option v-for="d in distributors" :key="d.id" :value="d.id">{{ d.name }}</option>
       </select>
-      <button v-if="filterDist" class="btn sm" @click="filterDist='';load()">مسح</button>
+      <button v-if="filterDist||searchQ" class="btn sm" @click="filterDist='';searchQ='';load()">مسح الفلاتر</button>
     </div>
 
     <div v-if="loading" class="empty" style="padding:40px 0"><span>جاري التحميل…</span></div>
@@ -163,7 +167,7 @@ const settings = useSettingsStore()
 const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const cats = ref([]); const distributors = ref([])
 const showAdd = ref(false)
-const filterDist = ref('')
+const filterDist = ref(''); const searchQ = ref('')
 const providerSharePct = ref(40)
 const stockMap = ref({}) // category_id => qty
 
@@ -247,6 +251,7 @@ async function load() {
   try {
     const params = { from: week.value, to: shiftDay(week.value, 6) }
     if (filterDist.value) params.distributor = filterDist.value
+    if (searchQ.value)    params.q           = searchQ.value
     const res = await api('/admin/cards', { params })
     rows.value = res.rows || []
   } catch (e) { fail(e) } finally { loading.value = false }
@@ -289,6 +294,14 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.filter-bar  { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px }
+.search-wrap { position:relative; flex:1 1 0; min-width:160px; display:flex; align-items:center }
+.search-icon { position:absolute; right:9px; color:var(--muted); pointer-events:none; display:flex }
+.search-input { width:100%; border:1px solid var(--line); border-radius:8px; padding:7px 32px 7px 30px; background:var(--surface); color:var(--ink); font-size:13px; outline:none; transition:border-color .15s; box-sizing:border-box }
+.search-input:focus { border-color:var(--primary) }
+.search-clear { position:absolute; left:8px; background:none; border:none; cursor:pointer; color:var(--muted); display:flex; padding:0 }
+.filter-select { border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; flex:0 0 auto; width:auto }
+@media (max-width:600px) { .search-wrap { flex:1 1 100% } .filter-select { flex:1 1 calc(50% - 4px) } }
 .kpi-strip { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:4px; }
 .kpi-tile  { flex:1; min-width:100px; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }
 .kpi-lbl   { display:block; font-size:12px; color:var(--muted); font-weight:600; margin-bottom:4px; }

@@ -27,26 +27,24 @@
         <input v-model="searchQ" class="search-input" placeholder="بحث في العنوان أو التفاصيل…" />
         <button v-if="searchQ" class="search-clear" @click="searchQ=''" v-html="icon('close',13)" />
       </div>
-      <div class="filter-row">
-        <select v-model="filterUser" class="filter-select">
-          <option value="">جميع الموظفين</option>
-          <option v-for="e in emps" :key="e.id" :value="e.id">{{ e.name }}</option>
-        </select>
-        <select v-model="filterPriority" class="filter-select">
-          <option value="">جميع الأولويات</option>
-          <option value="high">عالية</option>
-          <option value="normal">عادية</option>
-          <option value="low">منخفضة</option>
-        </select>
-        <select v-model="filterDue" class="filter-select">
-          <option value="">جميع المواعيد</option>
-          <option value="overdue">متأخرة</option>
-          <option value="today">اليوم</option>
-          <option value="week">هذا الأسبوع</option>
-          <option value="none">بدون موعد</option>
-        </select>
-        <button v-if="hasFilters" class="btn sm" style="flex-shrink:0" @click="clearFilters">مسح الفلاتر</button>
-      </div>
+      <select v-model="filterUser" class="filter-select">
+        <option value="">جميع الموظفين</option>
+        <option v-for="e in emps" :key="e.id" :value="e.id">{{ e.name }}</option>
+      </select>
+      <select v-model="filterPriority" class="filter-select sm">
+        <option value="">جميع الأولويات</option>
+        <option value="high">عالية</option>
+        <option value="normal">عادية</option>
+        <option value="low">منخفضة</option>
+      </select>
+      <select v-model="filterDue" class="filter-select sm">
+        <option value="">جميع المواعيد</option>
+        <option value="overdue">متأخرة</option>
+        <option value="today">اليوم</option>
+        <option value="week">هذا الأسبوع</option>
+        <option value="none">بدون موعد</option>
+      </select>
+      <button v-if="hasFilters" class="btn sm" style="flex-shrink:0" @click="clearFilters">مسح الفلاتر</button>
     </div>
 
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
@@ -323,16 +321,17 @@ onMounted(load)
 </script>
 
 <style scoped>
-.filter-bar          { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px }
-.search-wrap         { position: relative; display: flex; align-items: center; width: 100% }
+.filter-bar          { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px }
+.search-wrap         { position: relative; flex: 1 1 0; min-width: 160px; display: flex; align-items: center }
 .search-icon         { position: absolute; right: 9px; color: var(--muted); pointer-events: none; display: flex }
 .search-input        { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 32px 7px 30px; background: var(--surface); color: var(--ink); font-size: 13px; outline: none; transition: border-color .15s; box-sizing: border-box }
 .search-input:focus  { border-color: var(--primary) }
 .search-clear        { position: absolute; left: 8px; background: none; border: none; cursor: pointer; color: var(--muted); display: flex; padding: 0 }
-.filter-row          { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
-.filter-select       { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--surface); color: var(--ink); font-size: 13px; flex: 1 1 120px }
+.filter-select       { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--surface); color: var(--ink); font-size: 13px; flex: 0 0 auto; width: auto }
+.filter-select.sm    { min-width: 100px }
 @media (max-width: 600px) {
-  .filter-select     { flex: 1 1 100% }
+  .search-wrap       { flex: 1 1 100% }
+  .filter-select     { flex: 1 1 calc(50% - 4px) }
 }
 .task-body { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
 .task-detail-title    { font-size: 17px; font-weight: 700; margin-bottom: 10px; line-height: 1.4 }

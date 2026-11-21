@@ -12,8 +12,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->string('phone', 20)->unique()->nullable()->after('name');
-            $table->string('role', 20)->default('employee')->after('phone'); // admin | employee
+            $table->string('phone', 20)->unique()->nullable();
+            $table->string('role', 20)->default('employee'); // admin | employee
             $table->string('email')->nullable()->change();
         });
     }

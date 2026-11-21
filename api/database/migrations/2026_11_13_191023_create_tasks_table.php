@@ -19,7 +19,7 @@ return new class extends Migration {
             $table->bigInteger('submitted_at')->nullable();
             $table->bigInteger('closed_at')->nullable();
         });
-    }
+
         Schema::create('notifications', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('user_id');

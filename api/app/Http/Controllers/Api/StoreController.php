@@ -257,6 +257,7 @@ class StoreController extends BaseApiController
 
         $q = DB::table('store_orders');
         if ($request->query('status')) $q->where('status', $request->query('status'));
+        if ($request->query('q'))      $q->where('mobile', 'like', '%' . $request->query('q') . '%');
 
         $total = $q->count();
         $rows  = $q->orderByDesc('id')->offset(($page - 1) * $limit)->limit($limit)->get();

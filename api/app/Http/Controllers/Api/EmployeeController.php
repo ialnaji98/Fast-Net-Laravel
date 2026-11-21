@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Filters\EmployeeFilter;
 use App\Models\User;
 use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
@@ -11,19 +12,22 @@ use Illuminate\Support\Facades\Hash;
 class EmployeeController extends BaseApiController
 {
     // GET /api/admin/employees
-    public function index()
+    public function index(Request $request, EmployeeFilter $filter)
     {
         $this->requireAdmin();
         $today = D::today();
 
-        $employees = DB::table('users as u')
+        $q = DB::table('users as u')
             ->leftJoin('departments as d', 'd.id', '=', 'u.department_id')
             ->leftJoin('users as m', 'm.id', '=', 'u.manager_id')
             ->leftJoin('roles as r', 'r.id', '=', 'u.role_id')
             ->select('u.*', 'd.name as dept_name', 'd.color as dept_color',
                      'm.name as manager_name', 'r.name as role_name')
-            ->orderBy('u.name')
-            ->get();
+            ->orderBy('u.name');
+
+        $filter->apply($q, $request);
+
+        $employees = $q->get();
 
         $presentIds = DB::table('attendance')
             ->where('day', $today)

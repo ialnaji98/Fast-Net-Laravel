@@ -13,6 +13,14 @@ class CardSaleFilter
         if ($request->query('to'))          $query->where('cs.day', '<=', $request->query('to'));
         if ($request->query('distributor')) $query->where('cs.distributor_id', (int) $request->query('distributor'));
 
+        if ($q = $request->query('q')) {
+            $like = '%' . $q . '%';
+            $query->where(function (Builder $sub) use ($like) {
+                $sub->where('cc.name', 'like', $like)
+                    ->orWhere('d.name', 'like', $like);
+            });
+        }
+
         return $query;
     }
 }

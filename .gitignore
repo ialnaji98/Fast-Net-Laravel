@@ -21,3 +21,5 @@ spa/node_modules/
 spa/dist/
 spa/dist-ssr/
 spa/*.local
+
+.claude/

@@ -12,6 +12,14 @@ class ExpenseFilter
         if ($request->query('from')) $query->where('day', '>=', $request->query('from'));
         if ($request->query('to'))   $query->where('day', '<=', $request->query('to'));
 
+        if ($q = $request->query('q')) {
+            $like = '%' . $q . '%';
+            $query->where(function (Builder $sub) use ($like) {
+                $sub->where('note', 'like', $like)
+                    ->orWhere('category', 'like', $like);
+            });
+        }
+
         return $query;
     }
 }
