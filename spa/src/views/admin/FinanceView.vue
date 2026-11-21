@@ -8,16 +8,16 @@
     </div>
 
     <div class="tabs">
-      <button :class="{on:tab==='pending'}" @click="tab='pending'">معلّقة</button>
-      <button :class="{on:tab==='approved'}" @click="tab='approved'">موافق عليها</button>
-      <button :class="{on:tab==='rejected'}" @click="tab='rejected'">مرفوضة</button>
+      <button :class="{on:tab==='pending'}" @click="tab='pending';load()">معلّقة</button>
+      <button :class="{on:tab==='approved'}" @click="tab='approved';load()">موافق عليها</button>
+      <button :class="{on:tab==='rejected'}" @click="tab='rejected';load()">مرفوضة</button>
     </div>
 
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <template v-else>
-      <div v-if="!filtered.length" class="empty-state">لا توجد طلبات</div>
+      <div v-if="!rows.length" class="empty-state">لا توجد طلبات</div>
       <div v-else class="list">
-        <div v-for="r in filtered" :key="r.id" class="list-row">
+        <div v-for="r in rows" :key="r.id" class="list-row">
           <div class="list-info">
             <b>{{ r.name }} — ₪{{ fMoney(r.amount) }}</b>
             <small>{{ r.reason }} · {{ fDate(r.created_at) }}</small>
@@ -53,7 +53,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { fDate, fMoney } from '../../composables/format'
@@ -63,13 +63,15 @@ const { api } = useApi()
 const loading = ref(true); const saving = ref(false); const tab = ref('pending')
 const rows = ref([]); const emps = ref([]); const showAdd = ref(false)
 const form = ref({ user_id: '', amount: '', reason: '' })
-const filtered = computed(() => rows.value.filter(r => r.status === tab.value))
 
 async function load() {
   loading.value = true
   try {
-    const [m, e] = await Promise.all([api('/admin/money'), api('/admin/employees')])
-    rows.value = m.rows || []; emps.value = e.rows || []
+    const [m, e] = await Promise.all([
+      api('/admin/money', { params: { status: tab.value } }),
+      emps.value.length ? Promise.resolve({ rows: emps.value }) : api('/admin/employees'),
+    ])
+    rows.value = m.rows || []; emps.value = e.rows || emps.value
   } catch (e) { fail(e) } finally { loading.value = false }
 }
 async function add() {

@@ -10,6 +10,15 @@
       </div>
     </div>
 
+    <!-- Distributor filter -->
+    <div v-if="distributors.length" style="margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <select v-model="filterDist" @change="load" style="border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--surface);color:var(--ink);font-size:13px">
+        <option value="">جميع الموزعين</option>
+        <option v-for="d in distributors" :key="d.id" :value="d.id">{{ d.name }}</option>
+      </select>
+      <button v-if="filterDist" class="btn sm" @click="filterDist='';load()">مسح</button>
+    </div>
+
     <div v-if="loading" class="empty" style="padding:40px 0"><span>جاري التحميل…</span></div>
     <template v-else>
       <!-- KPI strip -->
@@ -154,6 +163,7 @@ const settings = useSettingsStore()
 const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const cats = ref([]); const distributors = ref([])
 const showAdd = ref(false)
+const filterDist = ref('')
 const providerSharePct = ref(40)
 const stockMap = ref({}) // category_id => qty
 
@@ -235,7 +245,9 @@ function shiftWeek(d) { week.value = shiftDay(week.value, d * 7); load() }
 async function load() {
   loading.value = true
   try {
-    const res = await api('/admin/cards', { params: { from: week.value, to: shiftDay(week.value, 6) } })
+    const params = { from: week.value, to: shiftDay(week.value, 6) }
+    if (filterDist.value) params.distributor = filterDist.value
+    const res = await api('/admin/cards', { params })
     rows.value = res.rows || []
   } catch (e) { fail(e) } finally { loading.value = false }
 }
