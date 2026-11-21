@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Filters\TaskFilter;
 use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -92,16 +93,14 @@ class TaskController extends BaseApiController
     }
 
     // GET /api/admin/tasks?status=&user=&extra=
-    public function index(Request $request)
+    public function index(Request $request, TaskFilter $filter)
     {
         $this->requireAdmin();
         $q = DB::table('tasks as t')
             ->join('users as u', 'u.id', '=', 't.user_id')
             ->select('t.*', 'u.name', 'u.job_title');
 
-        if ($request->query('status')) $q->where('t.status', $request->query('status'));
-        if ($request->query('user'))   $q->where('t.user_id', (int)$request->query('user'));
-        if ($request->query('extra'))  $q->where('t.extra', 1);
+        $filter->apply($q, $request);
 
         return response()->json(['rows' => $q->orderByDesc('t.created_at')->get()]);
     }
