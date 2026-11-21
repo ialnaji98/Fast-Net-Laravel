@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Filters\DistributorSheetFilter;
 use App\Helpers\DateHelper as D;
 use App\Helpers\SettingsHelper;
 use Illuminate\Http\Request;
@@ -206,20 +207,17 @@ class DistributorController extends BaseApiController
     }
 
     // GET /api/admin/sheets?from=&to=
-    public function sheets(Request $request)
+    public function sheets(Request $request, DistributorSheetFilter $filter)
     {
         $this->requireAdmin();
-        $cfg  = SettingsHelper::get();
-        $from = $request->query('from');
-        $to   = $request->query('to');
+        $cfg = SettingsHelper::get();
 
         $q = DB::table('distributor_entries as de')
             ->join('distributors as d', 'd.id', '=', 'de.distributor_id')
             ->where('de.kind', 'sheet')
             ->select('de.*', 'd.name as distributor_name');
 
-        if ($from) $q->where('de.day', '>=', $from);
-        if ($to)   $q->where('de.day', '<=', $to);
+        $filter->apply($q, $request);
 
         return response()->json(['rows' => $q->orderByDesc('de.day')->get(), 'cfg' => $cfg]);
     }

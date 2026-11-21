@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Filters\MoneyFilter;
 use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -73,14 +74,14 @@ class MoneyController extends BaseApiController
     }
 
     // GET /api/admin/money?status=
-    public function index(Request $request)
+    public function index(Request $request, MoneyFilter $filter)
     {
         $this->requireAdmin();
         $q = DB::table('money_requests as m')
             ->join('users as u', 'u.id', '=', 'm.user_id')
             ->select('m.*', 'u.name');
 
-        if ($request->query('status')) $q->where('m.status', $request->query('status'));
+        $filter->apply($q, $request);
 
         return response()->json(['rows' => $q->orderByDesc('m.created_at')->get()]);
     }

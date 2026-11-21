@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Filters\IspCardFilter;
 use App\Helpers\DateHelper as D;
 use App\Helpers\SettingsHelper;
 use App\Services\IspCardService;
@@ -13,7 +14,7 @@ class IspCardController extends BaseApiController
     public function __construct(private IspCardService $ispCards) {}
 
     // GET /api/admin/isp-cards?cat=&status=&q=
-    public function index(Request $request)
+    public function index(Request $request, IspCardFilter $filter)
     {
         $this->requireAdmin();
 
@@ -21,21 +22,11 @@ class IspCardController extends BaseApiController
             ->leftJoin('card_categories as cc', 'cc.id', '=', 'ic.category_id')
             ->select('ic.*', 'cc.name as category_name');
 
-        if ($request->query('cat'))    $q->where('ic.category_id', (int)$request->query('cat'));
-        if ($request->query('batch'))  $q->where('ic.batch_id',    (int)$request->query('batch'));
-        if ($request->query('status')) $q->where('ic.status', $request->query('status'));
-        if ($request->query('q')) {
-            $term = '%' . $request->query('q') . '%';
-            $q->where(function ($sq) use ($term) {
-                $sq->where('ic.username', 'like', $term)
-                   ->orWhere('ic.alias', 'like', $term)
-                   ->orWhere('ic.note', 'like', $term);
-            });
-        }
+        $filter->apply($q, $request);
 
         // Stats always from full set (not filtered by status, but optionally by cat)
         $statsQ = DB::table('isp_cards');
-        if ($request->query('cat')) $statsQ->where('category_id', (int)$request->query('cat'));
+        if ($request->query('cat')) $statsQ->where('category_id', (int) $request->query('cat'));
         $stats = [
             'total'     => $statsQ->count(),
             'available' => (clone $statsQ)->where('status', 'available')->count(),
@@ -72,7 +63,7 @@ class IspCardController extends BaseApiController
     }
 
     // GET /api/admin/isp-cards/export
-    public function export(Request $request)
+    public function export(Request $request, IspCardFilter $filter)
     {
         $this->requireAdmin();
         $q = DB::table('isp_cards as ic')
@@ -80,8 +71,7 @@ class IspCardController extends BaseApiController
             ->select('ic.id', 'ic.username', 'ic.password', 'ic.alias', 'ic.alias_password',
                      'ic.status', 'ic.note', 'cc.name as category');
 
-        if ($request->query('cat'))    $q->where('ic.category_id', (int)$request->query('cat'));
-        if ($request->query('status')) $q->where('ic.status', $request->query('status'));
+        $filter->apply($q, $request);
 
         $rows = $q->get();
         $csv  = "\xEF\xBB\xBF"; // UTF-8 BOM for Excel

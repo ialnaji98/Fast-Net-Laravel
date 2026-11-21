@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Filters\CardSaleFilter;
 use App\Helpers\DateHelper as D;
 use App\Services\CardStockService;
 use Illuminate\Http\Request;
@@ -12,7 +13,7 @@ class CardSaleController extends BaseApiController
     public function __construct(private CardStockService $stock) {}
 
     // GET /api/admin/cards?from=&to=&distributor=
-    public function index(Request $request)
+    public function index(Request $request, CardSaleFilter $filter)
     {
         $this->requireAdmin();
 
@@ -21,9 +22,7 @@ class CardSaleController extends BaseApiController
             ->leftJoin('distributors as d', 'd.id', '=', 'cs.distributor_id')
             ->select('cs.*', 'cc.name as category_name', 'cc.price as face_value_cat', 'd.name as distributor_name');
 
-        if ($request->query('from'))        $q->where('cs.day', '>=', $request->query('from'));
-        if ($request->query('to'))          $q->where('cs.day', '<=', $request->query('to'));
-        if ($request->query('distributor')) $q->where('cs.distributor_id', (int) $request->query('distributor'));
+        $filter->apply($q, $request);
 
         return response()->json(['rows' => $q->orderByDesc('cs.day')->get()]);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Filters\ExpenseFilter;
 use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -9,12 +10,13 @@ use Illuminate\Support\Facades\DB;
 class ExpenseController extends BaseApiController
 {
     // GET /api/admin/expenses?from=&to=
-    public function index(Request $request)
+    public function index(Request $request, ExpenseFilter $filter)
     {
         $this->requireAdmin();
         $q = DB::table('expenses');
-        if ($request->query('from')) $q->where('day', '>=', $request->query('from'));
-        if ($request->query('to'))   $q->where('day', '<=', $request->query('to'));
+
+        $filter->apply($q, $request);
+
         return response()->json(['rows' => $q->orderByDesc('day')->get()]);
     }
 

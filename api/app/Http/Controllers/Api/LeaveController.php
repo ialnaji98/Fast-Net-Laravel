@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Filters\LeaveFilter;
 use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,13 +65,15 @@ class LeaveController extends BaseApiController
     }
 
     // GET /api/admin/leaves?status=
-    public function index(Request $request)
+    public function index(Request $request, LeaveFilter $filter)
     {
         $this->requireAdmin();
         $q = DB::table('leaves as l')
             ->join('users as u', 'u.id', '=', 'l.user_id')
             ->select('l.*', 'u.name', 'u.job_title');
-        if ($request->query('status')) $q->where('l.status', $request->query('status'));
+
+        $filter->apply($q, $request);
+
         return response()->json(['rows' => $q->orderByDesc('l.from_day')->get()]);
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Filters\BroadbandFilter;
 use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -9,19 +10,15 @@ use Illuminate\Support\Facades\DB;
 class BroadbandController extends BaseApiController
 {
     // GET /api/admin/broadband?kind=&q=
-    public function index(Request $request)
+    public function index(Request $request, BroadbandFilter $filter)
     {
         $this->requireAdmin();
         $q = DB::table('bb_subscribers as s')
                ->leftJoin('network_devices as nd', 'nd.id', '=', 's.network_device_id')
                ->select('s.*', 'nd.name as device_name');
-        if ($request->query('kind')) $q->where('s.kind', $request->query('kind'));
-        if ($request->query('q')) {
-            $s = '%' . $request->query('q') . '%';
-            $q->where(function ($w) use ($s) {
-                $w->where('s.name', 'like', $s)->orWhere('s.phone', 'like', $s)->orWhere('s.ip_address', 'like', $s);
-            });
-        }
+
+        $filter->apply($q, $request);
+
         return response()->json(['rows' => $q->orderBy('s.name')->get()]);
     }
 

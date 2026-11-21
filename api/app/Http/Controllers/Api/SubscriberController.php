@@ -2,26 +2,22 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Filters\SubscriberFilter;
 use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class SubscriberController extends BaseApiController
 {
-    public function index(Request $request)
+    public function index(Request $request, SubscriberFilter $filter)
     {
         $this->requireAdmin();
         $q = DB::table('subscribers as s')
                ->leftJoin('network_devices as nd', 'nd.id', '=', 's.network_device_id')
                ->select('s.*', 'nd.name as device_name');
-        if ($request->query('status') === 'active')  $q->where('s.active', 1);
-        if ($request->query('status') === 'expired') $q->where('s.active', 0);
-        if ($request->query('q')) {
-            $s = '%' . $request->query('q') . '%';
-            $q->where(function ($w) use ($s) {
-                $w->where('s.name', 'like', $s)->orWhere('s.phone', 'like', $s)->orWhere('s.address', 'like', $s);
-            });
-        }
+
+        $filter->apply($q, $request);
+
         return response()->json(['rows' => $q->orderBy('s.name')->get()]);
     }
 
