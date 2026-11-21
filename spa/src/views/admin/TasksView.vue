@@ -20,12 +20,31 @@
       <button :class="{ on: tab === 'closed' }"    @click="tab='closed'">مغلقة</button>
     </div>
 
-    <!-- Filter by employee -->
-    <div v-if="emps.length" style="margin-bottom:10px">
-      <select v-model="filterUser" style="border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--surface);color:var(--ink);font-size:13px">
+    <!-- Search + Filters -->
+    <div class="filter-bar">
+      <div class="search-wrap">
+        <span class="search-icon" v-html="icon('search',15)" />
+        <input v-model="searchQ" class="search-input" placeholder="بحث في العنوان أو التفاصيل…" />
+        <button v-if="searchQ" class="search-clear" @click="searchQ=''" v-html="icon('close',13)" />
+      </div>
+      <select v-model="filterUser" class="filter-select">
         <option value="">جميع الموظفين</option>
         <option v-for="e in emps" :key="e.id" :value="e.id">{{ e.name }}</option>
       </select>
+      <select v-model="filterPriority" class="filter-select">
+        <option value="">جميع الأولويات</option>
+        <option value="high">عالية</option>
+        <option value="normal">عادية</option>
+        <option value="low">منخفضة</option>
+      </select>
+      <select v-model="filterDue" class="filter-select">
+        <option value="">جميع المواعيد</option>
+        <option value="overdue">متأخرة</option>
+        <option value="today">اليوم</option>
+        <option value="week">هذا الأسبوع</option>
+        <option value="none">بدون موعد</option>
+      </select>
+      <button v-if="hasFilters" class="btn sm" style="flex-shrink:0" @click="clearFilters">مسح الفلاتر</button>
     </div>
 
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
@@ -160,23 +179,49 @@ import { fDay, fDT } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi()
-const loading    = ref(true)
-const saving     = ref(false)
-const tab        = ref('open')
-const rows       = ref([])
-const emps       = ref([])
-const showAdd    = ref(false)
-const filterUser = ref('')
-const detail     = ref(null)
-const detailNote = ref('')
-const form       = ref({ title: '', user_id: '', priority: 'normal', due_day: '', details: '' })
+const loading        = ref(true)
+const saving         = ref(false)
+const tab            = ref('open')
+const rows           = ref([])
+const emps           = ref([])
+const showAdd        = ref(false)
+const filterUser     = ref('')
+const filterPriority = ref('')
+const filterDue      = ref('')
+const searchQ        = ref('')
+const detail         = ref(null)
+const detailNote     = ref('')
+const form           = ref({ title: '', user_id: '', priority: 'normal', due_day: '', details: '' })
+
+const todayStr = new Date().toISOString().slice(0, 10)
+const weekEnd  = (() => { const d = new Date(); d.setDate(d.getDate() + 7); return d.toISOString().slice(0, 10) })()
 
 const byTab = computed(() => rows.value.filter(t => t.status === tab.value))
-const filtered = computed(() => filterUser.value
-  ? byTab.value.filter(t => t.user_id == filterUser.value)
-  : byTab.value
-)
-const count = (s) => rows.value.filter(t => t.status === s).length
+const filtered = computed(() => {
+  let list = byTab.value
+  if (filterUser.value)     list = list.filter(t => t.user_id == filterUser.value)
+  if (filterPriority.value) list = list.filter(t => t.priority === filterPriority.value)
+  if (filterDue.value) {
+    list = list.filter(t => {
+      if (filterDue.value === 'none')    return !t.due_day
+      if (filterDue.value === 'overdue') return t.due_day && t.due_day < todayStr
+      if (filterDue.value === 'today')   return t.due_day === todayStr
+      if (filterDue.value === 'week')    return t.due_day && t.due_day >= todayStr && t.due_day <= weekEnd
+    })
+  }
+  if (searchQ.value.trim()) {
+    const q = searchQ.value.trim().toLowerCase()
+    list = list.filter(t =>
+      (t.title   || '').toLowerCase().includes(q) ||
+      (t.details || '').toLowerCase().includes(q) ||
+      (t.name    || '').toLowerCase().includes(q)
+    )
+  }
+  return list
+})
+const count      = (s) => rows.value.filter(t => t.status === s).length
+const hasFilters = computed(() => filterUser.value || filterPriority.value || filterDue.value || searchQ.value)
+function clearFilters() { filterUser.value = ''; filterPriority.value = ''; filterDue.value = ''; searchQ.value = '' }
 
 function priorityClass(p) { return { high: 'red', normal: 'blue', low: 'amber' }[p] || 'blue' }
 function priorityLabel(p) { return { high: 'عالية', normal: 'عادية', low: 'منخفضة' }[p] || p }
@@ -276,6 +321,13 @@ onMounted(load)
 </script>
 
 <style scoped>
+.filter-bar          { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px }
+.search-wrap         { position: relative; flex: 1 1 180px; min-width: 160px; display: flex; align-items: center }
+.search-icon         { position: absolute; right: 9px; color: var(--muted); pointer-events: none; display: flex }
+.search-input        { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 32px 7px 30px; background: var(--surface); color: var(--ink); font-size: 13px; outline: none; transition: border-color .15s }
+.search-input:focus  { border-color: var(--primary) }
+.search-clear        { position: absolute; left: 8px; background: none; border: none; cursor: pointer; color: var(--muted); display: flex; padding: 0 }
+.filter-select       { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--surface); color: var(--ink); font-size: 13px; flex-shrink: 0 }
 .task-body { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
 .task-detail-title    { font-size: 17px; font-weight: 700; margin-bottom: 10px; line-height: 1.4 }
 .task-detail-meta     { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px }
