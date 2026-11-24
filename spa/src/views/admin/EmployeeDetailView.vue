@@ -186,9 +186,15 @@
                 <span class="shift-day-name">{{ d.label }}</span>
               </label>
               <div v-if="d.on" class="shift-times">
-                <input type="time" v-model="d.start" class="shift-time" />
-                <span class="shift-sep">←</span>
-                <input type="time" v-model="d.end" class="shift-time" />
+                <div class="shift-time-group">
+                  <span class="shift-time-lbl">الحضور</span>
+                  <input type="time" v-model="d.start" class="shift-time" />
+                </div>
+                <span class="shift-sep">→</span>
+                <div class="shift-time-group">
+                  <span class="shift-time-lbl">الانصراف</span>
+                  <input type="time" v-model="d.end" class="shift-time" />
+                </div>
               </div>
               <span v-else class="shift-off">عطلة</span>
             </div>
@@ -589,8 +595,10 @@ onMounted(load)
 .shift-day-check input[type=checkbox] { width:16px; height:16px; cursor:pointer; accent-color:var(--primary); flex:none; }
 .shift-day-name { font-weight:600; }
 .shift-times { display:flex; align-items:center; gap:6px; flex:1; }
+.shift-time-group { display:flex; flex-direction:column; align-items:center; gap:2px; }
+.shift-time-lbl { font-size:10px; color:var(--muted); font-weight:700; letter-spacing:.03em; }
 .shift-time { border:1px solid var(--line); border-radius:8px; padding:5px 8px; background:var(--surface); color:var(--ink); font-size:13px; outline:none; width:90px; }
 .shift-time:focus { border-color:var(--primary); }
-.shift-sep { color:var(--muted); font-size:13px; }
+.shift-sep { color:var(--muted); font-size:13px; margin-top:14px; }
 .shift-off { color:var(--muted); font-size:13px; margin-right:auto; }
 </style>
