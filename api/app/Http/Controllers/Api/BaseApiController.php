@@ -54,30 +54,45 @@ class BaseApiController extends Controller
         }
     }
 
-    // Resize a base64-decoded image to a square JPEG data URL (200×200 by default).
-    // Returns null on failure or if the raw bytes exceed 8 MB.
+    // Resize a base64-decoded image to a square data URL (200×200 by default).
+    // Falls back to storing the original (capped at 300 KB) when GD/JPEG is unavailable.
+    // Returns null on unrecoverable failure.
     protected function resizeToDataUrl(string $b64, int $size = 200): ?string
     {
         $bytes = base64_decode($b64);
         if (!$bytes || strlen($bytes) > 8 * 1024 * 1024) return null;
 
-        $src = @imagecreatefromstring($bytes);
-        if (!$src) return null;
+        if (function_exists('imagecreatefromstring')) {
+            $src = @imagecreatefromstring($bytes);
+            if ($src) {
+                $w = imagesx($src); $h = imagesy($src);
+                $min = min($w, $h);
+                $sx  = (int)(($w - $min) / 2);
+                $sy  = (int)(($h - $min) / 2);
+                $thumb = imagecreatetruecolor($size, $size);
+                imagecopyresampled($thumb, $src, 0, 0, $sx, $sy, $size, $size, $min, $min);
+                imagedestroy($src);
+                ob_start();
+                if (function_exists('imagejpeg')) {
+                    imagejpeg($thumb, null, 85);
+                    $out = ob_get_clean(); imagedestroy($thumb);
+                    return 'data:image/jpeg;base64,' . base64_encode($out);
+                }
+                if (function_exists('imagepng')) {
+                    imagepng($thumb, null, 6);
+                    $out = ob_get_clean(); imagedestroy($thumb);
+                    return 'data:image/png;base64,' . base64_encode($out);
+                }
+                ob_end_clean(); imagedestroy($thumb);
+            }
+        }
 
-        $w = imagesx($src); $h = imagesy($src);
-        $min = min($w, $h);
-        $sx  = (int)(($w - $min) / 2);
-        $sy  = (int)(($h - $min) / 2);
-
-        $thumb = imagecreatetruecolor($size, $size);
-        imagecopyresampled($thumb, $src, 0, 0, $sx, $sy, $size, $size, $min, $min);
-        imagedestroy($src);
-
-        ob_start();
-        imagejpeg($thumb, null, 85);
-        $out = ob_get_clean();
-        imagedestroy($thumb);
-
-        return 'data:image/jpeg;base64,' . base64_encode($out);
+        // GD unavailable — store original, limit to 300 KB raw
+        if (strlen($bytes) > 300 * 1024) return null;
+        $mime = 'image/jpeg';
+        if (str_starts_with($bytes, "\x89PNG"))  $mime = 'image/png';
+        elseif (str_starts_with($bytes, 'GIF'))  $mime = 'image/gif';
+        elseif (substr($bytes, 8, 4) === 'WEBP') $mime = 'image/webp';
+        return "data:{$mime};base64,{$b64}";
     }
 }
