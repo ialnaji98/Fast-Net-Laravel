@@ -43,7 +43,7 @@ class BaseApiController extends Controller
         $user = auth()->user();
         if (!$user) return false;
         if ($user->role === 'admin') return true;
-        $perms = $user->_permissions;
+        $perms = $user->permissions ?? [];
         return in_array("$module.$action", $perms) || in_array("$module.*", $perms);
     }
 
@@ -52,5 +52,32 @@ class BaseApiController extends Controller
         if (!$this->hasPerm($module, $action)) {
             abort(response()->json(['error' => 'ما عندك صلاحية.'], 403));
         }
+    }
+
+    // Resize a base64-decoded image to a square JPEG data URL (200×200 by default).
+    // Returns null on failure or if the raw bytes exceed 8 MB.
+    protected function resizeToDataUrl(string $b64, int $size = 200): ?string
+    {
+        $bytes = base64_decode($b64);
+        if (!$bytes || strlen($bytes) > 8 * 1024 * 1024) return null;
+
+        $src = @imagecreatefromstring($bytes);
+        if (!$src) return null;
+
+        $w = imagesx($src); $h = imagesy($src);
+        $min = min($w, $h);
+        $sx  = (int)(($w - $min) / 2);
+        $sy  = (int)(($h - $min) / 2);
+
+        $thumb = imagecreatetruecolor($size, $size);
+        imagecopyresampled($thumb, $src, 0, 0, $sx, $sy, $size, $size, $min, $min);
+        imagedestroy($src);
+
+        ob_start();
+        imagejpeg($thumb, null, 85);
+        $out = ob_get_clean();
+        imagedestroy($thumb);
+
+        return 'data:image/jpeg;base64,' . base64_encode($out);
     }
 }

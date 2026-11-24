@@ -6,7 +6,6 @@ use App\Models\User;
 use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 
 class AuthController extends BaseApiController
 {
@@ -66,31 +65,17 @@ class AuthController extends BaseApiController
     {
         $request->validate(['avatar' => 'required|string']);
 
-        $data = $request->avatar;
-        if (!preg_match('#^data:(image/(jpeg|png|gif|webp));base64,(.+)$#i', $data, $m)) {
+        if (!preg_match('#^data:image/(?:jpeg|png|gif|webp);base64,(.+)$#i', $request->avatar, $m)) {
             return response()->json(['error' => 'صيغة الصورة غير مدعومة.'], 422);
         }
 
-        $ext     = $m[2] === 'jpeg' ? 'jpg' : $m[2];
-        $decoded = base64_decode($m[3]);
-        if (!$decoded || strlen($decoded) > 2.5 * 1024 * 1024) {
-            return response()->json(['error' => 'حجم الصورة كبير.'], 422);
+        $avatarUrl = $this->resizeToDataUrl($m[1]);
+        if (!$avatarUrl) {
+            return response()->json(['error' => 'تعذر معالجة الصورة أو حجمها كبير جداً.'], 422);
         }
 
-        $user    = $request->user();
-        $hex     = bin2hex(random_bytes(8));
-        $fname   = "u{$user->id}-{$hex}.{$ext}";
-        $path    = "public/uploads/{$fname}";
-
-        if ($user->avatar) {
-            $old = str_replace('/storage/', 'public/', $user->avatar);
-            Storage::delete($old);
-        }
-
-        Storage::put($path, $decoded);
-        $user->update(['avatar' => "/storage/uploads/{$fname}"]);
-
-        return response()->json(['avatar' => $user->avatar]);
+        $request->user()->update(['avatar' => $avatarUrl]);
+        return response()->json(['avatar' => $avatarUrl]);
     }
 
     public function updateProfile(Request $request)
