@@ -139,14 +139,13 @@ class EmployeeController extends BaseApiController
             return response()->json(['error' => 'رقم الهاتف مستخدم.'], 422);
         }
 
-        $now = D::now();
         $id  = DB::table('users')->insertGetId([
             'name'          => $this->str($request->name),
             'phone'         => $phone,
             'password'      => Hash::make($request->password),
             'role'          => 'employee',
             'job_title'     => $this->str($request->job_title ?? ''),
-            'active'        => 1,
+            'active'        => true,
             'id_number'     => $this->str($request->id_number ?? ''),
             'address'       => $this->str($request->address ?? ''),
             'payout_type'   => $this->str($request->payout_type ?? 'cash'),
@@ -160,7 +159,8 @@ class EmployeeController extends BaseApiController
             'department_id' => $request->department_id ? (int)$request->department_id : null,
             'manager_id'    => $request->manager_id    ? (int)$request->manager_id    : null,
             'role_id'       => $request->role_id       ? (int)$request->role_id       : null,
-            'created_at'    => $now,
+            'created_at'    => now()->toDateTimeString(),
+            'updated_at'    => now()->toDateTimeString(),
         ]);
 
         return response()->json(['id' => $id]);
