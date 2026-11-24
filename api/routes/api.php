@@ -109,6 +109,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/employees/{id}',         [EmployeeController::class, 'update']);
         Route::post('/employees/{id}/active', [EmployeeController::class, 'setActive']);
         Route::post('/employees/{id}/avatar', [EmployeeController::class, 'updateAvatar']);
+        Route::get('/employees/{id}/shifts',  [EmployeeController::class, 'getShifts']);
+        Route::post('/employees/{id}/shifts', [EmployeeController::class, 'saveShifts']);
         Route::get('/departments',            [EmployeeController::class, 'departments']);
         Route::post('/departments',           [EmployeeController::class, 'storeDept']);
         Route::put('/departments/{id}',       [EmployeeController::class, 'updateDept']);

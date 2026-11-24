@@ -26,7 +26,15 @@
     <template v-else-if="emp">
       <!-- Profile card -->
       <div class="emp-profile">
-        <div class="emp-av" :class="avTint">{{ emp.name[0] }}</div>
+        <div class="emp-av-wrap" @click="triggerAvatar" :title="'تغيير الصورة'">
+          <img v-if="emp.avatar" :src="emp.avatar" class="emp-av emp-av-img" :alt="emp.name[0]" />
+          <div v-else class="emp-av" :class="avTint">{{ emp.name[0] }}</div>
+          <div class="emp-av-overlay" :class="{ uploading: avatarUploading }">
+            <span v-if="avatarUploading">…</span>
+            <span v-else v-html="icon('camera',15)" />
+          </div>
+        </div>
+        <input ref="avatarInput" type="file" accept="image/jpeg,image/png,image/webp" style="display:none" @change="onAvatarChange" />
         <div class="emp-info">
           <div class="emp-name">{{ emp.name }}</div>
           <div class="emp-sub">{{ emp.job_title || '—' }}</div>
@@ -166,6 +174,32 @@
           </div>
         </div>
       </div>
+
+      <!-- Tab: الوردية -->
+      <div v-else-if="tab === 'shifts'" class="shifts-wrap">
+        <div v-if="shiftsLoading" class="empty">جاري التحميل…</div>
+        <template v-else>
+          <div class="shifts-grid">
+            <div v-for="d in shiftDays" :key="d.n" class="shift-row" :class="{ 'shift-active': d.on }">
+              <label class="shift-day-check">
+                <input type="checkbox" v-model="d.on" />
+                <span class="shift-day-name">{{ d.label }}</span>
+              </label>
+              <div v-if="d.on" class="shift-times">
+                <input type="time" v-model="d.start" class="shift-time" />
+                <span class="shift-sep">←</span>
+                <input type="time" v-model="d.end" class="shift-time" />
+              </div>
+              <span v-else class="shift-off">عطلة</span>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:14px">
+            <button class="btn primary" @click="saveShifts" :disabled="shiftsSaving">
+              {{ shiftsSaving ? 'جاري…' : 'حفظ الوردية' }}
+            </button>
+          </div>
+        </template>
+      </div>
     </template>
 
     <!-- Edit modal -->
@@ -257,7 +291,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useNavStore } from '../../stores/nav'
 import { icon } from '../../composables/icons'
@@ -270,9 +304,11 @@ const { api } = useApi()
 const nav     = useNavStore()
 const empId   = computed(() => nav.empId)
 
-const loading    = ref(false)
-const saving     = ref(false)
-const showEdit   = ref(false)
+const loading        = ref(false)
+const saving         = ref(false)
+const showEdit       = ref(false)
+const avatarInput    = ref(null)
+const avatarUploading = ref(false)
 const emp        = ref(null)
 const kpis       = ref({ open_tasks: 0, attendance_month: 0, approved_leaves: 0, salary_net: 0 })
 const attendance = ref([])
@@ -290,6 +326,7 @@ const TABS = computed(() => [
   { key: 'tasks',      label: 'المهام',  count: tasks.value.length },
   { key: 'salaries',   label: 'الرواتب', count: salaries.value.length },
   { key: 'leaves',     label: 'الإجازات',count: leaves.value.length },
+  { key: 'shifts',     label: 'الوردية' },
 ])
 
 const AV_TINTS = ['blue','green','teal','indigo','amber']
@@ -308,9 +345,20 @@ const tenure = computed(() => {
   return y + ' سنة' + (m ? ' و' + m + ' شهر' : '')
 })
 
+// Shifts state (must be declared before load())
+const DAY_NAMES = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت']
+const shiftsLoading = ref(false)
+const shiftsSaving  = ref(false)
+const shiftsLoaded  = ref(false)
+const shiftDays = ref(
+  DAY_NAMES.map((label, n) => ({ n, label, on: false, start: '08:00', end: '16:00' }))
+)
+
 async function load() {
   if (!empId.value) return
   loading.value = true
+  shiftsLoaded.value = false
+  shiftDays.value = DAY_NAMES.map((label, n) => ({ n, label, on: false, start: '08:00', end: '16:00' }))
   try {
     const r   = await api(`/admin/employees/${empId.value}`)
     emp.value        = r.user
@@ -383,6 +431,26 @@ async function saveEdit() {
   finally { saving.value = false }
 }
 
+function triggerAvatar() { avatarInput.value?.click() }
+
+async function onAvatarChange(e) {
+  const file = e.target.files?.[0]
+  if (!file) return
+  avatarUploading.value = true
+  try {
+    const base64 = await new Promise((res, rej) => {
+      const r = new FileReader()
+      r.onload  = ev => res(ev.target.result)
+      r.onerror = rej
+      r.readAsDataURL(file)
+    })
+    const result = await api(`/admin/employees/${empId.value}/avatar`, { method: 'POST', data: { avatar: base64 } })
+    emp.value.avatar = result.avatar
+    toast('تم تحديث الصورة')
+  } catch (err) { fail(err) }
+  finally { avatarUploading.value = false; e.target.value = '' }
+}
+
 async function toggleActive() {
   const newState = !emp.value.active
   try {
@@ -391,6 +459,39 @@ async function toggleActive() {
     toast(newState ? 'تم تفعيل الموظف' : 'تم إيقاف الموظف')
   } catch (e) { fail(e) }
 }
+
+async function loadShifts() {
+  if (shiftsLoaded.value) return
+  shiftsLoading.value = true
+  try {
+    const r = await api(`/admin/employees/${empId.value}/shifts`)
+    const map = {}
+    for (const s of r.shifts || []) map[s.day] = s
+    shiftDays.value = DAY_NAMES.map((label, n) => ({
+      n,
+      label,
+      on:    !!map[n],
+      start: map[n]?.start_time || '08:00',
+      end:   map[n]?.end_time   || '16:00',
+    }))
+    shiftsLoaded.value = true
+  } catch (e) { fail(e) }
+  finally { shiftsLoading.value = false }
+}
+
+async function saveShifts() {
+  shiftsSaving.value = true
+  try {
+    const shifts = shiftDays.value
+      .filter(d => d.on)
+      .map(d => ({ day: d.n, start_time: d.start, end_time: d.end }))
+    await api(`/admin/employees/${empId.value}/shifts`, { method: 'POST', data: { shifts } })
+    toast('تم حفظ الوردية')
+  } catch (e) { fail(e) }
+  finally { shiftsSaving.value = false }
+}
+
+watch(tab, v => { if (v === 'shifts') loadShifts() })
 
 // Attendance helpers
 function attClass(a) {
@@ -416,7 +517,12 @@ onMounted(load)
 <style scoped>
 /* Profile */
 .emp-profile { display:flex; align-items:center; gap:16px; padding:18px; background:var(--surface); border:1px solid var(--line); border-radius:16px; margin-bottom:14px; }
-.emp-av { width:60px; height:60px; border-radius:50%; display:grid; place-items:center; font-size:24px; font-weight:700; flex:none; }
+.emp-av-wrap { position:relative; width:60px; height:60px; flex:none; cursor:pointer; border-radius:50%; }
+.emp-av-wrap:hover .emp-av-overlay { opacity:1; }
+.emp-av { width:60px; height:60px; border-radius:50%; display:grid; place-items:center; font-size:24px; font-weight:700; }
+.emp-av-img { width:60px; height:60px; border-radius:50%; object-fit:cover; display:block; }
+.emp-av-overlay { position:absolute; inset:0; border-radius:50%; background:rgba(0,0,0,.45); display:grid; place-items:center; color:#fff; font-size:11px; opacity:0; transition:opacity .2s; }
+.emp-av-overlay.uploading { opacity:1; }
 .emp-name { font-size:18px; font-weight:700; }
 .emp-sub  { font-size:13px; color:var(--muted); margin:3px 0 8px; }
 .emp-badges { display:flex; gap:6px; flex-wrap:wrap; }
@@ -472,4 +578,19 @@ onMounted(load)
 /* Badge variants */
 .badge.orange { background:#fff7ed; color:#ea580c; }
 .badge.muted  { background:var(--surface-2); color:var(--muted); }
+
+/* Shifts */
+.shifts-wrap { max-width:480px; }
+.shifts-grid { border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.shift-row { display:flex; align-items:center; gap:10px; padding:11px 14px; border-top:1px solid var(--line); font-size:14px; }
+.shift-row:first-child { border-top:none; }
+.shift-row.shift-active { background:var(--surface); }
+.shift-day-check { display:flex; align-items:center; gap:8px; cursor:pointer; min-width:100px; }
+.shift-day-check input[type=checkbox] { width:16px; height:16px; cursor:pointer; accent-color:var(--primary); flex:none; }
+.shift-day-name { font-weight:600; }
+.shift-times { display:flex; align-items:center; gap:6px; flex:1; }
+.shift-time { border:1px solid var(--line); border-radius:8px; padding:5px 8px; background:var(--surface); color:var(--ink); font-size:13px; outline:none; width:90px; }
+.shift-time:focus { border-color:var(--primary); }
+.shift-sep { color:var(--muted); font-size:13px; }
+.shift-off { color:var(--muted); font-size:13px; margin-right:auto; }
 </style>

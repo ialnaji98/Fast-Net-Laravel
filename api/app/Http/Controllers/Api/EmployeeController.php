@@ -256,6 +256,46 @@ class EmployeeController extends BaseApiController
         return response()->json(['rows' => $rows]);
     }
 
+    // GET /api/admin/employees/:id/shifts
+    public function getShifts(int $id)
+    {
+        $this->requireAdmin();
+        $shifts = DB::table('employee_shifts')
+            ->where('user_id', $id)
+            ->orderBy('day')
+            ->get(['day', 'start_time', 'end_time']);
+        return response()->json(['shifts' => $shifts]);
+    }
+
+    // POST /api/admin/employees/:id/shifts
+    public function saveShifts(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        if (!DB::table('users')->where('id', $id)->exists()) {
+            return response()->json(['error' => 'غير موجود.'], 404);
+        }
+        $request->validate([
+            'shifts'              => 'present|array',
+            'shifts.*.day'        => 'required|integer|min:0|max:6',
+            'shifts.*.start_time' => ['required','string','regex:/^\d{2}:\d{2}$/'],
+            'shifts.*.end_time'   => ['required','string','regex:/^\d{2}:\d{2}$/'],
+        ]);
+        DB::transaction(function () use ($request, $id) {
+            DB::table('employee_shifts')->where('user_id', $id)->delete();
+            $rows = [];
+            foreach ($request->shifts as $s) {
+                $rows[] = [
+                    'user_id'    => $id,
+                    'day'        => (int)$s['day'],
+                    'start_time' => $s['start_time'],
+                    'end_time'   => $s['end_time'],
+                ];
+            }
+            if ($rows) DB::table('employee_shifts')->insert($rows);
+        });
+        return response()->json(['ok' => true]);
+    }
+
     // POST /api/admin/departments
     public function storeDept(Request $request)
     {
