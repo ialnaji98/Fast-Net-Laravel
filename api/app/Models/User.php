@@ -51,7 +51,7 @@ class User extends Authenticatable
             'role'        => $this->role,
             'active'      => (bool)($this->active ?? true),
             'perm_dist'   => $this->perm_dist ?? null,
-            '_permissions'=> $this->_permissions,
+            'permissions'  => $this->permissions,
         ];
     }
 }
