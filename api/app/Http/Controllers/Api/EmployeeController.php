@@ -8,6 +8,7 @@ use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class EmployeeController extends BaseApiController
 {
@@ -203,6 +204,39 @@ class EmployeeController extends BaseApiController
 
         DB::table('users')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
+    }
+
+    // POST /api/admin/employees/:id/avatar
+    public function updateAvatar(Request $request, int $id)
+    {
+        $this->requireAdmin();
+        $user = DB::table('users')->where('id', $id)->first();
+        if (!$user) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $request->validate(['avatar' => 'required|string']);
+
+        $data = $request->avatar;
+        if (!preg_match('#^data:(image/(jpeg|png|gif|webp));base64,(.+)$#i', $data, $m)) {
+            return response()->json(['error' => 'صيغة الصورة غير مدعومة.'], 422);
+        }
+
+        $ext     = $m[2] === 'jpeg' ? 'jpg' : $m[2];
+        $decoded = base64_decode($m[3]);
+        if (!$decoded || strlen($decoded) > 2.5 * 1024 * 1024) {
+            return response()->json(['error' => 'حجم الصورة كبير جداً (الحد 2.5 ميجا).'], 422);
+        }
+
+        if ($user->avatar) {
+            Storage::delete(str_replace('/storage/', 'public/', $user->avatar));
+        }
+
+        $fname     = "u{$id}-" . bin2hex(random_bytes(8)) . ".{$ext}";
+        Storage::put("public/uploads/{$fname}", $decoded);
+        $avatarUrl = "/storage/uploads/{$fname}";
+
+        DB::table('users')->where('id', $id)->update(['avatar' => $avatarUrl]);
+
+        return response()->json(['avatar' => $avatarUrl]);
     }
 
     // POST /api/admin/employees/:id/active
