@@ -35,7 +35,7 @@ class SetupController extends BaseApiController
             'password'  => Hash::make($request->password),
             'role'      => 'admin',
             'job_title' => 'المدير',
-            'active'    => 1,
+            'active'    => true,
         ]);
 
         $token = $user->createToken('spa')->plainTextToken;
