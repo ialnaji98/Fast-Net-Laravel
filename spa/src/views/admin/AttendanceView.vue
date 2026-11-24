@@ -29,7 +29,8 @@
       <div v-if="!present.length" class="empty-state sm">لا يوجد حضور اليوم</div>
       <div v-else class="list">
         <div v-for="r in present" :key="r.id" class="list-row">
-          <div class="av av-def" style="background:var(--primary-soft);color:var(--primary)">{{ (r.name||'?')[0] }}</div>
+          <img v-if="r.avatar" class="av" style="width:36px;height:36px;" :src="r.avatar" :alt="(r.name||'?')[0]" />
+          <div v-else class="av av-def" style="width:36px;height:36px;background:var(--primary-soft);color:var(--primary)">{{ (r.name||'?')[0] }}</div>
           <div class="list-info">
             <b>{{ r.name }}</b>
             <small>دخول {{ fTime(r.check_in) }}{{ r.check_out ? ' — خروج ' + fTime(r.check_out) : ' — لم يخرج بعد' }}</small>
@@ -67,7 +68,8 @@
         <div class="section-hd">في إجازة ({{ onLeave.length }})</div>
         <div class="list">
           <div v-for="u in onLeave" :key="u.id" class="list-row">
-            <div class="av av-def" style="background:var(--accent-soft);color:var(--accent)">{{ (u.name||'?')[0] }}</div>
+            <img v-if="u.avatar" class="av" style="width:36px;height:36px;" :src="u.avatar" :alt="(u.name||'?')[0]" />
+            <div v-else class="av av-def" style="width:36px;height:36px;background:var(--accent-soft);color:var(--accent)">{{ (u.name||'?')[0] }}</div>
             <div class="list-info"><b>{{ u.name }}</b></div>
             <span class="badge amber">إجازة</span>
           </div>
@@ -79,7 +81,8 @@
         <div class="section-hd">غائبون ({{ absent.length }})</div>
         <div class="list">
           <div v-for="u in absent" :key="u.id" class="list-row">
-            <div class="av av-def" style="background:var(--surface-2);color:var(--muted)">{{ (u.name||'?')[0] }}</div>
+            <img v-if="u.avatar" class="av" style="width:36px;height:36px;" :src="u.avatar" :alt="(u.name||'?')[0]" />
+            <div v-else class="av av-def" style="width:36px;height:36px;background:var(--surface-2);color:var(--muted)">{{ (u.name||'?')[0] }}</div>
             <div class="list-info"><b>{{ u.name }}</b><small v-if="u.job_title">{{ u.job_title }}</small></div>
             <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
               <span class="badge red">غائب</span>

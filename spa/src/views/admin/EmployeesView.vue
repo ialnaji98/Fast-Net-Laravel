@@ -29,7 +29,8 @@
     <div v-else-if="!rows.length" class="empty-state">لا يوجد موظفون</div>
     <div v-else class="list">
       <div v-for="e in rows" :key="e.id" class="list-row clickable" @click="openDetail(e)">
-        <div class="av av-def" style="background:var(--primary-soft);color:var(--primary)">{{ (e.name||'?')[0] }}</div>
+        <img v-if="e.avatar" class="av" style="width:36px;height:36px;" :src="e.avatar" :alt="(e.name||'?')[0]" />
+        <div v-else class="av av-def" style="width:36px;height:36px;background:var(--primary-soft);color:var(--primary)">{{ (e.name||'?')[0] }}</div>
         <div class="list-info">
           <b>{{ e.name }}</b>
           <small>{{ e.phone }} · {{ e.role_name || e.role }}</small>

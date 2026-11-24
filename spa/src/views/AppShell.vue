@@ -34,7 +34,8 @@
       </button>
 
       <a class="side-me" href="#" @click.prevent="go('me')">
-        <div class="av av-def" :class="avColor" style="width:34px;height:34px;border-radius:50%;font-size:14px;font-weight:700;display:inline-grid;place-items:center">
+        <img v-if="auth.user?.avatar" class="av" style="width:34px;height:34px;" :src="auth.user.avatar" :alt="(auth.user?.name||'?')[0]" />
+        <div v-else class="av av-def" :class="avColor" style="width:34px;height:34px;font-size:14px;font-weight:700;">
           {{ (auth.user?.name || '?')[0] }}
         </div>
         <div>
