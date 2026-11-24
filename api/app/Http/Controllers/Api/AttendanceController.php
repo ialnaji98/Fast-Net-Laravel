@@ -75,13 +75,18 @@ class AttendanceController extends BaseApiController
             return response()->json(['error' => 'عندك وردية مفتوحة.'], 422);
         }
 
-        $now = D::now();
-        $id  = DB::table('attendance')->insertGetId([
-            'user_id'   => $uid,
-            'day'       => D::today(),
-            'check_in'  => $now,
-            'check_out' => null,
-            'note'      => '',
+        $today = D::today();
+        $snap  = $this->shiftSnapshot($uid, $today);
+        $now   = D::now();
+
+        $id = DB::table('attendance')->insertGetId([
+            'user_id'     => $uid,
+            'day'         => $today,
+            'check_in'    => $now,
+            'check_out'   => null,
+            'note'        => '',
+            'shift_start' => $snap['shift_start'],
+            'shift_end'   => $snap['shift_end'],
         ]);
 
         return response()->json(['id' => $id, 'check_in' => $now]);
@@ -214,14 +219,19 @@ class AttendanceController extends BaseApiController
             'check_in' => 'required|string',
         ]);
 
-        $day = $this->str($request->day);
-        $id  = DB::table('attendance')->insertGetId([
-            'user_id'   => (int) $request->user_id,
-            'day'       => $day,
-            'check_in'  => D::gazaTime($day, $request->check_in),
-            'check_out' => $request->check_out ? D::gazaTime($day, $request->check_out) : null,
-            'note'      => $this->str($request->note ?? ''),
-            'edited'    => true,
+        $day  = $this->str($request->day);
+        $uid  = (int) $request->user_id;
+        $snap = $this->shiftSnapshot($uid, $day);
+
+        $id = DB::table('attendance')->insertGetId([
+            'user_id'     => $uid,
+            'day'         => $day,
+            'check_in'    => D::gazaTime($day, $request->check_in),
+            'check_out'   => $request->check_out ? D::gazaTime($day, $request->check_out) : null,
+            'note'        => $this->str($request->note ?? ''),
+            'edited'      => true,
+            'shift_start' => $snap['shift_start'],
+            'shift_end'   => $snap['shift_end'],
         ]);
 
         return response()->json(['id' => $id]);
@@ -327,5 +337,20 @@ class AttendanceController extends BaseApiController
         $this->requireAdmin();
         DB::table('exits')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
+    }
+
+    // Returns the employee's scheduled start/end times for the given day (Y-m-d).
+    // day() uses PHP date('w'): 0=Sun … 6=Sat, matching employee_shifts.day.
+    private function shiftSnapshot(int $userId, string $day): array
+    {
+        $dow   = (int) date('w', strtotime($day));
+        $shift = DB::table('employee_shifts')
+            ->where('user_id', $userId)
+            ->where('day', $dow)
+            ->first(['start_time', 'end_time']);
+        return [
+            'shift_start' => $shift?->start_time,
+            'shift_end'   => $shift?->end_time,
+        ];
     }
 }
