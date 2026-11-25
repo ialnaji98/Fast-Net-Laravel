@@ -224,6 +224,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/subscriber-devices/{id}',   [NetworkDeviceController::class, 'updateSubDev']);
         Route::delete('/subscriber-devices/{id}',[NetworkDeviceController::class, 'destroySubDev']);
         Route::get('/network-topology',          [NetworkDeviceController::class, 'topology']);
+        Route::post('/network-devices/ping',     [NetworkDeviceController::class, 'ping']);
 
         // Trade
         Route::get('/trade-report',              [TradeController::class, 'index']);

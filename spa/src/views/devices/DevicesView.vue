@@ -61,7 +61,17 @@
               </div>
             </div>
           </div>
-          <button class="icon-btn edit-btn" @click="openEdit(d)" v-html="icon('edit',16)" title="تعديل" />
+          <div style="display:flex;align-items:center;gap:4px">
+            <button v-if="d.ip_address"
+              class="icon-btn ping-btn"
+              :class="pingState(d.id)"
+              @click="doPing(d)"
+              :disabled="pinging[d.id]"
+              :title="pingTitle(d.id)"
+              v-html="icon(pinging[d.id]?'loader':'wifi',15)"
+            />
+            <button class="icon-btn edit-btn" @click="openEdit(d)" v-html="icon('edit',16)" title="تعديل" />
+          </div>
         </div>
 
         <!-- Card body -->
@@ -253,6 +263,40 @@ const editId    = ref(null)
 const pwdVisible = ref({})
 function visiblePwd(id, key) { return !!pwdVisible.value[`${id}_${key}`] }
 function togglePwd(id, key)  { pwdVisible.value[`${id}_${key}`] = !visiblePwd(id, key) }
+
+// ping state per device: null | 'pinging' | 'ok' | 'fail'
+const pinging   = ref({})  // { deviceId: true } while running
+const pingResult = ref({}) // { deviceId: 'ok'|'fail' }
+
+function pingState(id) {
+  const r = pingResult.value[id]
+  if (!r) return ''
+  return r === 'ok' ? 'ping-ok' : 'ping-fail'
+}
+function pingTitle(id) {
+  if (pinging.value[id]) return 'جاري الاتصال…'
+  const r = pingResult.value[id]
+  if (r === 'ok')   return 'الجهاز يستجيب ✓'
+  if (r === 'fail') return 'لا يوجد رد ✗'
+  return 'اختبار الاتصال'
+}
+
+async function doPing(d) {
+  if (!d.ip_address || pinging.value[d.id]) return
+  pinging.value = { ...pinging.value, [d.id]: true }
+  pingResult.value = { ...pingResult.value, [d.id]: null }
+  try {
+    const res = await api('/admin/network-devices/ping', {
+      method: 'POST',
+      data: { ip_address: d.ip_address },
+    })
+    pingResult.value = { ...pingResult.value, [d.id]: res.reachable ? 'ok' : 'fail' }
+  } catch {
+    pingResult.value = { ...pingResult.value, [d.id]: 'fail' }
+  } finally {
+    pinging.value = { ...pinging.value, [d.id]: false }
+  }
+}
 
 // Filter state
 const q            = ref('')
@@ -452,6 +496,14 @@ onMounted(load)
 
 .edit-btn { color: var(--muted); flex: none }
 .edit-btn:hover { color: var(--primary) }
+
+.ping-btn { color: var(--muted); flex: none; transition: color .2s }
+.ping-btn:hover:not(:disabled) { color: var(--primary) }
+.ping-btn:disabled { opacity: .5; cursor: default }
+.ping-btn.ping-ok   { color: var(--ok, #16a34a) }
+.ping-btn.ping-fail { color: var(--danger, #dc2626) }
+@keyframes spin { to { transform: rotate(360deg) } }
+.ping-btn:disabled svg { animation: spin 1s linear infinite }
 
 /* Card body */
 .card-body { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 5px }

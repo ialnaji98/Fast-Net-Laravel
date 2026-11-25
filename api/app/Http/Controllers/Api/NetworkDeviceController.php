@@ -120,4 +120,24 @@ class NetworkDeviceController extends BaseApiController
         $devices = DB::table('network_devices')->get();
         return response()->json(['nodes' => $devices]);
     }
+
+    public function ping(Request $request)
+    {
+        $this->requireAdmin();
+        $request->validate(['ip_address' => 'required|ip']);
+        $ip = $request->input('ip_address');
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            $cmd = 'ping -n 4 -w 2000 ' . escapeshellarg($ip) . ' 2>&1';
+        } else {
+            $cmd = 'ping -c 4 -W 2 ' . escapeshellarg($ip) . ' 2>&1';
+        }
+
+        exec($cmd, $output, $exitCode);
+
+        return response()->json([
+            'reachable' => $exitCode === 0,
+            'output'    => implode("\n", $output),
+        ]);
+    }
 }
