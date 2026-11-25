@@ -8,13 +8,13 @@ use Illuminate\Support\Facades\DB;
 
 class NetworkDeviceController extends BaseApiController
 {
-    // GET /api/admin/network-devices?tab=
+    // GET /api/admin/network-devices?type=
     public function index(Request $request)
     {
         $this->requireAdmin();
-        $tab = $request->query('tab');
-        $q   = DB::table('network_devices');
-        if ($tab && $tab !== 'all') $q->where('type', $tab);
+        $type = $request->query('type');
+        $q    = DB::table('network_devices');
+        if ($type && $type !== 'all') $q->where('type', $type);
         return response()->json(['rows' => $q->orderBy('name')->get()]);
     }
 
@@ -24,17 +24,17 @@ class NetworkDeviceController extends BaseApiController
         $request->validate(['name' => 'required|string|max:200']);
         $type = $this->str($request->type ?? 'router');
         $id = DB::table('network_devices')->insertGetId([
-            'name'        => $this->str($request->name),
-            'type'        => $type,
-            'line'        => $this->str($request->line ?? ''),
-            'ip'          => $this->str($request->ip ?? ''),
-            'mac'         => $this->str($request->mac ?? ''),
-            'location'    => $this->str($request->location ?? ''),
-            'username'    => $type !== 'switch' ? $this->str($request->username ?? '') : '',
-            'password'    => $type !== 'switch' ? $this->str($request->password ?? '') : '',
-            'parent_id'   => $request->parent_id ? (int)$request->parent_id : null,
-            'notes'       => $this->str($request->notes ?? ''),
-            'created_at'  => D::now(),
+            'name'             => $this->str($request->name),
+            'type'             => $type,
+            'line'             => $this->str($request->line ?? ''),
+            'ip_address'       => $this->str($request->ip_address ?? ''),
+            'mac_address'      => $this->str($request->mac_address ?? ''),
+            'location'         => $this->str($request->location ?? ''),
+            'username'         => $type !== 'switch' ? $this->str($request->username ?? '') : '',
+            'password'         => $type !== 'switch' ? $this->str($request->password ?? '') : '',
+            'parent_device_id' => $request->parent_device_id ? (int)$request->parent_device_id : null,
+            'notes'            => $this->str($request->notes ?? ''),
+            'created_at'       => D::now(),
         ]);
         return response()->json(['id' => $id]);
     }
@@ -43,10 +43,12 @@ class NetworkDeviceController extends BaseApiController
     {
         $this->requireAdmin();
         $data = [];
-        foreach (['name','type','line','ip','mac','location','notes'] as $f) {
+        foreach (['name','type','line','ip_address','mac_address','location','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
         }
-        if ($request->has('parent_id')) $data['parent_id'] = $request->parent_id ? (int)$request->parent_id : null;
+        if ($request->has('parent_device_id')) {
+            $data['parent_device_id'] = $request->parent_device_id ? (int)$request->parent_device_id : null;
+        }
 
         $type = $data['type'] ?? (DB::table('network_devices')->where('id', $id)->value('type') ?? '');
         if ($type !== 'switch') {

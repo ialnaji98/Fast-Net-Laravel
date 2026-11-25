@@ -26,10 +26,10 @@
             <span v-if="d.line" class="line-badge">{{ d.line }}</span>
           </div>
           <div class="dev-sub">
-            <span v-if="d.ip">{{ d.ip }}</span>
-            <span v-if="d.ip && d.location"> · </span>
+            <span v-if="d.ip_address">{{ d.ip_address }}</span>
+            <span v-if="d.ip_address && d.location"> · </span>
             <span v-if="d.location">{{ d.location }}</span>
-            <span v-if="(d.ip || d.location) && d.username"> · </span>
+            <span v-if="(d.ip_address || d.location) && d.username"> · </span>
             <span v-if="d.username && d.type !== 'switch'" class="cred-hint">🔑 {{ d.username }}</span>
           </div>
         </div>
@@ -68,8 +68,8 @@
                 </select>
               </label>
               <div class="cols">
-                <label>IP<input v-model="form.ip" placeholder="192.168.x.x" dir="ltr" /></label>
-                <label>MAC<input v-model="form.mac" placeholder="AA:BB:CC:DD:EE:FF" dir="ltr" /></label>
+                <label>IP<input v-model="form.ip_address" placeholder="192.168.x.x" dir="ltr" /></label>
+                <label>MAC<input v-model="form.mac_address" placeholder="AA:BB:CC:DD:EE:FF" dir="ltr" /></label>
               </div>
               <label>الموقع<input v-model="form.location" /></label>
 
@@ -127,7 +127,7 @@ const lineOptions = computed(() =>
   [...new Set(rows.value.map(d => d.line).filter(Boolean))].sort()
 )
 
-const EMPTY = { name:'', line:'', type:'router', ip:'', mac:'', location:'', username:'', password:'', notes:'', status:'active' }
+const EMPTY = { name:'', line:'', type:'router', ip_address:'', mac_address:'', location:'', username:'', password:'', notes:'', status:'active' }
 const form = ref({ ...EMPTY })
 
 function typeIcon(t) {
@@ -169,8 +169,8 @@ function openEdit(d) {
     name:     d.name     || '',
     line:     d.line     || '',
     type:     d.type     || 'router',
-    ip:       d.ip       || '',
-    mac:      d.mac      || '',
+    ip_address:  d.ip_address  || '',
+    mac_address: d.mac_address || '',
     location: d.location || '',
     username: d.username || '',
     password: d.password || '',
