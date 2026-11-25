@@ -261,10 +261,11 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, provide, onMounted } from 'vue'
+import { ref, computed, provide, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { toast, fail } from '../../composables/toast'
+import OrgNode from './OrgNode.vue'
 
 const { api } = useApi()
 const loading  = ref(true)
@@ -374,34 +375,6 @@ const orgTree = computed(() => {
 const isPinging = (id) => !!pinging.value[id]
 provide('dt', { openEdit: (n) => openEdit(n), doPing: (n) => doPing(n), isPinging, pingState, pingTitle, icon, typeClass, typeIcon, typeLabel })
 
-// Recursive org-chart node — self-references via components
-const OrgNode = {
-  name: 'OrgNode',
-  props: { node: Object },
-  inject: ['dt'],
-  template: `
-    <li class="org-li">
-      <div class="tn-box" :class="dt.typeClass(node.type)" @click.stop="dt.openEdit(node)">
-        <div class="tn-row1">
-          <span v-html="dt.icon(dt.typeIcon(node.type), 14)" />
-          <span class="tn-name">{{ node.name }}</span>
-          <span v-if="node.line" class="tn-line">{{ node.line }}</span>
-        </div>
-        <div v-if="node.ip_address" class="tn-ip">{{ node.ip_address }}</div>
-        <div class="tn-row3">
-          <span class="badge" :class="node.status==='active'?'green':'red'" style="font-size:10px;padding:1px 5px">{{ node.status==='active'?'نشط':'معطّل' }}</span>
-          <button v-if="node.ip_address" class="icon-btn" :class="['tn-ping', dt.pingState(node.id)]"
-            @click.stop="dt.doPing(node)" :disabled="dt.isPinging(node.id)" :title="dt.pingTitle(node.id)"
-            v-html="dt.icon(dt.isPinging(node.id)?'loader':'wifi', 11)" />
-        </div>
-      </div>
-      <ul v-if="node._ch && node._ch.length" class="org-ul">
-        <org-node v-for="c in node._ch" :key="c.id" :node="c" />
-      </ul>
-    </li>
-  `
-}
-OrgNode.components = { OrgNode }
 
 const EMPTY = {
   name:'', line:'', type:'router', brand:'', model:'', firmware:'',
