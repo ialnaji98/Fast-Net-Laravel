@@ -322,7 +322,8 @@ const filteredRows = computed(() => {
       (d.ip_address || '').toLowerCase().includes(s) ||
       (d.location   || '').toLowerCase().includes(s) ||
       (d.brand      || '').toLowerCase().includes(s) ||
-      (d.model      || '').toLowerCase().includes(s)
+      (d.model      || '').toLowerCase().includes(s) ||
+      parsedWifi(d).some(w => (w.ssid || '').toLowerCase().includes(s))
     )
   }
   if (filterLine.value)   list = list.filter(d => d.line   === filterLine.value)
