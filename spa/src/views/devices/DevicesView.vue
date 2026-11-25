@@ -6,18 +6,48 @@
     </div>
 
     <div class="filter-bar">
+      <!-- Tabs -->
       <div class="tabs" style="margin:0">
         <button :class="{on:tab==='router'}" @click="tab='router';load()">راوترات</button>
         <button :class="{on:tab==='switch'}" @click="tab='switch';load()">سويتشات</button>
         <button :class="{on:tab==='ap'}"     @click="tab='ap';load()">نقاط وصول</button>
         <button :class="{on:tab===''}"        @click="tab='';load()">الكل</button>
       </div>
+      <!-- Search -->
+      <div class="search-wrap">
+        <span class="search-icon" v-html="icon('search',15)" />
+        <input v-model="q" class="search-input" placeholder="بحث بالاسم أو IP أو الموقع…" />
+        <button v-if="q" class="search-clear" @click="q=''" v-html="icon('close',13)" />
+      </div>
+      <!-- Filters row -->
+      <div class="filter-row">
+        <select v-model="filterLine" class="filter-select">
+          <option value="">كل الخطوط</option>
+          <option v-for="l in lineOptions" :key="l" :value="l">{{ l }}</option>
+        </select>
+        <select v-model="filterBrand" class="filter-select">
+          <option value="">كل الماركات</option>
+          <option v-for="b in brandOptions" :key="b" :value="b">{{ b }}</option>
+        </select>
+        <select v-model="filterStatus" class="filter-select sm">
+          <option value="">الكل</option>
+          <option value="active">نشط</option>
+          <option value="inactive">معطّل</option>
+        </select>
+        <button v-if="hasFilters" class="btn sm" @click="clearFilters">مسح الفلاتر</button>
+      </div>
+    </div>
+
+    <!-- Results count -->
+    <div v-if="!loading && rows.length && hasFilters" class="results-count">
+      {{ filteredRows.length }} من {{ rows.length }} جهاز
     </div>
 
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else-if="!rows.length" class="empty-state">لا توجد أجهزة</div>
+    <div v-else-if="!filteredRows.length" class="empty-state">لا توجد نتائج مطابقة</div>
     <div v-else class="cards-grid">
-      <div v-for="d in rows" :key="d.id" class="dev-card">
+      <div v-for="d in filteredRows" :key="d.id" class="dev-card">
 
         <!-- Card header -->
         <div class="card-hd">
@@ -229,8 +259,38 @@ const pwdVisible = ref({})
 function visiblePwd(id, key) { return !!pwdVisible.value[`${id}_${key}`] }
 function togglePwd(id, key)  { pwdVisible.value[`${id}_${key}`] = !visiblePwd(id, key) }
 
+// Filter state
+const q            = ref('')
+const filterLine   = ref('')
+const filterBrand  = ref('')
+const filterStatus = ref('')
+
 const lineOptions  = computed(() => [...new Set(rows.value.map(d => d.line).filter(Boolean))].sort())
 const brandOptions = computed(() => [...new Set(rows.value.map(d => d.brand).filter(Boolean))].sort())
+
+const hasFilters = computed(() => q.value || filterLine.value || filterBrand.value || filterStatus.value)
+
+function clearFilters() {
+  q.value = ''; filterLine.value = ''; filterBrand.value = ''; filterStatus.value = ''
+}
+
+const filteredRows = computed(() => {
+  let list = rows.value
+  if (q.value) {
+    const s = q.value.toLowerCase()
+    list = list.filter(d =>
+      (d.name       || '').toLowerCase().includes(s) ||
+      (d.ip_address || '').toLowerCase().includes(s) ||
+      (d.location   || '').toLowerCase().includes(s) ||
+      (d.brand      || '').toLowerCase().includes(s) ||
+      (d.model      || '').toLowerCase().includes(s)
+    )
+  }
+  if (filterLine.value)   list = list.filter(d => d.line   === filterLine.value)
+  if (filterBrand.value)  list = list.filter(d => d.brand  === filterBrand.value)
+  if (filterStatus.value) list = list.filter(d => (d.status || 'active') === filterStatus.value)
+  return list
+})
 
 const EMPTY = {
   name:'', line:'', type:'router', brand:'', model:'', firmware:'',
@@ -338,7 +398,24 @@ onMounted(load)
 </script>
 
 <style scoped>
-.filter-bar { margin-bottom: 14px }
+.filter-bar  { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px }
+.search-wrap { position: relative; display: flex; align-items: center }
+.search-icon { position: absolute; right: 9px; color: var(--muted); pointer-events: none; display: flex }
+.search-input {
+  width: 100%; border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 32px 7px 30px; background: var(--surface); color: var(--ink);
+  font-size: 13px; outline: none; transition: border-color .15s; box-sizing: border-box;
+}
+.search-input:focus { border-color: var(--primary) }
+.search-clear { position: absolute; left: 8px; background: none; border: none; cursor: pointer; color: var(--muted); display: flex; padding: 0 }
+.filter-row  { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.filter-select {
+  border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+  background: var(--surface); color: var(--ink); font-size: 13px; flex: 1 1 120px;
+}
+.filter-select.sm { flex: 0 1 100px }
+.results-count { font-size: 12px; color: var(--muted); margin-bottom: 8px }
+@media (max-width: 600px) { .filter-select { flex: 1 1 calc(50% - 4px) } }
 
 /* Cards grid */
 .cards-grid {
