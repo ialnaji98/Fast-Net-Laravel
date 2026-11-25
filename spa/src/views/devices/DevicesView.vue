@@ -186,6 +186,14 @@
                   <option value="other">أخرى</option>
                 </select>
               </label>
+              <label>الجهاز المغذي
+                <select v-model="form.parent_device_id">
+                  <option :value="null">— لا يوجد جهاز مغذي —</option>
+                  <option v-for="d in rows.filter(r => r.id !== editId)" :key="d.id" :value="d.id">
+                    {{ d.name }}{{ d.line ? ' · ' + d.line : '' }}{{ d.ip_address ? ' (' + d.ip_address + ')' : '' }}
+                  </option>
+                </select>
+              </label>
               <div class="cols">
                 <label>الماركة (Brand)
                   <input v-model="form.brand" list="brand-options" placeholder="partner / vtech …" autocomplete="off" />
@@ -380,6 +388,7 @@ const EMPTY = {
   name:'', line:'', type:'router', brand:'', model:'', firmware:'',
   ip_address:'', mac_address:'', location:'',
   username:'', password:'', wifi_networks:[], notes:'', status:'active',
+  parent_device_id: null,
 }
 const form = ref({ ...EMPTY, wifi_networks: [] })
 
@@ -441,6 +450,7 @@ function openEdit(d) {
     wifi_networks: parsedWifi(d).map(w => ({ ...w, showPwd: false })),
     notes:       d.notes       || '',
     status:      d.status      || 'active',
+    parent_device_id: d.parent_device_id || null,
   }
   showPwd.value = false
   showModal.value = true
