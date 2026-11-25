@@ -2,14 +2,24 @@
   <div class="page">
     <div class="page-hd">
       <h2>الأجهزة والراوترات</h2>
-      <button class="btn primary sm" @click="openAdd"><span v-html="icon('plus',16)" /> جهاز</button>
+      <div style="display:flex;align-items:center;gap:6px">
+        <div class="view-toggle">
+          <button :class="{on:viewMode==='cards'}" @click="viewMode='cards'" :title="'بطاقات'">
+            <span v-html="icon('cards',14)" />
+          </button>
+          <button :class="{on:viewMode==='tree'}" @click="viewMode='tree'" :title="'شجرة'">
+            <span v-html="icon('network',14)" />
+          </button>
+        </div>
+        <button class="btn primary sm" @click="openAdd"><span v-html="icon('plus',16)" /> جهاز</button>
+      </div>
     </div>
 
-    <div class="tabs">
-      <button :class="{on:tab==='router'}" @click="tab='router';load()">راوترات</button>
-      <button :class="{on:tab==='switch'}" @click="tab='switch';load()">سويتشات</button>
-      <button :class="{on:tab==='ap'}"     @click="tab='ap';load()">نقاط وصول</button>
-      <button :class="{on:tab===''}"        @click="tab='';load()">الكل</button>
+    <div v-if="viewMode==='cards'" class="tabs">
+      <button :class="{on:tab==='router'}" @click="tab='router'">راوترات</button>
+      <button :class="{on:tab==='switch'}" @click="tab='switch'">سويتشات</button>
+      <button :class="{on:tab==='ap'}"     @click="tab='ap'">نقاط وصول</button>
+      <button :class="{on:tab===''}"        @click="tab=''">الكل</button>
     </div>
     <div class="filter-bar">
       <div class="search-wrap">
@@ -40,6 +50,33 @@
 
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else-if="!rows.length" class="empty-state">لا توجد أجهزة</div>
+    <div v-else-if="viewMode==='tree' && !treeRows.length" class="empty-state">لا توجد نتائج مطابقة</div>
+    <div v-else-if="viewMode==='tree'" class="tree-view">
+      <div v-for="node in treeRows" :key="node.id" class="tree-row">
+        <div class="tree-indent">
+          <span v-for="(hasLine, li) in node._lines" :key="li" class="tv-pipe" :class="{ on: hasLine }" />
+          <span v-if="node._level > 0" class="tv-branch" :class="{ last: node._isLast }" />
+        </div>
+        <div class="tree-icon" :class="typeClass(node.type)">
+          <span v-html="icon(typeIcon(node.type), 14)" />
+        </div>
+        <div class="tree-label">
+          <span class="tree-name">{{ node.name }}</span>
+          <span v-if="node.line" class="line-badge">{{ node.line }}</span>
+          <span class="badge" :class="typeLabel(node.type).cls" style="font-size:11px">{{ typeLabel(node.type).text }}</span>
+        </div>
+        <div class="tree-meta">
+          <span v-if="node.ip_address" class="tree-ip">{{ node.ip_address }}</span>
+          <span class="badge sm" :class="node.status==='active'?'green':'red'">{{ node.status==='active'?'نشط':'معطّل' }}</span>
+        </div>
+        <div class="tree-actions">
+          <button v-if="node.ip_address" class="icon-btn ping-btn" :class="pingState(node.id)"
+            @click="doPing(node)" :disabled="pinging[node.id]" :title="pingTitle(node.id)"
+            v-html="icon(pinging[node.id]?'loader':'wifi',13)" />
+          <button class="icon-btn edit-btn" @click="openEdit(node)" v-html="icon('edit',13)" title="تعديل" />
+        </div>
+      </div>
+    </div>
     <div v-else-if="!filteredRows.length" class="empty-state">لا توجد نتائج مطابقة</div>
     <div v-else class="cards-grid">
       <div v-for="d in filteredRows" :key="d.id" class="dev-card">
@@ -251,10 +288,11 @@ import { icon } from '../../composables/icons'
 import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi()
-const loading = ref(true)
-const saving  = ref(false)
-const tab     = ref('router')
-const rows    = ref([])
+const loading  = ref(true)
+const saving   = ref(false)
+const tab      = ref('router')
+const viewMode = ref('cards')
+const rows     = ref([])
 const showModal = ref(false)
 const showPwd   = ref(false)
 const editId    = ref(null)
@@ -313,8 +351,7 @@ function clearFilters() {
   q.value = ''; filterLine.value = ''; filterBrand.value = ''; filterStatus.value = ''
 }
 
-const filteredRows = computed(() => {
-  let list = rows.value
+function applySearchFilters(list) {
   if (q.value) {
     const s = q.value.toLowerCase()
     list = list.filter(d =>
@@ -330,6 +367,36 @@ const filteredRows = computed(() => {
   if (filterBrand.value)  list = list.filter(d => d.brand  === filterBrand.value)
   if (filterStatus.value) list = list.filter(d => (d.status || 'active') === filterStatus.value)
   return list
+}
+
+const filteredRows = computed(() => {
+  let list = rows.value
+  if (tab.value) list = list.filter(d => d.type === tab.value)
+  return applySearchFilters(list)
+})
+
+const treeRows = computed(() => {
+  const all = applySearchFilters([...rows.value])
+  const map = {}
+  all.forEach(d => { map[d.id] = { ...d, _ch: [] } })
+  const roots = []
+  all.forEach(d => {
+    if (d.parent_device_id && map[d.parent_device_id]) {
+      map[d.parent_device_id]._ch.push(map[d.id])
+    } else {
+      roots.push(map[d.id])
+    }
+  })
+  const result = []
+  function walk(nodes, level, pLines) {
+    nodes.forEach((n, i) => {
+      const isLast = i === nodes.length - 1
+      result.push({ ...n, _level: level, _isLast: isLast, _lines: [...pLines] })
+      if (n._ch.length) walk(n._ch, level + 1, [...pLines, !isLast])
+    })
+  }
+  walk(roots, 0, [])
+  return result
 })
 
 const EMPTY = {
@@ -368,9 +435,7 @@ function addWifi() {
 async function load() {
   loading.value = true
   try {
-    const params = {}
-    if (tab.value) params.type = tab.value
-    rows.value = (await api('/admin/network-devices', { params })).rows || []
+    rows.value = (await api('/admin/network-devices')).rows || []
     pwdVisible.value = {}
   } catch (e) { fail(e) } finally { loading.value = false }
 }
@@ -572,4 +637,33 @@ footer { display: flex; align-items: center; padding: 12px 16px; border-top: 1px
 .badge-teal   { background: #0d947318; color: #0d9473 }
 .badge-indigo { background: #7c3aed18; color: #7c3aed }
 .badge-blue   { background: #2563eb18; color: #2563eb }
+
+/* View toggle */
+.view-toggle { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
+.view-toggle button { background: none; border: none; padding: 5px 9px; cursor: pointer; color: var(--muted); display: flex; align-items: center; transition: background .15s, color .15s }
+.view-toggle button:hover { background: var(--surface); color: var(--ink) }
+.view-toggle button.on { background: var(--primary); color: #fff }
+
+/* Tree view */
+.tree-view { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; direction: ltr }
+.tree-row { display: flex; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line); padding: 5px 12px 5px 4px; gap: 7px; transition: background .1s }
+.tree-row:last-child { border-bottom: none }
+.tree-row:hover { background: rgba(0,0,0,.025) }
+
+.tree-indent { display: flex; align-self: stretch; align-items: center; flex: none }
+.tv-pipe, .tv-branch { width: 20px; align-self: stretch; flex: none; position: relative }
+.tv-pipe.on { border-left: 1.5px solid var(--line) }
+.tv-branch { border-left: 1.5px solid var(--line) }
+.tv-branch.last { border-left: none }
+.tv-branch.last::before { content: ''; position: absolute; left: 0; top: 0; height: 50%; width: 1.5px; background: var(--line) }
+.tv-branch::after { content: ''; position: absolute; left: 0; top: 50%; width: 11px; height: 1.5px; background: var(--line); transform: translateY(-50%) }
+
+.tree-icon { width: 26px; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center; flex: none }
+.tree-label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; direction: rtl; overflow: hidden }
+.tree-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.tree-meta { display: flex; align-items: center; gap: 6px; flex: none; direction: rtl }
+.tree-ip { font-family: monospace; font-size: 11.5px; color: var(--muted) }
+.tree-actions { display: flex; align-items: center; gap: 2px; flex: none }
+.badge.sm { font-size: 10.5px; padding: 1px 6px }
+@media (max-width: 600px) { .tree-ip { display: none } }
 </style>
