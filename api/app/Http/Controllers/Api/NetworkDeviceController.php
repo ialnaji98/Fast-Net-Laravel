@@ -22,12 +22,16 @@ class NetworkDeviceController extends BaseApiController
     {
         $this->requireAdmin();
         $request->validate(['name' => 'required|string|max:200']);
+        $type = $this->str($request->type ?? 'router');
         $id = DB::table('network_devices')->insertGetId([
             'name'        => $this->str($request->name),
-            'type'        => $this->str($request->type ?? 'ap'),
+            'type'        => $type,
+            'line'        => $this->str($request->line ?? ''),
             'ip'          => $this->str($request->ip ?? ''),
             'mac'         => $this->str($request->mac ?? ''),
             'location'    => $this->str($request->location ?? ''),
+            'username'    => $type !== 'switch' ? $this->str($request->username ?? '') : '',
+            'password'    => $type !== 'switch' ? $this->str($request->password ?? '') : '',
             'parent_id'   => $request->parent_id ? (int)$request->parent_id : null,
             'notes'       => $this->str($request->notes ?? ''),
             'created_at'  => D::now(),
@@ -39,10 +43,20 @@ class NetworkDeviceController extends BaseApiController
     {
         $this->requireAdmin();
         $data = [];
-        foreach (['name','type','ip','mac','location','notes'] as $f) {
+        foreach (['name','type','line','ip','mac','location','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
         }
         if ($request->has('parent_id')) $data['parent_id'] = $request->parent_id ? (int)$request->parent_id : null;
+
+        $type = $data['type'] ?? (DB::table('network_devices')->where('id', $id)->value('type') ?? '');
+        if ($type !== 'switch') {
+            if ($request->has('username')) $data['username'] = $this->str($request->username ?? '');
+            if ($request->has('password')) $data['password'] = $this->str($request->password ?? '');
+        } else {
+            $data['username'] = '';
+            $data['password'] = '';
+        }
+
         DB::table('network_devices')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
     }

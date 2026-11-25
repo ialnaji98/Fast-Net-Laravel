@@ -2,62 +2,254 @@
   <div class="page">
     <div class="page-hd">
       <h2>الأجهزة والراوترات</h2>
-      <button class="btn primary sm" @click="showAdd=true"><span v-html="icon('plus',16)" /> جهاز</button>
+      <button class="btn primary sm" @click="openAdd"><span v-html="icon('plus',16)" /> جهاز</button>
     </div>
-    <div class="tabs">
-      <button :class="{on:tab==='router'}" @click="tab='router';load()">راوترات</button>
-      <button :class="{on:tab==='switch'}" @click="tab='switch';load()">سويتشات</button>
-      <button :class="{on:tab===''}" @click="tab='';load()">الكل</button>
+
+    <div class="filter-bar">
+      <div class="tabs" style="margin:0">
+        <button :class="{on:tab==='router'}" @click="tab='router';load()">راوترات</button>
+        <button :class="{on:tab==='switch'}" @click="tab='switch';load()">سويتشات</button>
+        <button :class="{on:tab==='ap'}"     @click="tab='ap';load()">نقاط وصول</button>
+        <button :class="{on:tab===''}"        @click="tab='';load()">الكل</button>
+      </div>
     </div>
+
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else-if="!rows.length" class="empty-state">لا توجد أجهزة</div>
-    <div v-else class="list">
-      <div v-for="d in rows" :key="d.id" class="list-row">
-        <div class="list-info"><b>{{ d.name || d.ip_address }}</b><small>{{ d.ip_address }} · {{ d.type }}</small></div>
-        <span class="badge" :class="d.status==='active'?'green':'red'">{{ d.status==='active'?'نشط':'معطّل' }}</span>
-      </div>
-    </div>
-    <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
-      <div class="modal">
-        <header><h3>جهاز جديد</h3><button class="icon-btn" @click="showAdd=false" v-html="icon('close',22)" /></header>
-        <div class="modal-body">
-          <div class="form">
-            <label>الاسم<input v-model="form.name" /></label>
-            <label>IP<input v-model="form.ip_address" placeholder="192.168.x.x" /></label>
-            <label>النوع
-              <select v-model="form.type">
-                <option value="router">راوتر</option>
-                <option value="switch">سويتش</option>
-                <option value="ap">نقطة وصول</option>
-                <option value="other">أخرى</option>
-              </select>
-            </label>
+    <div v-else class="dev-list">
+      <div v-for="d in rows" :key="d.id" class="dev-row clickable" @click="openEdit(d)">
+        <div class="dev-icon" :class="typeClass(d.type)">
+          <span v-html="icon(typeIcon(d.type), 18)" />
+        </div>
+        <div class="dev-info">
+          <div class="dev-name">{{ d.name || d.ip || '—' }}
+            <span v-if="d.line" class="line-badge">{{ d.line }}</span>
+          </div>
+          <div class="dev-sub">
+            <span v-if="d.ip">{{ d.ip }}</span>
+            <span v-if="d.ip && d.location"> · </span>
+            <span v-if="d.location">{{ d.location }}</span>
+            <span v-if="(d.ip || d.location) && d.username"> · </span>
+            <span v-if="d.username && d.type !== 'switch'" class="cred-hint">🔑 {{ d.username }}</span>
           </div>
         </div>
-        <footer><button class="btn primary" @click="add" :disabled="saving">{{ saving?'جاري…':'حفظ' }}</button></footer>
+        <div class="dev-right">
+          <span class="badge" :class="typeLabel(d.type).cls">{{ typeLabel(d.type).text }}</span>
+          <span class="badge" :class="d.status==='active'?'green':'red'">{{ d.status==='active'?'نشط':'معطّل' }}</span>
+        </div>
       </div>
     </div>
+
+    <!-- Add / Edit Modal -->
+    <Teleport to="body">
+      <div v-if="showModal" class="modal-wrap in" @click.self="showModal=false">
+        <div class="modal" style="max-width:480px">
+          <header>
+            <h3>{{ editId ? 'تعديل الجهاز' : 'جهاز جديد' }}</h3>
+            <button class="icon-btn" @click="showModal=false" v-html="icon('close',22)" />
+          </header>
+          <div class="modal-body">
+            <div class="form">
+              <div class="cols">
+                <label>الاسم<input v-model="form.name" /></label>
+                <label>الخط
+                  <input v-model="form.line" placeholder="H / R / W …" style="text-transform:uppercase" />
+                </label>
+              </div>
+              <label>النوع
+                <select v-model="form.type">
+                  <option value="router">راوتر</option>
+                  <option value="switch">سويتش</option>
+                  <option value="ap">نقطة وصول</option>
+                  <option value="other">أخرى</option>
+                </select>
+              </label>
+              <div class="cols">
+                <label>IP<input v-model="form.ip" placeholder="192.168.x.x" dir="ltr" /></label>
+                <label>MAC<input v-model="form.mac" placeholder="AA:BB:CC:DD:EE:FF" dir="ltr" /></label>
+              </div>
+              <label>الموقع<input v-model="form.location" /></label>
+
+              <template v-if="form.type !== 'switch'">
+                <div class="edit-sec">بيانات الدخول</div>
+                <div class="cols">
+                  <label>اسم المستخدم<input v-model="form.username" dir="ltr" autocomplete="off" /></label>
+                  <label>كلمة المرور
+                    <div style="position:relative">
+                      <input v-model="form.password" :type="showPwd?'text':'password'" dir="ltr" autocomplete="new-password" style="padding-left:34px" />
+                      <button type="button" class="pwd-eye" @click="showPwd=!showPwd" v-html="icon(showPwd?'eye-off':'eye',15)" />
+                    </div>
+                  </label>
+                </div>
+              </template>
+
+              <label>ملاحظات<textarea v-model="form.notes" rows="2" /></label>
+              <label>الحالة
+                <select v-model="form.status">
+                  <option value="active">نشط</option>
+                  <option value="inactive">معطّل</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <footer>
+            <button v-if="editId" class="btn danger-soft" @click="del" :disabled="saving">حذف</button>
+            <div style="display:flex;gap:8px;margin-right:auto">
+              <button class="btn" @click="showModal=false">إلغاء</button>
+              <button class="btn primary" @click="save" :disabled="saving">{{ saving?'جاري…':'حفظ' }}</button>
+            </div>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
+
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { toast, fail } from '../../composables/toast'
 
-const { api } = useApi(); const loading = ref(true); const saving = ref(false)
-const tab = ref(''); const rows = ref([]); const showAdd = ref(false)
-const form = ref({ name:'', ip_address:'', type:'router' })
+const { api } = useApi()
+const loading = ref(true)
+const saving  = ref(false)
+const tab     = ref('router')
+const rows    = ref([])
+const showModal = ref(false)
+const showPwd   = ref(false)
+const editId    = ref(null)
+
+const EMPTY = { name:'', line:'', type:'router', ip:'', mac:'', location:'', username:'', password:'', notes:'', status:'active' }
+const form = ref({ ...EMPTY })
+
+function typeIcon(t) {
+  if (t === 'switch') return 'server'
+  if (t === 'ap')     return 'wifi'
+  return 'router'
+}
+function typeClass(t) {
+  if (t === 'switch') return 'ic-switch'
+  if (t === 'ap')     return 'ic-ap'
+  return 'ic-router'
+}
+function typeLabel(t) {
+  if (t === 'switch') return { text: 'سويتش',      cls: 'badge-teal' }
+  if (t === 'ap')     return { text: 'نقطة وصول',  cls: 'badge-indigo' }
+  if (t === 'router') return { text: 'راوتر',       cls: 'badge-blue' }
+  return                       { text: t,            cls: '' }
+}
 
 async function load() {
   loading.value = true
-  try { rows.value = (await api('/admin/network-devices', { params: { type: tab.value } })).rows || [] }
-  catch (e) { fail(e) } finally { loading.value = false }
+  try {
+    const params = {}
+    if (tab.value) params.type = tab.value
+    rows.value = (await api('/admin/network-devices', { params })).rows || []
+  } catch (e) { fail(e) } finally { loading.value = false }
 }
-async function add() {
+
+function openAdd() {
+  editId.value = null
+  form.value   = { ...EMPTY }
+  showPwd.value = false
+  showModal.value = true
+}
+
+function openEdit(d) {
+  editId.value = d.id
+  form.value = {
+    name:     d.name     || '',
+    line:     d.line     || '',
+    type:     d.type     || 'router',
+    ip:       d.ip       || '',
+    mac:      d.mac      || '',
+    location: d.location || '',
+    username: d.username || '',
+    password: d.password || '',
+    notes:    d.notes    || '',
+    status:   d.status   || 'active',
+  }
+  showPwd.value = false
+  showModal.value = true
+}
+
+async function save() {
+  if (!form.value.name.trim()) { toast('الاسم مطلوب'); return }
   saving.value = true
-  try { await api('/admin/network-devices', { method:'POST', data: form.value }); toast('تمت الإضافة'); showAdd.value=false; load() }
-  catch (e) { fail(e) } finally { saving.value = false }
+  try {
+    if (editId.value) {
+      await api(`/admin/network-devices/${editId.value}`, { method: 'PUT', data: form.value })
+    } else {
+      await api('/admin/network-devices', { method: 'POST', data: form.value })
+    }
+    toast('تم الحفظ')
+    showModal.value = false
+    load()
+  } catch (e) { fail(e) } finally { saving.value = false }
 }
+
+async function del() {
+  if (!confirm('هل تريد حذف هذا الجهاز؟')) return
+  saving.value = true
+  try {
+    await api(`/admin/network-devices/${editId.value}`, { method: 'DELETE' })
+    toast('تم الحذف')
+    showModal.value = false
+    load()
+  } catch (e) { fail(e) } finally { saving.value = false }
+}
+
 onMounted(load)
 </script>
+
+<style scoped>
+.filter-bar { margin-bottom: 12px }
+.dev-list   { display: flex; flex-direction: column; gap: 6px }
+
+.dev-row {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 14px;
+  transition: border-color .15s;
+}
+.dev-row:hover { border-color: var(--primary) }
+
+.dev-icon {
+  width: 38px; height: 38px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  flex: none;
+}
+.ic-router { background: #2563eb18; color: #2563eb }
+.ic-switch { background: #0d947318; color: #0d9473 }
+.ic-ap     { background: #7c3aed18; color: #7c3aed }
+
+.dev-info  { flex: 1; min-width: 0 }
+.dev-name  { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px }
+.dev-sub   { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.dev-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none }
+
+.line-badge {
+  background: var(--primary-soft); color: var(--primary);
+  font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 20px;
+  letter-spacing: .5px;
+}
+.cred-hint { color: var(--muted); font-size: 11.5px }
+
+.badge-teal   { background: #0d947318; color: #0d9473 }
+.badge-indigo { background: #7c3aed18; color: #7c3aed }
+.badge-blue   { background: #2563eb18; color: #2563eb }
+
+.edit-sec {
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .5px;
+  border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px;
+}
+
+.pwd-eye {
+  position: absolute; left: 8px; top: 50%; transform: translateY(-50%);
+  background: none; border: none; cursor: pointer; color: var(--muted); display: flex; padding: 0;
+}
+
+footer { display: flex; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); gap: 8px }
+</style>
