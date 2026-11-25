@@ -50,30 +50,36 @@
 
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else-if="!rows.length" class="empty-state">لا توجد أجهزة</div>
-    <div v-else-if="viewMode==='tree' && !treeRows.length" class="empty-state">لا توجد نتائج مطابقة</div>
-    <div v-else-if="viewMode==='tree'" class="tree-view">
-      <div v-for="node in treeRows" :key="node.id" class="tree-row">
-        <div class="tree-indent">
-          <span v-for="(hasLine, li) in node._lines" :key="li" class="tv-pipe" :class="{ on: hasLine }" />
-          <span v-if="node._level > 0" class="tv-branch" :class="{ last: node._isLast }" />
-        </div>
-        <div class="tree-icon" :class="typeClass(node.type)">
-          <span v-html="icon(typeIcon(node.type), 14)" />
-        </div>
-        <div class="tree-label">
-          <span class="tree-name">{{ node.name }}</span>
-          <span v-if="node.line" class="line-badge">{{ node.line }}</span>
-          <span class="badge" :class="typeLabel(node.type).cls" style="font-size:11px">{{ typeLabel(node.type).text }}</span>
-        </div>
-        <div class="tree-meta">
-          <span v-if="node.ip_address" class="tree-ip">{{ node.ip_address }}</span>
-          <span class="badge sm" :class="node.status==='active'?'green':'red'">{{ node.status==='active'?'نشط':'معطّل' }}</span>
-        </div>
-        <div class="tree-actions">
-          <button v-if="node.ip_address" class="icon-btn ping-btn" :class="pingState(node.id)"
-            @click="doPing(node)" :disabled="pinging[node.id]" :title="pingTitle(node.id)"
-            v-html="icon(pinging[node.id]?'loader':'wifi',13)" />
-          <button class="icon-btn edit-btn" @click="openEdit(node)" v-html="icon('edit',13)" title="تعديل" />
+    <div v-else-if="viewMode==='tree' && !orgTree.length" class="empty-state">لا توجد نتائج مطابقة</div>
+    <div v-else-if="viewMode==='tree'" class="levels-view">
+      <div v-for="(col, ci) in visibleColumns" :key="ci" class="level-col">
+        <div class="level-col-hd">{{ ci === 0 ? 'الجذر' : 'المستوى ' + ci }}</div>
+        <div
+          v-for="node in col" :key="node.id"
+          class="level-node"
+          :class="{ selected: colSelected[ci] === node.id }"
+          @click="colSelect(ci, node)"
+        >
+          <div class="level-node-icon" :class="typeClass(node.type)">
+            <span v-html="icon(typeIcon(node.type), 13)" />
+          </div>
+          <div class="level-node-info">
+            <div class="level-node-name">
+              {{ node.name }}
+              <span v-if="node.line" class="line-badge" style="font-size:10px">{{ node.line }}</span>
+            </div>
+            <div class="level-node-sub">
+              <span v-if="node.ip_address" class="level-node-ip">{{ node.ip_address }}</span>
+              <span class="badge" :class="node.status==='active'?'green':'red'" style="font-size:10px;padding:1px 5px">{{ node.status==='active'?'نشط':'معطّل' }}</span>
+            </div>
+          </div>
+          <div class="level-node-end">
+            <button v-if="node.ip_address" class="icon-btn ping-btn lvl-action" :class="pingState(node.id)"
+              @click.stop="doPing(node)" :disabled="pinging[node.id]" :title="pingTitle(node.id)"
+              v-html="icon(pinging[node.id]?'loader':'wifi',12)" />
+            <button class="icon-btn edit-btn lvl-action" @click.stop="openEdit(node)" v-html="icon('edit',12)" title="تعديل" />
+            <span v-if="node._ch.length" class="level-chev" v-html="icon('arrow-left',13)" />
+          </div>
         </div>
       </div>
     </div>
@@ -282,7 +288,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { toast, fail } from '../../composables/toast'
@@ -375,7 +381,8 @@ const filteredRows = computed(() => {
   return applySearchFilters(list)
 })
 
-const treeRows = computed(() => {
+// Nested tree (shared by both views)
+const orgTree = computed(() => {
   const all = applySearchFilters([...rows.value])
   const map = {}
   all.forEach(d => { map[d.id] = { ...d, _ch: [] } })
@@ -387,17 +394,37 @@ const treeRows = computed(() => {
       roots.push(map[d.id])
     }
   })
-  const result = []
-  function walk(nodes, level, pLines) {
-    nodes.forEach((n, i) => {
-      const isLast = i === nodes.length - 1
-      result.push({ ...n, _level: level, _isLast: isLast, _lines: [...pLines] })
-      if (n._ch.length) walk(n._ch, level + 1, [...pLines, !isLast])
-    })
-  }
-  walk(roots, 0, [])
-  return result
+  return roots
 })
+
+// Column browser state
+const colSelected = ref([])
+watch(orgTree, () => { colSelected.value = [] })
+
+function findInTree(nodes, id) {
+  for (const n of nodes) {
+    if (n.id === id) return n
+    const r = findInTree(n._ch, id)
+    if (r) return r
+  }
+  return null
+}
+
+const visibleColumns = computed(() => {
+  const cols = [orgTree.value]
+  for (const selId of colSelected.value) {
+    const node = findInTree(orgTree.value, selId)
+    if (node && node._ch.length) cols.push(node._ch)
+    else break
+  }
+  return cols
+})
+
+function colSelect(level, node) {
+  colSelected.value = [...colSelected.value.slice(0, level)]
+  if (node._ch.length) colSelected.value[level] = node.id
+  else openEdit(node)
+}
 
 const EMPTY = {
   name:'', line:'', type:'router', brand:'', model:'', firmware:'',
@@ -644,26 +671,51 @@ footer { display: flex; align-items: center; padding: 12px 16px; border-top: 1px
 .view-toggle button:hover { background: var(--surface); color: var(--ink) }
 .view-toggle button.on { background: var(--primary); color: #fff }
 
-/* Tree view */
-.tree-view { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; direction: ltr }
-.tree-row { display: flex; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line); padding: 5px 12px 5px 4px; gap: 7px; transition: background .1s }
-.tree-row:last-child { border-bottom: none }
-.tree-row:hover { background: rgba(0,0,0,.025) }
-
-.tree-indent { display: flex; align-self: stretch; align-items: center; flex: none }
-.tv-pipe, .tv-branch { width: 20px; align-self: stretch; flex: none; position: relative }
-.tv-pipe.on { border-left: 1.5px solid var(--line) }
-.tv-branch { border-left: 1.5px solid var(--line) }
-.tv-branch.last { border-left: none }
-.tv-branch.last::before { content: ''; position: absolute; left: 0; top: 0; height: 50%; width: 1.5px; background: var(--line) }
-.tv-branch::after { content: ''; position: absolute; left: 0; top: 50%; width: 11px; height: 1.5px; background: var(--line); transform: translateY(-50%) }
-
-.tree-icon { width: 26px; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center; flex: none }
-.tree-label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; direction: rtl; overflow: hidden }
-.tree-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.tree-meta { display: flex; align-items: center; gap: 6px; flex: none; direction: rtl }
-.tree-ip { font-family: monospace; font-size: 11.5px; color: var(--muted) }
-.tree-actions { display: flex; align-items: center; gap: 2px; flex: none }
-.badge.sm { font-size: 10.5px; padding: 1px 6px }
-@media (max-width: 600px) { .tree-ip { display: none } }
+/* Levels / column browser view */
+.levels-view {
+  display: flex;
+  direction: rtl;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  min-height: 180px;
+}
+.level-col {
+  min-width: 210px;
+  flex: 0 0 210px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+}
+.level-col:last-child { border-left: none }
+.level-col-hd {
+  padding: 7px 12px;
+  font-size: 11px; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .5px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(0,0,0,.015);
+  flex: none;
+}
+.level-node {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: background .1s;
+  border-bottom: 1px solid var(--line);
+}
+.level-node:last-child { border-bottom: none }
+.level-node:hover { background: rgba(0,0,0,.03) }
+.level-node.selected { background: color-mix(in srgb, var(--primary) 10%, transparent) }
+.level-node-icon { width: 26px; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center; flex: none }
+.level-node-info { flex: 1; min-width: 0; overflow: hidden }
+.level-node-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px }
+.level-node-sub { display: flex; align-items: center; gap: 5px; margin-top: 2px }
+.level-node-ip { font-family: monospace; font-size: 11px; color: var(--muted); flex: none }
+.level-node-end { display: flex; align-items: center; gap: 2px; flex: none }
+.lvl-action { opacity: 0; transition: opacity .15s }
+.level-node:hover .lvl-action,
+.level-node.selected .lvl-action { opacity: 1 }
+.level-chev { color: var(--muted); display: flex; flex: none }
+.level-node.selected .level-chev { color: var(--primary) }
 </style>
