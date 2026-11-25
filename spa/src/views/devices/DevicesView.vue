@@ -52,37 +52,10 @@
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else-if="!rows.length" class="empty-state">لا توجد أجهزة</div>
     <div v-else-if="viewMode==='tree' && !orgTree.length" class="empty-state">لا توجد نتائج مطابقة</div>
-    <div v-else-if="viewMode==='tree'" class="levels-view">
-      <div v-for="(col, ci) in visibleColumns" :key="ci" class="level-col">
-        <div class="level-col-hd">{{ ci === 0 ? 'الجذر' : 'المستوى ' + ci }}</div>
-        <div
-          v-for="node in col" :key="node.id"
-          class="level-node"
-          :class="{ selected: colSelected[ci] === node.id }"
-          @click="colSelect(ci, node)"
-        >
-          <div class="level-node-icon" :class="typeClass(node.type)">
-            <span v-html="icon(typeIcon(node.type), 13)" />
-          </div>
-          <div class="level-node-info">
-            <div class="level-node-name">
-              {{ node.name }}
-              <span v-if="node.line" class="line-badge" style="font-size:10px">{{ node.line }}</span>
-            </div>
-            <div class="level-node-sub">
-              <span v-if="node.ip_address" class="level-node-ip">{{ node.ip_address }}</span>
-              <span class="badge" :class="node.status==='active'?'green':'red'" style="font-size:10px;padding:1px 5px">{{ node.status==='active'?'نشط':'معطّل' }}</span>
-            </div>
-          </div>
-          <div class="level-node-end">
-            <button v-if="node.ip_address" class="icon-btn ping-btn lvl-action" :class="pingState(node.id)"
-              @click.stop="doPing(node)" :disabled="pinging[node.id]" :title="pingTitle(node.id)"
-              v-html="icon(pinging[node.id]?'loader':'wifi',12)" />
-            <button class="icon-btn edit-btn lvl-action" @click.stop="openEdit(node)" v-html="icon('edit',12)" title="تعديل" />
-            <span v-if="node._ch.length" class="level-chev" v-html="icon('arrow-left',13)" />
-          </div>
-        </div>
-      </div>
+    <div v-else-if="viewMode==='tree'" class="org-tree-wrap">
+      <ul class="org-ul org-root">
+        <OrgNode v-for="root in orgTree" :key="root.id" :node="root" />
+      </ul>
     </div>
     <div v-else-if="!filteredRows.length" class="empty-state">لا توجد نتائج مطابقة</div>
     <div v-else class="cards-grid">
@@ -289,7 +262,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, provide, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { toast, fail } from '../../composables/toast'
@@ -400,34 +373,38 @@ const orgTree = computed(() => {
   return roots
 })
 
-// Column browser state
-const colSelected = ref([])
-watch(orgTree, () => { colSelected.value = [] })
+// Provide shared callbacks to recursive OrgNode component
+const isPinging = (id) => !!pinging.value[id]
+provide('dt', { openEdit: (n) => openEdit(n), doPing: (n) => doPing(n), isPinging, pingState, pingTitle, icon, typeClass, typeIcon, typeLabel })
 
-function findInTree(nodes, id) {
-  for (const n of nodes) {
-    if (n.id === id) return n
-    const r = findInTree(n._ch, id)
-    if (r) return r
-  }
-  return null
+// Recursive org-chart node — self-references via components
+const OrgNode = {
+  name: 'OrgNode',
+  props: { node: Object },
+  inject: ['dt'],
+  template: `
+    <li class="org-li">
+      <div class="tn-box" :class="dt.typeClass(node.type)" @click.stop="dt.openEdit(node)">
+        <div class="tn-row1">
+          <span v-html="dt.icon(dt.typeIcon(node.type), 14)" />
+          <span class="tn-name">{{ node.name }}</span>
+          <span v-if="node.line" class="tn-line">{{ node.line }}</span>
+        </div>
+        <div v-if="node.ip_address" class="tn-ip">{{ node.ip_address }}</div>
+        <div class="tn-row3">
+          <span class="badge" :class="node.status==='active'?'green':'red'" style="font-size:10px;padding:1px 5px">{{ node.status==='active'?'نشط':'معطّل' }}</span>
+          <button v-if="node.ip_address" class="icon-btn" :class="['tn-ping', dt.pingState(node.id)]"
+            @click.stop="dt.doPing(node)" :disabled="dt.isPinging(node.id)" :title="dt.pingTitle(node.id)"
+            v-html="dt.icon(dt.isPinging(node.id)?'loader':'wifi', 11)" />
+        </div>
+      </div>
+      <ul v-if="node._ch && node._ch.length" class="org-ul">
+        <org-node v-for="c in node._ch" :key="c.id" :node="c" />
+      </ul>
+    </li>
+  `
 }
-
-const visibleColumns = computed(() => {
-  const cols = [orgTree.value]
-  for (const selId of colSelected.value) {
-    const node = findInTree(orgTree.value, selId)
-    if (node && node._ch.length) cols.push(node._ch)
-    else break
-  }
-  return cols
-})
-
-function colSelect(level, node) {
-  colSelected.value = [...colSelected.value.slice(0, level)]
-  if (node._ch.length) colSelected.value[level] = node.id
-  else openEdit(node)
-}
+OrgNode.components = { OrgNode }
 
 const EMPTY = {
   name:'', line:'', type:'router', brand:'', model:'', firmware:'',
@@ -674,51 +651,78 @@ footer { display: flex; align-items: center; padding: 12px 16px; border-top: 1px
 .view-toggle button:hover { background: var(--surface); color: var(--ink) }
 .view-toggle button.on { background: var(--primary); color: #fff }
 
-/* Levels / column browser view */
-.levels-view {
+/* Org-chart tree */
+.org-tree-wrap { overflow: auto; padding: 20px 10px; direction: ltr }
+
+.org-tree-wrap :deep(.org-ul) {
   display: flex;
-  direction: rtl;
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  min-height: 180px;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 20px;
+  margin: 0;
+  list-style: none;
+  position: relative;
 }
-.level-col {
-  min-width: 210px;
-  flex: 0 0 210px;
+.org-tree-wrap :deep(.org-root) { padding-top: 0 }
+
+/* Vertical line from parent down to horizontal bar */
+.org-tree-wrap :deep(.org-ul:not(.org-root))::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 50%;
+  transform: translateX(-50%);
+  width: 1.5px; height: 20px;
+  background: var(--line);
+}
+
+.org-tree-wrap :deep(.org-li) {
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--line);
+  align-items: center;
+  padding: 0 8px;
+  position: relative;
 }
-.level-col:last-child { border-left: none }
-.level-col-hd {
-  padding: 7px 12px;
-  font-size: 11px; font-weight: 700; color: var(--muted);
-  text-transform: uppercase; letter-spacing: .5px;
-  border-bottom: 1px solid var(--line);
-  background: rgba(0,0,0,.015);
-  flex: none;
+/* Horizontal connector + vertical drop */
+.org-tree-wrap :deep(.org-li::before),
+.org-tree-wrap :deep(.org-li::after) {
+  content: '';
+  position: absolute;
+  top: 0; width: 50%; height: 20px;
+  border-top: 1.5px solid var(--line);
 }
-.level-node {
-  display: flex; align-items: center; gap: 8px;
-  padding: 8px 10px;
+.org-tree-wrap :deep(.org-li::before) { right: 50%; border-right: 1.5px solid var(--line) }
+.org-tree-wrap :deep(.org-li::after)  { left: 50%;  border-left:  1.5px solid var(--line) }
+.org-tree-wrap :deep(.org-li:only-child::before),
+.org-tree-wrap :deep(.org-li:only-child::after)  { display: none }
+.org-tree-wrap :deep(.org-li:first-child::before) { display: none }
+.org-tree-wrap :deep(.org-li:last-child::after)   { display: none }
+
+/* Node box */
+.org-tree-wrap :deep(.tn-box) {
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-width: 120px;
+  max-width: 170px;
+  background: var(--surface);
   cursor: pointer;
-  transition: background .1s;
-  border-bottom: 1px solid var(--line);
+  text-align: center;
+  transition: border-color .15s, box-shadow .15s;
+  user-select: none;
 }
-.level-node:last-child { border-bottom: none }
-.level-node:hover { background: rgba(0,0,0,.03) }
-.level-node.selected { background: color-mix(in srgb, var(--primary) 10%, transparent) }
-.level-node-icon { width: 26px; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center; flex: none }
-.level-node-info { flex: 1; min-width: 0; overflow: hidden }
-.level-node-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px }
-.level-node-sub { display: flex; align-items: center; gap: 5px; margin-top: 2px }
-.level-node-ip { font-family: monospace; font-size: 11px; color: var(--muted); flex: none }
-.level-node-end { display: flex; align-items: center; gap: 2px; flex: none }
-.lvl-action { opacity: 0; transition: opacity .15s }
-.level-node:hover .lvl-action,
-.level-node.selected .lvl-action { opacity: 1 }
-.level-chev { color: var(--muted); display: flex; flex: none }
-.level-node.selected .level-chev { color: var(--primary) }
+.org-tree-wrap :deep(.tn-box:hover)    { border-color: var(--primary); box-shadow: 0 2px 10px #0001 }
+.org-tree-wrap :deep(.ic-router.tn-box) { border-top: 3px solid #2563eb }
+.org-tree-wrap :deep(.ic-switch.tn-box) { border-top: 3px solid #0d9473 }
+.org-tree-wrap :deep(.ic-ap.tn-box)     { border-top: 3px solid #7c3aed }
+.org-tree-wrap :deep(.tn-row1) { display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap }
+.org-tree-wrap :deep(.tn-name) { font-weight: 600; font-size: 13px }
+.org-tree-wrap :deep(.tn-line) {
+  background: var(--primary-soft, #2563eb18); color: var(--primary);
+  font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 20px;
+}
+.org-tree-wrap :deep(.tn-ip) { font-family: monospace; font-size: 11px; color: var(--muted); margin: 2px 0 }
+.org-tree-wrap :deep(.tn-row3) { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 4px }
+.org-tree-wrap :deep(.tn-ping) { color: var(--muted) }
+.org-tree-wrap :deep(.tn-ping.ping-ok)   { color: var(--ok, #16a34a) }
+.org-tree-wrap :deep(.tn-ping.ping-fail) { color: var(--danger, #dc2626) }
 </style>
