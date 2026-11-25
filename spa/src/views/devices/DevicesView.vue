@@ -53,7 +53,10 @@
               <div class="cols">
                 <label>الاسم<input v-model="form.name" /></label>
                 <label>الخط
-                  <input v-model="form.line" placeholder="H / R / W …" style="text-transform:uppercase" />
+                  <input v-model="form.line" list="line-options" placeholder="H / R / W …" style="text-transform:uppercase" autocomplete="off" />
+                  <datalist id="line-options">
+                    <option v-for="l in lineOptions" :key="l" :value="l" />
+                  </datalist>
                 </label>
               </div>
               <label>النوع
@@ -106,7 +109,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { toast, fail } from '../../composables/toast'
@@ -119,6 +122,10 @@ const rows    = ref([])
 const showModal = ref(false)
 const showPwd   = ref(false)
 const editId    = ref(null)
+
+const lineOptions = computed(() =>
+  [...new Set(rows.value.map(d => d.line).filter(Boolean))].sort()
+)
 
 const EMPTY = { name:'', line:'', type:'router', ip:'', mac:'', location:'', username:'', password:'', notes:'', status:'active' }
 const form = ref({ ...EMPTY })
