@@ -12,14 +12,17 @@ class AuthController extends BaseApiController
     public function login(Request $request)
     {
         $request->validate([
-            'phone'    => 'required|string',
-            'password' => 'required|string',
+            'identifier' => 'required|string',
+            'password'   => 'required|string',
         ]);
 
-        $user = User::where('phone', $request->phone)->first();
+        $id = trim($request->identifier);
+        $user = User::where('phone', $id)
+            ->orWhere('email', $id)
+            ->first();
 
         if (!$user || !Hash::check($request->password, $user->password)) {
-            return response()->json(['message' => 'رقم الهاتف أو كلمة المرور غير صحيحة'], 401);
+            return response()->json(['message' => 'بيانات الدخول غير صحيحة'], 401);
         }
 
         if (!($user->active ?? true)) {

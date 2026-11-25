@@ -46,6 +46,7 @@ class User extends Authenticatable
             'id'          => $this->id,
             'name'        => $this->name,
             'phone'       => $this->phone,
+            'email'       => $this->email ?? null,
             'job_title'   => $this->job_title ?? '',
             'avatar'      => $this->avatar ?? null,
             'role'        => $this->role,

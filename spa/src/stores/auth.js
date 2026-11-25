@@ -14,9 +14,9 @@ export const useAuthStore = defineStore('auth', () => {
     return perms.includes(`${mod}.${action}`)
   }
 
-  async function login(phone, password) {
+  async function login(identifier, password) {
     const { api } = useApi()
-    const data = await api('/auth/login', { method: 'POST', data: { phone, password } })
+    const data = await api('/auth/login', { method: 'POST', data: { identifier, password } })
     token.value = data.token
     user.value = data.user
     localStorage.setItem('token', data.token)

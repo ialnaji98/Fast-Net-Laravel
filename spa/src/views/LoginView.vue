@@ -13,9 +13,9 @@
       </div>
       <h1>تسجيل الدخول</h1>
       <p v-if="sessionExpired" class="session-notice">انتهت صلاحية الجلسة، يرجى إعادة تسجيل الدخول.</p>
-      <p v-else class="muted">ادخل برقم جوالك وكلمة السر اللي أعطتك إياها الإدارة.</p>
+      <p v-else class="muted">ادخل برقم جوالك أو بريدك الإلكتروني وكلمة السر.</p>
       <form class="form" @submit.prevent="submit">
-        <label>رقم الجوال<input v-model="phone" inputmode="tel" autocomplete="username" required placeholder="059xxxxxxx" /></label>
+        <label>رقم الجوال أو البريد الإلكتروني<input v-model="identifier" autocomplete="username" required placeholder="059xxxxxxx أو name@example.com" /></label>
         <label>كلمة السر<input v-model="password" type="password" autocomplete="current-password" required /></label>
         <p v-if="error" class="form-err">{{ error }}</p>
         <button class="btn primary block lg" type="submit" :disabled="loading">
@@ -43,7 +43,7 @@ const auth = useAuthStore()
 const settings = useSettingsStore()
 const theme = useThemeStore()
 
-const phone = ref('')
+const identifier = ref('')
 const password = ref('')
 const error = ref('')
 const loading = ref(false)
@@ -56,10 +56,10 @@ async function submit() {
   error.value = ''
   loading.value = true
   try {
-    await auth.login(phone.value, password.value)
+    await auth.login(identifier.value, password.value)
     router.push('/')
   } catch (e) {
-    error.value = e.response?.data?.message ?? 'رقم الجوال أو كلمة المرور غير صحيحة'
+    error.value = e.response?.data?.message ?? 'بيانات الدخول غير صحيحة'
   } finally {
     loading.value = false
   }

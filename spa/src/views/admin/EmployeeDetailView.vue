@@ -83,6 +83,7 @@
         <div class="info-sec">
           <div class="info-sec-title">معلومات الاتصال</div>
           <div class="info-row"><span class="info-lbl">الجوال</span><span class="info-val">{{ emp.phone || '—' }}</span></div>
+          <div class="info-row"><span class="info-lbl">البريد الإلكتروني</span><span class="info-val">{{ emp.email || '—' }}</span></div>
           <div class="info-row"><span class="info-lbl">رقم الهوية</span><span class="info-val">{{ emp.id_number || '—' }}</span></div>
           <div class="info-row"><span class="info-lbl">العنوان</span><span class="info-val">{{ emp.address || '—' }}</span></div>
         </div>
@@ -223,6 +224,7 @@
                 <label>الاسم<input v-model="editForm.name" /></label>
                 <label>الجوال<input v-model="editForm.phone" inputmode="tel" /></label>
               </div>
+              <label>البريد الإلكتروني<input v-model="editForm.email" type="email" inputmode="email" placeholder="اختياري" /></label>
               <div class="cols">
                 <label>المسمى الوظيفي<input v-model="editForm.job_title" /></label>
                 <label>القسم
@@ -395,6 +397,7 @@ function openEdit() {
   editForm.value = {
     name:          emp.value.name           || '',
     phone:         emp.value.phone          || '',
+    email:         emp.value.email          || '',
     job_title:     emp.value.job_title      || '',
     department_id: emp.value.department_id  || '',
     role_id:       emp.value.role_id        || '',

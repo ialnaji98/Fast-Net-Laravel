@@ -189,6 +189,17 @@ class EmployeeController extends BaseApiController
             $data['phone'] = $phone;
         }
 
+        if ($request->has('email')) {
+            $email = trim((string)($request->email ?? ''));
+            if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                return response()->json(['error' => 'البريد الإلكتروني غير صحيح.'], 422);
+            }
+            if ($email !== '' && DB::table('users')->where('email', $email)->where('id', '!=', $id)->exists()) {
+                return response()->json(['error' => 'البريد الإلكتروني مستخدم.'], 422);
+            }
+            $data['email'] = $email !== '' ? $email : null;
+        }
+
         if ($request->has('base_salary')) $data['base_salary'] = $this->num($request->base_salary);
         if ($request->has('department_id')) $data['department_id'] = $request->department_id ? (int)$request->department_id : null;
         if ($request->has('manager_id'))    $data['manager_id']    = $request->manager_id    ? (int)$request->manager_id    : null;
