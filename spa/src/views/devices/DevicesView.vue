@@ -19,6 +19,7 @@
       </div>
       <select v-model="filterLine" class="filter-select">
         <option value="">كل الخطوط</option>
+        <option :value="NO_LINE">بدون خط</option>
         <option v-for="l in lineOptions" :key="l" :value="l">{{ l }}</option>
       </select>
       <select v-model="filterBrand" class="filter-select">
@@ -300,6 +301,7 @@ async function doPing(d) {
 
 // Filter state
 const q            = ref('')
+const NO_LINE      = '__none__' // filter value: devices with no line set
 const filterLine   = ref('')
 const filterBrand  = ref('')
 const filterStatus = ref('')
@@ -326,7 +328,8 @@ const filteredRows = computed(() => {
       parsedWifi(d).some(w => (w.ssid || '').toLowerCase().includes(s))
     )
   }
-  if (filterLine.value)   list = list.filter(d => d.line   === filterLine.value)
+  if (filterLine.value === NO_LINE) list = list.filter(d => !(d.line || '').trim())
+  else if (filterLine.value)        list = list.filter(d => d.line === filterLine.value)
   if (filterBrand.value)  list = list.filter(d => d.brand  === filterBrand.value)
   if (filterStatus.value) list = list.filter(d => (d.status || 'active') === filterStatus.value)
   return list
