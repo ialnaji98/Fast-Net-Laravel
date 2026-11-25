@@ -22,15 +22,23 @@
           <span v-html="icon(typeIcon(d.type), 18)" />
         </div>
         <div class="dev-info">
-          <div class="dev-name">{{ d.name || d.ip || '—' }}
+          <div class="dev-name">
+            {{ d.name || d.ip_address || '—' }}
             <span v-if="d.line" class="line-badge">{{ d.line }}</span>
           </div>
           <div class="dev-sub">
+            <template v-if="d.brand || d.model">
+              <span>{{ [d.brand, d.model].filter(Boolean).join(' · ') }}</span>
+              <span v-if="d.firmware"> / {{ d.firmware }}</span>
+              <span v-if="d.ip_address"> · </span>
+            </template>
             <span v-if="d.ip_address">{{ d.ip_address }}</span>
             <span v-if="d.ip_address && d.location"> · </span>
             <span v-if="d.location">{{ d.location }}</span>
-            <span v-if="(d.ip_address || d.location) && d.username"> · </span>
-            <span v-if="d.username && d.type !== 'switch'" class="cred-hint">🔑 {{ d.username }}</span>
+            <template v-if="parsedWifi(d).length">
+              <span> · </span>
+              <span class="wifi-hint">📶 {{ parsedWifi(d).map(w=>w.band).join(' / ') }}</span>
+            </template>
           </div>
         </div>
         <div class="dev-right">
@@ -43,17 +51,20 @@
     <!-- Add / Edit Modal -->
     <Teleport to="body">
       <div v-if="showModal" class="modal-wrap in" @click.self="showModal=false">
-        <div class="modal" style="max-width:480px">
+        <div class="modal" style="max-width:520px">
           <header>
             <h3>{{ editId ? 'تعديل الجهاز' : 'جهاز جديد' }}</h3>
             <button class="icon-btn" @click="showModal=false" v-html="icon('close',22)" />
           </header>
           <div class="modal-body">
             <div class="form">
+
+              <!-- معلومات أساسية -->
+              <div class="edit-sec">معلومات أساسية</div>
               <div class="cols">
                 <label>الاسم<input v-model="form.name" /></label>
                 <label>الخط
-                  <input v-model="form.line" list="line-options" placeholder="H / R / W …" style="text-transform:uppercase" autocomplete="off" />
+                  <input v-model="form.line" list="line-options" placeholder="H / R / W …" autocomplete="off" />
                   <datalist id="line-options">
                     <option v-for="l in lineOptions" :key="l" :value="l" />
                   </datalist>
@@ -68,11 +79,25 @@
                 </select>
               </label>
               <div class="cols">
+                <label>الماركة (Brand)
+                  <input v-model="form.brand" list="brand-options" placeholder="partner / vtech …" autocomplete="off" />
+                  <datalist id="brand-options">
+                    <option v-for="b in brandOptions" :key="b" :value="b" />
+                  </datalist>
+                </label>
+                <label>الموديل (Model)<input v-model="form.model" /></label>
+              </div>
+              <label>نوع السوفت (Firmware)<input v-model="form.firmware" placeholder="OpenWrt / DD-WRT …" dir="ltr" /></label>
+
+              <!-- شبكة -->
+              <div class="edit-sec">الشبكة</div>
+              <div class="cols">
                 <label>IP<input v-model="form.ip_address" placeholder="192.168.x.x" dir="ltr" /></label>
                 <label>MAC<input v-model="form.mac_address" placeholder="AA:BB:CC:DD:EE:FF" dir="ltr" /></label>
               </div>
               <label>الموقع<input v-model="form.location" /></label>
 
+              <!-- بيانات الدخول -->
               <template v-if="form.type !== 'switch'">
                 <div class="edit-sec">بيانات الدخول</div>
                 <div class="cols">
@@ -86,6 +111,29 @@
                 </div>
               </template>
 
+              <!-- شبكات WiFi -->
+              <div class="edit-sec" style="display:flex;align-items:center;justify-content:space-between">
+                <span>شبكات WiFi</span>
+                <button type="button" class="btn sm" @click="addWifi" style="padding:2px 10px;font-size:12px">+ إضافة</button>
+              </div>
+              <div v-if="!form.wifi_networks.length" class="wifi-empty">لا توجد شبكات WiFi مضافة</div>
+              <div v-for="(w, i) in form.wifi_networks" :key="i" class="wifi-row">
+                <select v-model="w.band" class="wifi-band">
+                  <option value="2.4G">2.4G</option>
+                  <option value="5G">5G</option>
+                  <option value="6G">6G</option>
+                  <option value="guest">Guest</option>
+                </select>
+                <input v-model="w.ssid" placeholder="اسم الشبكة (SSID)" class="wifi-ssid" dir="ltr" />
+                <div style="position:relative;flex:1">
+                  <input v-model="w.password" :type="w.showPwd?'text':'password'" placeholder="كلمة المرور" dir="ltr" autocomplete="new-password" style="width:100%;padding-left:34px;box-sizing:border-box" />
+                  <button type="button" class="pwd-eye" @click="w.showPwd=!w.showPwd" v-html="icon(w.showPwd?'eye-off':'eye',13)" />
+                </div>
+                <button type="button" class="icon-btn" @click="form.wifi_networks.splice(i,1)" v-html="icon('close',16)" style="color:var(--danger)" />
+              </div>
+
+              <!-- ملاحظات وحالة -->
+              <div class="edit-sec">أخرى</div>
               <label>ملاحظات<textarea v-model="form.notes" rows="2" /></label>
               <label>الحالة
                 <select v-model="form.status">
@@ -93,6 +141,7 @@
                   <option value="inactive">معطّل</option>
                 </select>
               </label>
+
             </div>
           </div>
           <footer>
@@ -123,12 +172,20 @@ const showModal = ref(false)
 const showPwd   = ref(false)
 const editId    = ref(null)
 
-const lineOptions = computed(() =>
-  [...new Set(rows.value.map(d => d.line).filter(Boolean))].sort()
-)
+const lineOptions  = computed(() => [...new Set(rows.value.map(d => d.line).filter(Boolean))].sort())
+const brandOptions = computed(() => [...new Set(rows.value.map(d => d.brand).filter(Boolean))].sort())
 
-const EMPTY = { name:'', line:'', type:'router', ip_address:'', mac_address:'', location:'', username:'', password:'', notes:'', status:'active' }
-const form = ref({ ...EMPTY })
+const EMPTY = {
+  name:'', line:'', type:'router', brand:'', model:'', firmware:'',
+  ip_address:'', mac_address:'', location:'',
+  username:'', password:'', wifi_networks:[], notes:'', status:'active',
+}
+const form = ref({ ...EMPTY, wifi_networks: [] })
+
+function parsedWifi(d) {
+  if (!d.wifi_networks) return []
+  try { return JSON.parse(d.wifi_networks) } catch { return [] }
+}
 
 function typeIcon(t) {
   if (t === 'switch') return 'server'
@@ -147,6 +204,10 @@ function typeLabel(t) {
   return                       { text: t,            cls: '' }
 }
 
+function addWifi() {
+  form.value.wifi_networks.push({ band: '2.4G', ssid: '', password: '', showPwd: false })
+}
+
 async function load() {
   loading.value = true
   try {
@@ -158,7 +219,7 @@ async function load() {
 
 function openAdd() {
   editId.value = null
-  form.value   = { ...EMPTY }
+  form.value   = { ...EMPTY, wifi_networks: [] }
   showPwd.value = false
   showModal.value = true
 }
@@ -166,16 +227,20 @@ function openAdd() {
 function openEdit(d) {
   editId.value = d.id
   form.value = {
-    name:     d.name     || '',
-    line:     d.line     || '',
-    type:     d.type     || 'router',
+    name:        d.name        || '',
+    line:        d.line        || '',
+    type:        d.type        || 'router',
+    brand:       d.brand       || '',
+    model:       d.model       || '',
+    firmware:    d.firmware    || '',
     ip_address:  d.ip_address  || '',
     mac_address: d.mac_address || '',
-    location: d.location || '',
-    username: d.username || '',
-    password: d.password || '',
-    notes:    d.notes    || '',
-    status:   d.status   || 'active',
+    location:    d.location    || '',
+    username:    d.username    || '',
+    password:    d.password    || '',
+    wifi_networks: parsedWifi(d).map(w => ({ ...w, showPwd: false })),
+    notes:       d.notes       || '',
+    status:      d.status      || 'active',
   }
   showPwd.value = false
   showModal.value = true
@@ -184,11 +249,15 @@ function openEdit(d) {
 async function save() {
   if (!form.value.name.trim()) { toast('الاسم مطلوب'); return }
   saving.value = true
+  const payload = {
+    ...form.value,
+    wifi_networks: form.value.wifi_networks.map(({ showPwd: _, ...w }) => w),
+  }
   try {
     if (editId.value) {
-      await api(`/admin/network-devices/${editId.value}`, { method: 'PUT', data: form.value })
+      await api(`/admin/network-devices/${editId.value}`, { method: 'PUT', data: payload })
     } else {
-      await api('/admin/network-devices', { method: 'POST', data: form.value })
+      await api('/admin/network-devices', { method: 'POST', data: payload })
     }
     toast('تم الحفظ')
     showModal.value = false
@@ -232,7 +301,7 @@ onMounted(load)
 .ic-ap     { background: #7c3aed18; color: #7c3aed }
 
 .dev-info  { flex: 1; min-width: 0 }
-.dev-name  { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px }
+.dev-name  { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
 .dev-sub   { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .dev-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none }
 
@@ -241,7 +310,7 @@ onMounted(load)
   font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 20px;
   letter-spacing: .5px;
 }
-.cred-hint { color: var(--muted); font-size: 11.5px }
+.wifi-hint { color: var(--muted); font-size: 11.5px }
 
 .badge-teal   { background: #0d947318; color: #0d9473 }
 .badge-indigo { background: #7c3aed18; color: #7c3aed }
@@ -252,6 +321,17 @@ onMounted(load)
   text-transform: uppercase; letter-spacing: .5px;
   border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px;
 }
+
+.wifi-empty { font-size: 13px; color: var(--muted); text-align: center; padding: 8px 0 }
+.wifi-row {
+  display: flex; align-items: center; gap: 6px; margin-top: 6px;
+}
+.wifi-band {
+  flex: 0 0 72px;
+  border: 1px solid var(--line); border-radius: 8px; padding: 7px 6px;
+  background: var(--surface); color: var(--ink); font-size: 13px;
+}
+.wifi-ssid { flex: 1.2; min-width: 0 }
 
 .pwd-eye {
   position: absolute; left: 8px; top: 50%; transform: translateY(-50%);

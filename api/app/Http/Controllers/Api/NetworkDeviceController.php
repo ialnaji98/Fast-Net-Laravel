@@ -23,15 +23,20 @@ class NetworkDeviceController extends BaseApiController
         $this->requireAdmin();
         $request->validate(['name' => 'required|string|max:200']);
         $type = $this->str($request->type ?? 'router');
+        $wifi = $request->wifi_networks ?? [];
         $id = DB::table('network_devices')->insertGetId([
             'name'             => $this->str($request->name),
             'type'             => $type,
+            'brand'            => $this->str($request->brand ?? ''),
+            'model'            => $this->str($request->model ?? ''),
+            'firmware'         => $this->str($request->firmware ?? ''),
             'line'             => $this->str($request->line ?? ''),
             'ip_address'       => $this->str($request->ip_address ?? ''),
             'mac_address'      => $this->str($request->mac_address ?? ''),
             'location'         => $this->str($request->location ?? ''),
             'username'         => $type !== 'switch' ? $this->str($request->username ?? '') : '',
             'password'         => $type !== 'switch' ? $this->str($request->password ?? '') : '',
+            'wifi_networks'    => is_array($wifi) && count($wifi) ? json_encode($wifi) : null,
             'parent_device_id' => $request->parent_device_id ? (int)$request->parent_device_id : null,
             'notes'            => $this->str($request->notes ?? ''),
             'created_at'       => D::now(),
@@ -43,11 +48,15 @@ class NetworkDeviceController extends BaseApiController
     {
         $this->requireAdmin();
         $data = [];
-        foreach (['name','type','line','ip_address','mac_address','location','notes'] as $f) {
+        foreach (['name','type','brand','model','firmware','line','ip_address','mac_address','location','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
         }
         if ($request->has('parent_device_id')) {
             $data['parent_device_id'] = $request->parent_device_id ? (int)$request->parent_device_id : null;
+        }
+        if ($request->has('wifi_networks')) {
+            $wifi = $request->wifi_networks ?? [];
+            $data['wifi_networks'] = is_array($wifi) && count($wifi) ? json_encode($wifi) : null;
         }
 
         $type = $data['type'] ?? (DB::table('network_devices')->where('id', $id)->value('type') ?? '');
