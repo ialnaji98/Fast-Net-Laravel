@@ -16,34 +16,92 @@
 
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else-if="!rows.length" class="empty-state">لا توجد أجهزة</div>
-    <div v-else class="dev-list">
-      <div v-for="d in rows" :key="d.id" class="dev-row clickable" @click="openEdit(d)">
-        <div class="dev-icon" :class="typeClass(d.type)">
-          <span v-html="icon(typeIcon(d.type), 18)" />
-        </div>
-        <div class="dev-info">
-          <div class="dev-name">
-            {{ d.name || d.ip_address || '—' }}
-            <span v-if="d.line" class="line-badge">{{ d.line }}</span>
+    <div v-else class="cards-grid">
+      <div v-for="d in rows" :key="d.id" class="dev-card">
+
+        <!-- Card header -->
+        <div class="card-hd">
+          <div class="card-hd-left">
+            <div class="dev-icon" :class="typeClass(d.type)">
+              <span v-html="icon(typeIcon(d.type), 20)" />
+            </div>
+            <div>
+              <div class="card-name">
+                {{ d.name || '—' }}
+                <span v-if="d.line" class="line-badge">{{ d.line }}</span>
+              </div>
+              <div class="card-badges">
+                <span class="badge" :class="typeLabel(d.type).cls">{{ typeLabel(d.type).text }}</span>
+                <span class="badge" :class="d.status==='active'?'green':'red'">{{ d.status==='active'?'نشط':'معطّل' }}</span>
+              </div>
+            </div>
           </div>
-          <div class="dev-sub">
-            <template v-if="d.brand || d.model">
-              <span>{{ [d.brand, d.model].filter(Boolean).join(' · ') }}</span>
-              <span v-if="d.firmware"> / {{ d.firmware }}</span>
-              <span v-if="d.ip_address"> · </span>
-            </template>
-            <span v-if="d.ip_address">{{ d.ip_address }}</span>
-            <span v-if="d.ip_address && d.location"> · </span>
-            <span v-if="d.location">{{ d.location }}</span>
-            <template v-if="parsedWifi(d).length">
-              <span> · </span>
-              <span class="wifi-hint">📶 {{ parsedWifi(d).map(w=>w.band).join(' / ') }}</span>
-            </template>
-          </div>
+          <button class="icon-btn edit-btn" @click="openEdit(d)" v-html="icon('edit',16)" title="تعديل" />
         </div>
-        <div class="dev-right">
-          <span class="badge" :class="typeLabel(d.type).cls">{{ typeLabel(d.type).text }}</span>
-          <span class="badge" :class="d.status==='active'?'green':'red'">{{ d.status==='active'?'نشط':'معطّل' }}</span>
+
+        <!-- Card body -->
+        <div class="card-body">
+
+          <!-- Brand / Model / Firmware -->
+          <div v-if="d.brand || d.model || d.firmware" class="info-row">
+            <span class="info-icon">🏷</span>
+            <span>
+              <span v-if="d.brand || d.model" class="info-val">{{ [d.brand, d.model].filter(Boolean).join(' · ') }}</span>
+              <span v-if="(d.brand || d.model) && d.firmware" class="info-sep"> / </span>
+              <span v-if="d.firmware" class="info-muted">{{ d.firmware }}</span>
+            </span>
+          </div>
+
+          <!-- IP / MAC -->
+          <div v-if="d.ip_address || d.mac_address" class="info-row">
+            <span class="info-icon">🌐</span>
+            <span>
+              <span v-if="d.ip_address" class="info-mono">{{ d.ip_address }}</span>
+              <span v-if="d.ip_address && d.mac_address" class="info-sep">  ·  </span>
+              <span v-if="d.mac_address" class="info-mono info-muted">{{ d.mac_address }}</span>
+            </span>
+          </div>
+
+          <!-- Location -->
+          <div v-if="d.location" class="info-row">
+            <span class="info-icon">📍</span>
+            <span class="info-val">{{ d.location }}</span>
+          </div>
+
+          <!-- Login credentials -->
+          <div v-if="d.username || d.password" class="info-row">
+            <span class="info-icon">🔑</span>
+            <span class="cred-row">
+              <span v-if="d.username" class="info-mono">{{ d.username }}</span>
+              <span v-if="d.username && d.password" class="info-sep"> / </span>
+              <span v-if="d.password" class="pwd-wrap">
+                <span class="info-mono">{{ visiblePwd(d.id, 'main') ? d.password : '••••••••' }}</span>
+                <button class="pwd-eye-sm" @click="togglePwd(d.id, 'main')" v-html="icon(visiblePwd(d.id,'main')?'eye-off':'eye',13)" />
+              </span>
+            </span>
+          </div>
+
+          <!-- Notes -->
+          <div v-if="d.notes" class="info-row">
+            <span class="info-icon">📝</span>
+            <span class="info-muted info-notes">{{ d.notes }}</span>
+          </div>
+
+          <!-- WiFi networks -->
+          <template v-if="parsedWifi(d).length">
+            <div class="wifi-section-title">
+              <span v-html="icon('wifi',13)" /> شبكات WiFi
+            </div>
+            <div v-for="(w, i) in parsedWifi(d)" :key="i" class="wifi-entry">
+              <span class="wifi-band-pill">{{ w.band }}</span>
+              <span class="info-mono wifi-ssid-val">{{ w.ssid || '—' }}</span>
+              <span v-if="w.password" class="pwd-wrap">
+                <span class="info-mono info-muted">{{ visiblePwd(d.id, 'wifi'+i) ? w.password : '••••••' }}</span>
+                <button class="pwd-eye-sm" @click="togglePwd(d.id,'wifi'+i)" v-html="icon(visiblePwd(d.id,'wifi'+i)?'eye-off':'eye',12)" />
+              </span>
+            </div>
+          </template>
+
         </div>
       </div>
     </div>
@@ -59,7 +117,6 @@
           <div class="modal-body">
             <div class="form">
 
-              <!-- معلومات أساسية -->
               <div class="edit-sec">معلومات أساسية</div>
               <div class="cols">
                 <label>الاسم<input v-model="form.name" /></label>
@@ -85,11 +142,10 @@
                     <option v-for="b in brandOptions" :key="b" :value="b" />
                   </datalist>
                 </label>
-                <label>الموديل (Model)<input v-model="form.model" /></label>
+                <label>الموديل<input v-model="form.model" /></label>
               </div>
               <label>نوع السوفت (Firmware)<input v-model="form.firmware" placeholder="OpenWrt / DD-WRT …" dir="ltr" /></label>
 
-              <!-- شبكة -->
               <div class="edit-sec">الشبكة</div>
               <div class="cols">
                 <label>IP<input v-model="form.ip_address" placeholder="192.168.x.x" dir="ltr" /></label>
@@ -97,7 +153,6 @@
               </div>
               <label>الموقع<input v-model="form.location" /></label>
 
-              <!-- بيانات الدخول -->
               <template v-if="form.type !== 'switch'">
                 <div class="edit-sec">بيانات الدخول</div>
                 <div class="cols">
@@ -111,7 +166,6 @@
                 </div>
               </template>
 
-              <!-- شبكات WiFi -->
               <div class="edit-sec" style="display:flex;align-items:center;justify-content:space-between">
                 <span>شبكات WiFi</span>
                 <button type="button" class="btn sm" @click="addWifi" style="padding:2px 10px;font-size:12px">+ إضافة</button>
@@ -124,7 +178,7 @@
                   <option value="6G">6G</option>
                   <option value="guest">Guest</option>
                 </select>
-                <input v-model="w.ssid" placeholder="اسم الشبكة (SSID)" class="wifi-ssid" dir="ltr" />
+                <input v-model="w.ssid" placeholder="SSID" class="wifi-ssid" dir="ltr" />
                 <div style="position:relative;flex:1">
                   <input v-model="w.password" :type="w.showPwd?'text':'password'" placeholder="كلمة المرور" dir="ltr" autocomplete="new-password" style="width:100%;padding-left:34px;box-sizing:border-box" />
                   <button type="button" class="pwd-eye" @click="w.showPwd=!w.showPwd" v-html="icon(w.showPwd?'eye-off':'eye',13)" />
@@ -132,7 +186,6 @@
                 <button type="button" class="icon-btn" @click="form.wifi_networks.splice(i,1)" v-html="icon('close',16)" style="color:var(--danger)" />
               </div>
 
-              <!-- ملاحظات وحالة -->
               <div class="edit-sec">أخرى</div>
               <label>ملاحظات<textarea v-model="form.notes" rows="2" /></label>
               <label>الحالة
@@ -141,7 +194,6 @@
                   <option value="inactive">معطّل</option>
                 </select>
               </label>
-
             </div>
           </div>
           <footer>
@@ -171,6 +223,11 @@ const rows    = ref([])
 const showModal = ref(false)
 const showPwd   = ref(false)
 const editId    = ref(null)
+
+// tracks which password fields are visible per device: { "deviceId_key": true }
+const pwdVisible = ref({})
+function visiblePwd(id, key) { return !!pwdVisible.value[`${id}_${key}`] }
+function togglePwd(id, key)  { pwdVisible.value[`${id}_${key}`] = !visiblePwd(id, key) }
 
 const lineOptions  = computed(() => [...new Set(rows.value.map(d => d.line).filter(Boolean))].sort())
 const brandOptions = computed(() => [...new Set(rows.value.map(d => d.brand).filter(Boolean))].sort())
@@ -214,12 +271,13 @@ async function load() {
     const params = {}
     if (tab.value) params.type = tab.value
     rows.value = (await api('/admin/network-devices', { params })).rows || []
+    pwdVisible.value = {}
   } catch (e) { fail(e) } finally { loading.value = false }
 }
 
 function openAdd() {
-  editId.value = null
-  form.value   = { ...EMPTY, wifi_networks: [] }
+  editId.value  = null
+  form.value    = { ...EMPTY, wifi_networks: [] }
   showPwd.value = false
   showModal.value = true
 }
@@ -280,48 +338,103 @@ onMounted(load)
 </script>
 
 <style scoped>
-.filter-bar { margin-bottom: 12px }
-.dev-list   { display: flex; flex-direction: column; gap: 6px }
+.filter-bar { margin-bottom: 14px }
 
-.dev-row {
-  display: flex; align-items: center; gap: 12px;
-  background: var(--surface); border: 1px solid var(--line);
-  border-radius: 10px; padding: 10px 14px;
-  transition: border-color .15s;
+/* Cards grid */
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
 }
-.dev-row:hover { border-color: var(--primary) }
+@media (max-width: 600px) { .cards-grid { grid-template-columns: 1fr } }
+
+.dev-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: box-shadow .15s, border-color .15s;
+}
+.dev-card:hover { border-color: var(--primary); box-shadow: 0 2px 12px #0001 }
+
+/* Card header */
+.card-hd {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--line);
+  gap: 8px;
+}
+.card-hd-left { display: flex; align-items: center; gap: 10px; min-width: 0 }
 
 .dev-icon {
-  width: 38px; height: 38px; border-radius: 9px;
-  display: flex; align-items: center; justify-content: center;
-  flex: none;
+  width: 40px; height: 40px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; flex: none;
 }
 .ic-router { background: #2563eb18; color: #2563eb }
 .ic-switch { background: #0d947318; color: #0d9473 }
 .ic-ap     { background: #7c3aed18; color: #7c3aed }
 
-.dev-info  { flex: 1; min-width: 0 }
-.dev-name  { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
-.dev-sub   { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.dev-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none }
+.card-name {
+  font-weight: 700; font-size: 14.5px;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.card-badges { display: flex; gap: 5px; margin-top: 4px; flex-wrap: wrap }
 
 .line-badge {
   background: var(--primary-soft); color: var(--primary);
   font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 20px;
   letter-spacing: .5px;
 }
-.wifi-hint { color: var(--muted); font-size: 11.5px }
 
-.badge-teal   { background: #0d947318; color: #0d9473 }
-.badge-indigo { background: #7c3aed18; color: #7c3aed }
-.badge-blue   { background: #2563eb18; color: #2563eb }
+.edit-btn { color: var(--muted); flex: none }
+.edit-btn:hover { color: var(--primary) }
 
+/* Card body */
+.card-body { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 5px }
+
+.info-row {
+  display: flex; align-items: baseline; gap: 7px;
+  font-size: 13px;
+}
+.info-icon { font-size: 13px; flex: none; width: 18px; text-align: center }
+.info-val  { color: var(--ink) }
+.info-muted { color: var(--muted) }
+.info-mono { font-family: monospace; font-size: 12.5px; direction: ltr; display: inline }
+.info-sep  { color: var(--line); margin: 0 2px }
+.info-notes { white-space: pre-line; line-height: 1.4 }
+
+.cred-row  { display: flex; align-items: center; gap: 4px; flex-wrap: wrap }
+.pwd-wrap  { display: inline-flex; align-items: center; gap: 4px }
+.pwd-eye-sm {
+  background: none; border: none; cursor: pointer;
+  color: var(--muted); padding: 0; display: flex; line-height: 1;
+}
+.pwd-eye-sm:hover { color: var(--primary) }
+
+/* WiFi section */
+.wifi-section-title {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 11.5px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .4px;
+  border-top: 1px solid var(--line); padding-top: 8px; margin-top: 3px;
+}
+.wifi-entry {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  padding-right: 6px; font-size: 13px;
+}
+.wifi-band-pill {
+  background: #7c3aed18; color: #7c3aed;
+  font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 20px;
+  letter-spacing: .3px; flex: none;
+}
+.wifi-ssid-val { flex: 1; min-width: 0 }
+
+/* Modal form */
 .edit-sec {
   font-size: 12px; font-weight: 600; color: var(--muted);
   text-transform: uppercase; letter-spacing: .5px;
   border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px;
 }
-
 .wifi-empty { font-size: 13px; color: var(--muted); text-align: center; padding: 8px 0 }
 .wifi-row {
   display: flex; align-items: center; gap: 6px; margin-top: 6px;
@@ -332,11 +445,14 @@ onMounted(load)
   background: var(--surface); color: var(--ink); font-size: 13px;
 }
 .wifi-ssid { flex: 1.2; min-width: 0 }
-
 .pwd-eye {
   position: absolute; left: 8px; top: 50%; transform: translateY(-50%);
   background: none; border: none; cursor: pointer; color: var(--muted); display: flex; padding: 0;
 }
-
 footer { display: flex; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); gap: 8px }
+
+/* Badge variants */
+.badge-teal   { background: #0d947318; color: #0d9473 }
+.badge-indigo { background: #7c3aed18; color: #7c3aed }
+.badge-blue   { background: #2563eb18; color: #2563eb }
 </style>
