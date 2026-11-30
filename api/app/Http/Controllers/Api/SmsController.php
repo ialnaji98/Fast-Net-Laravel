@@ -4,33 +4,233 @@ namespace App\Http\Controllers\Api;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 class SmsController extends BaseApiController
 {
-    // POST /api/sms/send
+    // ── Config ──────────────────────────────────────────────────────────────
+
+    private function cfg(): array
+    {
+        return DB::table('settings')
+            ->whereIn('key', ['sms_username', 'sms_password', 'sms_sender'])
+            ->pluck('value', 'key')
+            ->toArray();
+    }
+
+    // ── Send SMS via HotSMS API ──────────────────────────────────────────────
+
+    private function callApi(string $sender, array $phones, string $message): array
+    {
+        $cfg = $this->cfg();
+
+        if (empty($cfg['sms_username']) || empty($cfg['sms_password'])) {
+            return ['ok' => false, 'error' => 'بيانات API غير مضبوطة — اذهب إلى الإعدادات وأدخل اسم المستخدم وكلمة المرور.'];
+        }
+
+        $useSender = $sender ?: ($cfg['sms_sender'] ?? '');
+
+        try {
+            $res = Http::timeout(30)->asForm()->post('https://www.hotsms.ps/api/sendsms/', [
+                'username' => $cfg['sms_username'],
+                'password' => $cfg['sms_password'],
+                'sender'   => $useSender,
+                'mobile'   => implode(',', $phones),
+                'message'  => $message,
+                'type'     => 'unicode',
+            ]);
+
+            $body = $res->body();
+            $ok   = $res->successful();
+
+            return ['ok' => $ok, 'raw' => $body];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+    }
+
+    // ── Resolve recipients by app group ─────────────────────────────────────
+
+    private function groupPhones(string $group): array
+    {
+        $today = date('Y-m-d');
+
+        switch ($group) {
+            case 'bb_expired':
+                return DB::table('bb_subscribers')
+                    ->where('active', true)->where('expires_on', '<', $today)
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->pluck('phone')->filter()->unique()->values()->all();
+
+            case 'bb_expiring':
+                return DB::table('bb_subscribers')
+                    ->where('active', true)
+                    ->whereBetween('expires_on', [$today, date('Y-m-d', strtotime('+3 days'))])
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->pluck('phone')->filter()->unique()->values()->all();
+
+            case 'bb_all':
+                return DB::table('bb_subscribers')
+                    ->where('active', true)
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->pluck('phone')->filter()->unique()->values()->all();
+
+            case 'sub_expired':
+                return DB::table('subscribers')
+                    ->where('active', true)->where('end_date', '<', $today)
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->pluck('phone')->filter()->unique()->values()->all();
+
+            case 'sub_expiring':
+                return DB::table('subscribers')
+                    ->where('active', true)
+                    ->whereBetween('end_date', [$today, date('Y-m-d', strtotime('+3 days'))])
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->pluck('phone')->filter()->unique()->values()->all();
+
+            case 'sub_all':
+                return DB::table('subscribers')
+                    ->where('active', true)
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->pluck('phone')->filter()->unique()->values()->all();
+
+            default:
+                return [];
+        }
+    }
+
+    // ── Detect encoding ──────────────────────────────────────────────────────
+
+    private function encoding(string $msg): array
+    {
+        $gsm = '@£$¥èéùìòÇ' . "\nØø\rÅå" . 'Δ_ΦΓΛΩΠΨΣΘΞ' . 'ÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡' .
+               'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜabcdefghijklmnopqrstuvwxyzäöñüà§¿';
+
+        $isUnicode = false;
+        $len = mb_strlen($msg);
+        for ($i = 0; $i < $len; $i++) {
+            if (mb_strpos($gsm, mb_substr($msg, $i, 1)) === false) {
+                $isUnicode = true;
+                break;
+            }
+        }
+
+        $single = $isUnicode ? 70 : 160;
+        $multi  = $isUnicode ? 67 : 153;
+        $parts  = $len === 0 ? 1 : ($len <= $single ? 1 : (int)ceil($len / $multi));
+
+        return ['unicode' => $isUnicode, 'parts' => $parts];
+    }
+
+    // ── POST /api/sms/send ───────────────────────────────────────────────────
+
     public function send(Request $request)
     {
         $this->requireAdmin();
-        $request->validate([
-            'group'   => 'required|in:expired,expiring_soon,all',
-            'message' => 'required|string|max:500',
-        ]);
 
-        $today = date('Y-m-d');
-        $q = DB::table('bb_subscribers as s')
-            ->whereNotNull('s.phone');
+        $mode    = $request->input('mode', 'manual'); // manual | group
+        $sender  = $this->str($request->input('sender', ''), 30);
+        $message = $this->str($request->input('message', ''), 1600);
 
-        if ($request->group === 'expired') {
-            $q->where('s.expires_on', '<', $today);
-        } elseif ($request->group === 'expiring_soon') {
-            $q->whereBetween('s.expires_on', [$today, date('Y-m-d', strtotime('+3 days'))]);
+        if (!$message) {
+            return response()->json(['error' => 'نص الرسالة مطلوب.'], 422);
         }
 
-        $phones = $q->pluck('phone')->filter()->values();
+        // Resolve phones
+        if ($mode === 'group') {
+            $group  = $request->input('group', '');
+            $phones = $this->groupPhones($group);
+            $groupName = $group;
+        } else {
+            $raw    = $request->input('phones', '');
+            $phones = array_values(array_unique(array_filter(
+                preg_split('/[\n,;\s]+/', $raw),
+                fn($p) => preg_match('/^\d{7,15}$/', trim($p))
+            )));
+            $groupName = null;
+        }
 
-        // SMS gateway integration goes here
-        // For now we return the count without actually sending
+        if (empty($phones)) {
+            return response()->json(['error' => 'لا توجد أرقام صالحة للإرسال.'], 422);
+        }
 
-        return response()->json(['sent' => $phones->count(), 'phones' => $phones]);
+        $enc    = $this->encoding($message);
+        $result = $this->callApi($sender, $phones, $message);
+        $status = $result['ok'] ? 'sent' : 'failed';
+
+        // Log
+        DB::table('sms_logs')->insert([
+            'user_id'          => auth()->id(),
+            'sender'           => $sender,
+            'group_name'       => $groupName,
+            'recipients_count' => count($phones),
+            'message'          => $message,
+            'encoding'         => $enc['unicode'] ? 'unicode' : 'gsm',
+            'sms_parts'        => $enc['parts'],
+            'status'           => $status,
+            'api_response'     => mb_substr($result['raw'] ?? $result['error'] ?? '', 0, 400),
+            'created_at'       => time(),
+        ]);
+
+        if (!$result['ok']) {
+            return response()->json(['error' => $result['error'] ?? 'فشل الإرسال.', 'raw' => $result['raw'] ?? ''], 500);
+        }
+
+        return response()->json([
+            'ok'    => true,
+            'sent'  => count($phones),
+            'parts' => $enc['parts'],
+            'raw'   => $result['raw'] ?? '',
+        ]);
+    }
+
+    // ── GET /api/sms/balance ─────────────────────────────────────────────────
+
+    public function balance()
+    {
+        $this->requireAdmin();
+        $cfg = $this->cfg();
+
+        if (empty($cfg['sms_username']) || empty($cfg['sms_password'])) {
+            return response()->json(['balance' => null, 'error' => 'غير مضبوط']);
+        }
+
+        try {
+            $res  = Http::timeout(10)->get('https://www.hotsms.ps/api/balance/', [
+                'username' => $cfg['sms_username'],
+                'password' => $cfg['sms_password'],
+            ]);
+            $body = $res->body();
+            // Response is typically a plain number (balance) or JSON
+            $balance = is_numeric(trim($body)) ? (int)trim($body) : null;
+            return response()->json(['balance' => $balance, 'raw' => $body]);
+        } catch (\Throwable $e) {
+            return response()->json(['balance' => null, 'error' => $e->getMessage()]);
+        }
+    }
+
+    // ── GET /api/sms/history ─────────────────────────────────────────────────
+
+    public function history(Request $request)
+    {
+        $this->requireAdmin();
+
+        $rows = DB::table('sms_logs')
+            ->orderByDesc('created_at')
+            ->limit(100)
+            ->get()
+            ->map(fn($r) => (array)$r);
+
+        return response()->json(['rows' => $rows]);
+    }
+
+    // ── GET /api/sms/group-count ─────────────────────────────────────────────
+
+    public function groupCount(Request $request)
+    {
+        $this->requireAdmin();
+        $group  = $request->query('group', '');
+        $phones = $this->groupPhones($group);
+        return response()->json(['count' => count($phones)]);
     }
 }

@@ -23,6 +23,7 @@ class SettingsController extends BaseApiController
             'provider_share_pct',
             'sheet_cards','sheet_card_price','sheet_price',
             'card_qr_prefix','card_per_row',
+            'sms_username','sms_password','sms_sender',
         ];
 
         foreach ($allowed as $key) {
