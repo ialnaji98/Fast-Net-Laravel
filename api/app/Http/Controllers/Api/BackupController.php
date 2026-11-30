@@ -95,49 +95,46 @@ class BackupController extends BaseApiController
         $counts  = [];
         $errors  = [];
 
-        DB::transaction(function () use ($data, $driver, &$counts, &$errors) {
-            // Disable FK checks for the duration of the import
-            if ($driver === 'mysql') {
-                DB::statement('SET FOREIGN_KEY_CHECKS=0');
-            } elseif ($driver === 'pgsql') {
-                DB::statement('SET session_replication_role = replica');
+        // Disable FK checks (DDL statement — cannot be inside a transaction in MySQL)
+        if ($driver === 'mysql') {
+            DB::statement('SET FOREIGN_KEY_CHECKS=0');
+        } elseif ($driver === 'pgsql') {
+            DB::statement('SET session_replication_role = replica');
+        }
+
+        foreach (self::TABLES as $table) {
+            if (!isset($data['tables'][$table])) continue;
+            if (!$this->tableExists($table)) continue;
+
+            $rows = $data['tables'][$table];
+            if (empty($rows)) {
+                $counts[$table] = 0;
+                continue;
             }
 
-            foreach (self::TABLES as $table) {
-                if (!isset($data['tables'][$table])) continue;
-                if (!$this->tableExists($table)) continue;
-
-                $rows = $data['tables'][$table];
-                if (empty($rows)) {
-                    $counts[$table] = 0;
-                    continue;
+            try {
+                DB::table($table)->truncate();
+                foreach (array_chunk($rows, 200) as $chunk) {
+                    DB::table($table)->insert($chunk);
                 }
-
-                try {
-                    DB::table($table)->truncate();
-                    foreach (array_chunk($rows, 500) as $chunk) {
-                        DB::table($table)->insert($chunk);
+                if ($driver === 'mysql') {
+                    $maxId = collect($rows)->max('id');
+                    if ($maxId) {
+                        DB::statement("ALTER TABLE `{$table}` AUTO_INCREMENT = " . ($maxId + 1));
                     }
-                    // Reset auto-increment for MySQL
-                    if ($driver === 'mysql') {
-                        $maxId = collect($rows)->max('id');
-                        if ($maxId) {
-                            DB::statement("ALTER TABLE `{$table}` AUTO_INCREMENT = " . ($maxId + 1));
-                        }
-                    }
-                    $counts[$table] = count($rows);
-                } catch (\Throwable $e) {
-                    $errors[$table] = $e->getMessage();
                 }
+                $counts[$table] = count($rows);
+            } catch (\Throwable $e) {
+                $errors[$table] = $e->getMessage();
             }
+        }
 
-            // Re-enable FK checks
-            if ($driver === 'mysql') {
-                DB::statement('SET FOREIGN_KEY_CHECKS=1');
-            } elseif ($driver === 'pgsql') {
-                DB::statement('SET session_replication_role = DEFAULT');
-            }
-        });
+        // Re-enable FK checks
+        if ($driver === 'mysql') {
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+        } elseif ($driver === 'pgsql') {
+            DB::statement('SET session_replication_role = DEFAULT');
+        }
 
         return response()->json([
             'ok'     => empty($errors),
