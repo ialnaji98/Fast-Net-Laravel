@@ -134,6 +134,21 @@ class BroadbandController extends BaseApiController
         return response()->json(['id' => $pid, 'expires_on' => $newExp]);
     }
 
+    public function extend(Request $request, int $id)
+    {
+        $this->requirePerm('broadband', 'edit');
+        $days = max(1, min(30, (int)($request->days ?? 3)));
+        $sub  = DB::table('bb_subscribers')->where('id', $id)->first();
+        if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $today  = D::today();
+        $base   = ($sub->expires_on && $sub->expires_on >= $today) ? $sub->expires_on : $today;
+        $newExp = D::addDays($base, $days);
+
+        DB::table('bb_subscribers')->where('id', $id)->update(['expires_on' => $newExp]);
+        return response()->json(['expires_on' => $newExp]);
+    }
+
     public function destroyPayment(int $id)
     {
         $this->requirePerm('broadband', 'delete');

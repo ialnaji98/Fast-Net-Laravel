@@ -6,6 +6,9 @@
       <h2 style="flex:1;min-width:0">{{ sub?.name || 'تفاصيل المشترك' }}</h2>
       <template v-if="sub">
         <button class="btn sm" @click="openEdit" v-html="icon('edit',16)" />
+        <button class="btn sm secondary" @click="openExtend" title="تمديد الاشتراك">
+          <span v-html="icon('clock', 14)" /> تمديد
+        </button>
         <button class="btn sm" :class="sub.active ? 'danger-soft' : 'primary'" @click="toggleActive">
           {{ sub.active ? 'إيقاف' : 'تفعيل' }}
         </button>
@@ -243,6 +246,33 @@
         </footer>
       </div>
     </div>
+    <!-- Extend modal -->
+    <div v-if="showExtend" class="modal-wrap in" @click.self="showExtend=false">
+      <div class="modal" style="max-width:340px">
+        <header>
+          <h3>تمديد الاشتراك</h3>
+          <button class="icon-btn" @click="showExtend=false" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <p style="margin:0 0 14px;font-size:13px;color:var(--muted)">
+            تاريخ الانتهاء الحالي:
+            <b style="color:var(--ink)">{{ sub?.expires_on ? fDay(sub.expires_on) : '—' }}</b>
+          </p>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">
+            عدد أيام التمديد
+            <input v-model.number="extendDays" type="number" min="1" max="30"
+              style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg,#fff);color:var(--ink);font-size:16px;outline:none;width:100%;box-sizing:border-box"
+              @focus="$event.target.select()" />
+          </label>
+        </div>
+        <footer>
+          <button class="btn" @click="showExtend=false">إلغاء</button>
+          <button class="btn primary" @click="doExtend" :disabled="saving || extendDays < 1">
+            {{ saving ? 'جاري…' : 'تمديد' }}
+          </button>
+        </footer>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -267,6 +297,8 @@ const payAccounts  = ref([])
 const tab          = ref('info')
 const showEdit     = ref(false)
 const showPayModal = ref(false)
+const showExtend   = ref(false)
+const extendDays   = ref(3)
 const showPass     = ref({ bb: false, router: false, wifi: false })
 const editForm     = ref({})
 const payForm      = ref({ amount: 0, months: 1, paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '' })
@@ -316,6 +348,22 @@ function openEdit() {
   if (editForm.value.start_date?.length > 10) editForm.value.start_date = editForm.value.start_date.slice(0,10)
   if (editForm.value.expires_on?.length  > 10) editForm.value.expires_on  = editForm.value.expires_on.slice(0,10)
   showEdit.value = true
+}
+
+function openExtend() {
+  extendDays.value = 3
+  showExtend.value = true
+}
+
+async function doExtend() {
+  if (extendDays.value < 1) return
+  saving.value = true
+  try {
+    const r = await api(`/admin/broadband/${subId.value}/extend`, { method: 'POST', data: { days: extendDays.value } })
+    toast(`تم التمديد حتى ${fDay(r.expires_on)}`)
+    showExtend.value = false
+    load()
+  } catch(e) { fail(e) } finally { saving.value = false }
 }
 
 function openPay() {
