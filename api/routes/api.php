@@ -101,6 +101,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/sms/balance',       [SmsController::class, 'balance']);
     Route::get('/sms/history',       [SmsController::class, 'history']);
     Route::get('/sms/group-count',   [SmsController::class, 'groupCount']);
+    Route::get('/sms/group-members', [SmsController::class, 'groupMembers']);
 
     // Admin routes
     Route::prefix('admin')->group(function () {

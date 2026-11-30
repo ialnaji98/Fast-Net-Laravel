@@ -244,4 +244,66 @@ class SmsController extends BaseApiController
         $phones = $this->groupPhones($group);
         return response()->json(['count' => count($phones)]);
     }
+
+    // ── GET /api/sms/group-members ───────────────────────────────────────────
+
+    public function groupMembers(Request $request)
+    {
+        $this->requireAdmin();
+        $group = $request->query('group', '');
+        $today = date('Y-m-d');
+
+        switch ($group) {
+            case 'bb_expired':
+                $rows = DB::table('bb_subscribers')
+                    ->where('active', true)->where('expires_on', '<', $today)
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->select('id', 'name', 'phone', 'expires_on as extra')
+                    ->orderBy('name')->get();
+                break;
+            case 'bb_expiring':
+                $rows = DB::table('bb_subscribers')
+                    ->where('active', true)
+                    ->whereBetween('expires_on', [$today, date('Y-m-d', strtotime('+3 days'))])
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->select('id', 'name', 'phone', 'expires_on as extra')
+                    ->orderBy('name')->get();
+                break;
+            case 'bb_all':
+                $rows = DB::table('bb_subscribers')
+                    ->where('active', true)
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->select('id', 'name', 'phone', 'expires_on as extra')
+                    ->orderBy('name')->get();
+                break;
+            case 'sub_expired':
+                $rows = DB::table('subscribers')
+                    ->where('active', true)->where('end_date', '<', $today)
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->select('id', 'name', 'phone', 'end_date as extra')
+                    ->orderBy('name')->get();
+                break;
+            case 'sub_expiring':
+                $rows = DB::table('subscribers')
+                    ->where('active', true)
+                    ->whereBetween('end_date', [$today, date('Y-m-d', strtotime('+3 days'))])
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->select('id', 'name', 'phone', 'end_date as extra')
+                    ->orderBy('name')->get();
+                break;
+            case 'sub_all':
+                $rows = DB::table('subscribers')
+                    ->where('active', true)
+                    ->whereNotNull('phone')->where('phone', '!=', '')
+                    ->select('id', 'name', 'phone', 'end_date as extra')
+                    ->orderBy('name')->get();
+                break;
+            default:
+                $rows = collect();
+        }
+
+        return response()->json([
+            'members' => $rows->map(fn($r) => (array)$r)->values(),
+        ]);
+    }
 }

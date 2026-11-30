@@ -56,9 +56,9 @@
             </div>
           </template>
 
-          <!-- Group: select -->
+          <!-- Group: select + exclude picker -->
           <template v-else>
-            <select v-model="form.group" class="sms-input" @change="fetchGroupCount">
+            <select v-model="form.group" class="sms-input" @change="onGroupChange">
               <optgroup label="مشتركو البرودباند">
                 <option value="bb_expired">منتهو الاشتراك</option>
                 <option value="bb_expiring">ينتهي خلال 3 أيام</option>
@@ -70,37 +70,26 @@
                 <option value="sub_all">جميع المشتركين</option>
               </optgroup>
             </select>
+
             <div class="sms-phone-count">
               <span v-html="icon('users', 13)" />
               <span v-if="groupCount === null" class="muted">جاري الجلب…</span>
               <template v-else>
                 <span>{{ groupCount }} رقم</span>
-                <span v-if="validExclude.length" class="sms-exclude-badge">
-                  − {{ validExclude.length }} مستثنى = <strong>{{ Math.max(0, groupCount - validExclude.length) }}</strong>
-                </span>
+                <template v-if="excludedSet.size">
+                  <span class="sms-minus">−</span>
+                  <span class="sms-excluded-count">{{ excludedSet.size }} مستثنى</span>
+                  <span class="sms-eq">=</span>
+                  <strong>{{ Math.max(0, groupCount - excludedSet.size) }}</strong>
+                </template>
               </template>
             </div>
 
-            <!-- Exclude -->
-            <div class="sms-exclude-wrap">
-              <button class="sms-exclude-toggle" @click="form.showExclude = !form.showExclude">
-                <span v-html="icon('close', 12)" />
-                {{ form.showExclude ? 'إخفاء الاستثناءات' : 'استثناء أرقام معينة' }}
-              </button>
-              <div v-if="form.showExclude" class="sms-exclude-body">
-                <textarea
-                  v-model="form.exclude"
-                  class="sms-phones"
-                  rows="3"
-                  placeholder="أرقام يُستثنى أصحابها من الإرسال (رقم في كل سطر)"
-                  dir="ltr"
-                />
-                <div class="sms-phone-count" v-if="form.exclude.trim()">
-                  <span v-html="icon('close', 12)" style="color:var(--danger,#dc2626)" />
-                  {{ validExclude.length }} رقم سيُستثنى
-                </div>
-              </div>
-            </div>
+            <button class="sms-picker-btn" @click="openPicker">
+              <span v-html="icon('users', 13)" />
+              <template v-if="!excludedSet.size">استثناء مشتركين من القائمة</template>
+              <template v-else>{{ excludedSet.size }} مستثنى — تعديل القائمة</template>
+            </button>
           </template>
         </div>
 
@@ -166,9 +155,7 @@
               <span v-html="icon('phone', 14)" />
               {{ form.sender || 'SMS' }}
             </div>
-            <div class="phone-bubble" v-if="form.message">
-              {{ form.message }}
-            </div>
+            <div class="phone-bubble" v-if="form.message">{{ form.message }}</div>
             <div class="phone-bubble empty" v-else>الرسالة ستظهر هنا…</div>
           </div>
         </div>
@@ -217,6 +204,61 @@
       </div>
     </div>
   </div>
+
+  <!-- ── Member Picker Modal ── -->
+  <Teleport to="body">
+    <div v-if="pickerOpen" class="picker-overlay" @click.self="pickerOpen=false">
+      <div class="picker-modal">
+
+        <div class="picker-hd">
+          <span>اختر المستثنين من الإرسال</span>
+          <button class="picker-close" @click="pickerOpen=false" v-html="icon('close', 16)" />
+        </div>
+
+        <div class="picker-toolbar">
+          <div class="picker-search-wrap">
+            <span v-html="icon('search', 14)" class="picker-search-icon" />
+            <input v-model="pickerSearch" class="picker-search" placeholder="بحث بالاسم أو الرقم…" autofocus />
+            <button v-if="pickerSearch" class="picker-search-clear" @click="pickerSearch=''" v-html="icon('close', 12)" />
+          </div>
+          <div class="picker-sel-actions">
+            <button @click="selectAll(true)">تحديد الكل</button>
+            <button @click="selectAll(false)">إلغاء الكل</button>
+          </div>
+        </div>
+
+        <div class="picker-list" v-if="!pickerLoading">
+          <label
+            v-for="m in filteredMembers"
+            :key="m.phone"
+            class="picker-row"
+            :class="{ excluded: pendingSet.has(m.phone) }"
+          >
+            <input
+              type="checkbox"
+              :checked="pendingSet.has(m.phone)"
+              @change="toggleMember(m.phone)"
+            />
+            <span class="picker-name">{{ m.name }}</span>
+            <span class="picker-phone" dir="ltr">{{ m.phone }}</span>
+            <span v-if="m.extra" class="picker-extra">{{ m.extra }}</span>
+          </label>
+          <div v-if="!filteredMembers.length" class="picker-empty">لا توجد نتائج</div>
+        </div>
+        <div v-else class="picker-list picker-loading">جاري تحميل القائمة…</div>
+
+        <div class="picker-ft">
+          <span class="picker-ft-info">
+            <template v-if="pendingSet.size">{{ pendingSet.size }} مشترك سيُستثنى</template>
+            <template v-else>لم يُحدَّد أي استثناء</template>
+          </span>
+          <button class="btn" @click="pickerOpen=false">إلغاء</button>
+          <button class="btn primary" @click="confirmExclude">تأكيد</button>
+        </div>
+
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
@@ -235,22 +277,30 @@ const history  = ref([])
 const historyLoading = ref(false)
 const groupCount = ref(null)
 
+// Excluded phones (confirmed Set)
+const excludedSet = ref(new Set())
+
+// Picker state
+const pickerOpen    = ref(false)
+const pickerLoading = ref(false)
+const pickerSearch  = ref('')
+const pickerMembers = ref([])   // loaded members for current group
+const pendingSet    = ref(new Set()) // working copy while picker is open
+
 const GROUP_LABELS = {
-  bb_expired: 'برودباند — منتهو الاشتراك',
+  bb_expired:  'برودباند — منتهو الاشتراك',
   bb_expiring: 'برودباند — ينتهي خلال 3 أيام',
-  bb_all: 'برودباند — الكل',
+  bb_all:      'برودباند — الكل',
   sub_expired: 'هوتسبوت — منتهو الاشتراك',
-  sub_expiring: 'هوتسبوت — ينتهي خلال 3 أيام',
-  sub_all: 'هوتسبوت — الكل',
+  sub_expiring:'هوتسبوت — ينتهي خلال 3 أيام',
+  sub_all:     'هوتسبوت — الكل',
 }
 const groupLabel = (g) => GROUP_LABELS[g] || g
 
 const form = ref({
-  mode: 'group',
-  group: 'bb_expired',
+  mode:   'group',
+  group:  'bb_expired',
   phones: '',
-  exclude: '',
-  showExclude: false,
   sender: '',
   message: '',
 })
@@ -270,33 +320,40 @@ function analyzeMsg() {
   for (const ch of text) {
     if (!GSM_CHARS.has(ch)) { isUnicode = true; break }
   }
-  const len    = text.length
-  const single = isUnicode ? 70 : 160
-  const multi  = isUnicode ? 67 : 153
-  const parts  = len === 0 ? 1 : (len <= single ? 1 : Math.ceil(len / multi))
+  const len      = text.length
+  const single   = isUnicode ? 70 : 160
+  const multi    = isUnicode ? 67 : 153
+  const parts    = len === 0 ? 1 : (len <= single ? 1 : Math.ceil(len / multi))
   const remaining = parts === 1 ? single - len : parts * multi - len
   msgInfo.value = { len, parts, remaining, unicode: isUnicode }
 }
-
 analyzeMsg()
 
 // ── Recipients ───────────────────────────────────────────────────────────────
 
-const parsePhones = (text) => [...new Set(
-  text.split(/[\n,;\s]+/).map(p => p.trim()).filter(p => /^\d{7,15}$/.test(p))
-)]
-
-const validPhones  = computed(() => parsePhones(form.value.phones))
-const validExclude = computed(() => parsePhones(form.value.exclude))
+const validPhones = computed(() => [
+  ...new Set(
+    form.value.phones
+      .split(/[\n,;\s]+/)
+      .map(p => p.trim())
+      .filter(p => /^\d{7,15}$/.test(p))
+  )
+])
 
 const recipientCount = computed(() => {
   if (form.value.mode === 'manual') return validPhones.value.length
-  return Math.max(0, (groupCount.value ?? 0) - validExclude.value.length)
+  return Math.max(0, (groupCount.value ?? 0) - excludedSet.value.size)
 })
 
-const canSend = computed(() =>
-  !!form.value.message && recipientCount.value > 0
-)
+const canSend = computed(() => !!form.value.message && recipientCount.value > 0)
+
+// ── Group ────────────────────────────────────────────────────────────────────
+
+function onGroupChange() {
+  excludedSet.value  = new Set()
+  pickerMembers.value = []
+  fetchGroupCount()
+}
 
 async function fetchGroupCount() {
   groupCount.value = null
@@ -304,6 +361,54 @@ async function fetchGroupCount() {
     const r = await api('/sms/group-count?group=' + form.value.group)
     groupCount.value = r.count
   } catch { groupCount.value = 0 }
+}
+
+// ── Picker ───────────────────────────────────────────────────────────────────
+
+const filteredMembers = computed(() => {
+  const q = pickerSearch.value.trim().toLowerCase()
+  if (!q) return pickerMembers.value
+  return pickerMembers.value.filter(m =>
+    m.name?.toLowerCase().includes(q) || m.phone?.includes(q)
+  )
+})
+
+async function openPicker() {
+  pickerSearch.value = ''
+  pendingSet.value   = new Set(excludedSet.value) // copy current exclusions
+  pickerOpen.value   = true
+
+  if (pickerMembers.value.length) return  // already loaded for this group
+  pickerLoading.value = true
+  try {
+    const r = await api('/sms/group-members?group=' + form.value.group)
+    pickerMembers.value = r.members
+  } catch (e) { fail(e) }
+  finally { pickerLoading.value = false }
+}
+
+function toggleMember(phone) {
+  const s = new Set(pendingSet.value)
+  s.has(phone) ? s.delete(phone) : s.add(phone)
+  pendingSet.value = s
+}
+
+function selectAll(exclude) {
+  if (exclude) {
+    pendingSet.value = new Set(filteredMembers.value.map(m => m.phone))
+  } else {
+    // only deselect what's visible in filter
+    const s = new Set(pendingSet.value)
+    filteredMembers.value.forEach(m => s.delete(m.phone))
+    pendingSet.value = s
+  }
+}
+
+function confirmExclude() {
+  excludedSet.value = new Set(pendingSet.value)
+  pickerOpen.value  = false
+  // sync groupCount display: subtract excluded from total
+  // (count was fetched without exclusion so we keep raw count)
 }
 
 // ── Balance ──────────────────────────────────────────────────────────────────
@@ -331,7 +436,7 @@ async function doSend() {
     }
     if (form.value.mode === 'group') {
       payload.group = form.value.group
-      if (validExclude.value.length) payload.exclude = validExclude.value.join('\n')
+      if (excludedSet.value.size) payload.exclude = [...excludedSet.value].join('\n')
     } else {
       payload.phones = validPhones.value.join('\n')
     }
@@ -408,7 +513,19 @@ onMounted(() => {
   transition:border-color .15s; box-sizing:border-box; direction:ltr; text-align:left;
 }
 .sms-phones:focus { border-color:var(--primary) }
-.sms-phone-count { font-size:12px; color:var(--muted); margin-top:5px; display:flex; align-items:center; gap:4px }
+.sms-phone-count { font-size:12px; color:var(--muted); margin-top:5px; display:flex; align-items:center; gap:5px }
+.sms-minus { color:var(--muted) }
+.sms-excluded-count { color:var(--danger, #dc2626); font-weight:600 }
+.sms-eq { color:var(--muted) }
+
+/* Picker button */
+.sms-picker-btn {
+  display:inline-flex; align-items:center; gap:6px; margin-top:8px;
+  padding:6px 14px; border:1px dashed var(--primary); border-radius:20px;
+  background:none; cursor:pointer; font-size:12px; color:var(--primary);
+  transition:.15s;
+}
+.sms-picker-btn:hover { background:color-mix(in srgb, var(--primary) 8%, transparent) }
 
 /* Message textarea */
 .sms-msg {
@@ -441,40 +558,67 @@ onMounted(() => {
 /* Phone preview */
 .sms-preview { width:220px; flex-shrink:0 }
 @media (max-width:700px) { .sms-wrap { flex-direction:column } .sms-preview { width:100%; max-width:300px; margin:0 auto } }
-
-.phone-frame {
-  background:linear-gradient(135deg,#1e1e2e,#2d2d44);
-  border-radius:28px; padding:12px; box-shadow:0 8px 32px #0003;
-}
-.phone-screen {
-  background:#111; border-radius:20px; min-height:300px;
-  padding:16px 12px; display:flex; flex-direction:column; gap:12px;
-}
-.phone-header {
-  display:flex; align-items:center; gap:6px;
-  color:#aaa; font-size:11px; font-weight:700; letter-spacing:.05em;
-}
-.phone-bubble {
-  background:#2a2a2a; border-radius:12px 12px 12px 2px;
-  padding:10px 14px; color:#e5e5e5; font-size:13px; line-height:1.6;
-  word-break:break-word; white-space:pre-wrap; direction:rtl;
-  max-height:200px; overflow:auto;
-}
+.phone-frame { background:linear-gradient(135deg,#1e1e2e,#2d2d44); border-radius:28px; padding:12px; box-shadow:0 8px 32px #0003 }
+.phone-screen { background:#111; border-radius:20px; min-height:300px; padding:16px 12px; display:flex; flex-direction:column; gap:12px }
+.phone-header { display:flex; align-items:center; gap:6px; color:#aaa; font-size:11px; font-weight:700; letter-spacing:.05em }
+.phone-bubble { background:#2a2a2a; border-radius:12px 12px 12px 2px; padding:10px 14px; color:#e5e5e5; font-size:13px; line-height:1.6; word-break:break-word; white-space:pre-wrap; direction:rtl; max-height:200px; overflow:auto }
 .phone-bubble.empty { color:#555; font-style:italic }
 .preview-info { font-size:11px; color:var(--muted); margin-top:10px; display:flex; flex-direction:column; gap:3px; text-align:center }
 
-/* Exclude */
-.sms-exclude-wrap { margin-top:10px }
-.sms-exclude-toggle {
-  display:inline-flex; align-items:center; gap:5px; padding:4px 10px;
-  border:1px dashed var(--line); border-radius:20px; background:none;
-  cursor:pointer; font-size:11px; color:var(--muted); transition:.15s;
-}
-.sms-exclude-toggle:hover { border-color:var(--danger,#dc2626); color:var(--danger,#dc2626) }
-.sms-exclude-body { margin-top:8px }
-.sms-exclude-badge { font-size:11px; color:var(--danger,#dc2626); margin-right:6px }
-.sms-exclude-badge strong { font-size:13px }
-
 /* Log table */
 .sms-log-msg { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px }
+
+/* ── Picker modal ── */
+.picker-overlay {
+  position:fixed; inset:0; background:#0007; z-index:1000;
+  display:flex; align-items:center; justify-content:center; padding:16px;
+}
+.picker-modal {
+  background:var(--bg, #fff); border-radius:16px; width:100%; max-width:560px;
+  max-height:85vh; display:flex; flex-direction:column;
+  box-shadow:0 20px 60px #0004; overflow:hidden;
+}
+.picker-hd {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:16px 20px; border-bottom:1px solid var(--line);
+  font-weight:700; font-size:15px;
+}
+.picker-close { background:none; border:none; cursor:pointer; color:var(--muted); display:flex; padding:4px }
+.picker-close:hover { color:var(--ink) }
+
+.picker-toolbar { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:8px }
+.picker-search-wrap { position:relative; display:flex; align-items:center }
+.picker-search-icon { position:absolute; right:10px; color:var(--muted); pointer-events:none; display:flex }
+.picker-search {
+  width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 34px 8px 30px;
+  background:var(--surface); color:var(--ink); font-size:13px; outline:none; box-sizing:border-box;
+}
+.picker-search:focus { border-color:var(--primary) }
+.picker-search-clear { position:absolute; left:8px; background:none; border:none; cursor:pointer; color:var(--muted); display:flex; padding:0 }
+.picker-sel-actions { display:flex; gap:8px }
+.picker-sel-actions button {
+  padding:4px 12px; border:1px solid var(--line); border-radius:20px; background:var(--surface);
+  cursor:pointer; font-size:11px; color:var(--muted); transition:.15s;
+}
+.picker-sel-actions button:hover { border-color:var(--primary); color:var(--primary) }
+
+.picker-list { flex:1; overflow-y:auto; padding:4px 0 }
+.picker-loading { display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px; min-height:120px }
+.picker-row {
+  display:flex; align-items:center; gap:10px; padding:9px 20px;
+  cursor:pointer; transition:background .1s; font-size:13px;
+}
+.picker-row:hover { background:var(--surface) }
+.picker-row.excluded { background:color-mix(in srgb, var(--danger, #dc2626) 6%, transparent) }
+.picker-row input[type=checkbox] { width:16px; height:16px; cursor:pointer; flex-shrink:0; accent-color:var(--danger, #dc2626) }
+.picker-name { flex:1; font-weight:500 }
+.picker-phone { font-size:12px; color:var(--muted); font-family:monospace; direction:ltr }
+.picker-extra { font-size:11px; color:var(--muted); background:var(--surface); padding:1px 6px; border-radius:8px; border:1px solid var(--line) }
+.picker-empty { padding:24px; text-align:center; color:var(--muted); font-size:13px }
+
+.picker-ft {
+  display:flex; align-items:center; gap:10px; padding:14px 20px;
+  border-top:1px solid var(--line); background:var(--surface);
+}
+.picker-ft-info { flex:1; font-size:13px; color:var(--muted) }
 </style>
