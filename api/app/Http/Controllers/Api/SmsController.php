@@ -245,6 +245,136 @@ class SmsController extends BaseApiController
         return response()->json(['count' => count($phones)]);
     }
 
+    // ── POST /api/sms/parse-variable ────────────────────────────────────────
+
+    public function parseVariable(Request $request)
+    {
+        $this->requireAdmin();
+
+        if (!$request->hasFile('file')) {
+            return response()->json(['error' => 'لا يوجد ملف.'], 422);
+        }
+
+        try {
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($request->file('file')->getPathname());
+        } catch (\Throwable $e) {
+            return response()->json(['error' => 'تعذر قراءة الملف: ' . $e->getMessage()], 422);
+        }
+
+        $rows = $spreadsheet->getActiveSheet()->toArray(null, true, true, true);
+        if (empty($rows)) {
+            return response()->json(['error' => 'الملف فارغ.'], 422);
+        }
+
+        $firstKey  = array_key_first($rows);
+        $firstRow  = $rows[$firstKey];
+        $columns   = [];
+        foreach ($firstRow as $letter => $val) {
+            if ($val !== null && trim((string)$val) !== '') {
+                $columns[] = ['letter' => $letter, 'header' => trim((string)$val)];
+            }
+        }
+
+        if (empty($columns)) {
+            return response()->json(['error' => 'الصف الأول فارغ — يجب أن يحتوي على عناوين الأعمدة.'], 422);
+        }
+
+        // Up to 5 preview rows (data rows after header)
+        $preview  = [];
+        $allKeys  = array_keys($rows);
+        $dataKeys = array_slice($allKeys, 1, 5);
+        foreach ($dataKeys as $k) {
+            $entry = [];
+            foreach ($columns as $col) {
+                $entry[$col['letter']] = trim((string)($rows[$k][$col['letter']] ?? ''));
+            }
+            $preview[] = $entry;
+        }
+
+        $totalRows = max(0, count($rows) - 1); // exclude header
+        return response()->json(['columns' => $columns, 'preview' => $preview, 'total_rows' => $totalRows]);
+    }
+
+    // ── POST /api/sms/send-variable ──────────────────────────────────────────
+
+    public function sendVariable(Request $request)
+    {
+        $this->requireAdmin();
+
+        if (!$request->hasFile('file')) {
+            return response()->json(['error' => 'لا يوجد ملف.'], 422);
+        }
+
+        $phoneCol = strtoupper(trim($request->input('phone_col', 'A')));
+        $sender   = $this->str($request->input('sender', ''), 30);
+        $message  = $this->str($request->input('message', ''), 1600);
+
+        if (!$message) {
+            return response()->json(['error' => 'نص الرسالة مطلوب.'], 422);
+        }
+
+        try {
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($request->file('file')->getPathname());
+        } catch (\Throwable $e) {
+            return response()->json(['error' => 'تعذر قراءة الملف.'], 422);
+        }
+
+        $rows    = $spreadsheet->getActiveSheet()->toArray(null, true, true, true);
+        $allKeys = array_keys($rows);
+
+        if (count($allKeys) < 2) {
+            return response()->json(['error' => 'الملف لا يحتوي على بيانات.'], 422);
+        }
+
+        $sent   = 0;
+        $failed = 0;
+        $errors = [];
+
+        foreach (array_slice($allKeys, 1) as $k) {
+            $row   = $rows[$k];
+            $phone = preg_replace('/\D/', '', trim((string)($row[$phoneCol] ?? '')));
+
+            if (!preg_match('/^\d{7,15}$/', $phone)) {
+                $failed++;
+                continue;
+            }
+
+            // Substitute {A}, {B}, … with column values
+            $text = $message;
+            foreach ($row as $letter => $val) {
+                $text = str_replace('{' . $letter . '}', trim((string)$val), $text);
+            }
+
+            $result = $this->callApi($sender, [$phone], $text);
+            if ($result['ok']) {
+                $sent++;
+            } else {
+                $failed++;
+                if (count($errors) < 10) {
+                    $errors[] = $phone . ': ' . ($result['error'] ?? $result['raw'] ?? '');
+                }
+            }
+        }
+
+        $enc    = $this->encoding($message);
+        $status = $sent === 0 ? 'failed' : 'sent';
+
+        DB::table('sms_logs')->insert([
+            'user_id'          => auth()->id(),
+            'sender'           => $sender,
+            'group_name'       => 'variable_excel',
+            'recipients_count' => $sent,
+            'message'          => $message,
+            'encoding'         => $enc['unicode'] ? 'unicode' : 'gsm',
+            'sms_parts'        => $enc['parts'],
+            'status'           => $status,
+            'api_response'     => mb_substr(implode('; ', $errors), 0, 400),
+            'created_at'       => time(),
+        ]);
+
+        return response()->json(['ok' => $sent > 0, 'sent' => $sent, 'failed' => $failed, 'errors' => $errors]);
+    }
+
     // ── GET /api/sms/group-members ───────────────────────────────────────────
 
     public function groupMembers(Request $request)
