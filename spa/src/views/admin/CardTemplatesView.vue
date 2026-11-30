@@ -125,8 +125,13 @@ const rows    = ref([])
 const showModal = ref(false)
 const editing   = ref(null)
 
-const SAMPLE_USER = 'user12345ABC'
-const SAMPLE_PASS = 'pass67890xyz'
+function sampleFor(chars, alt = false) {
+  if (chars === 'digits') return alt ? '9876543210' : '1234567890'
+  if (chars === 'lower')  return alt ? 'mnopqrstuv' : 'abcdefghij'
+  if (chars === 'upper')  return alt ? 'MNOPQRSTUV' : 'ABCDEFGHIJ'
+  if (chars === 'mixed')  return alt ? 'XYZ987uvw0' : 'abc123XYZ4'
+  return alt ? 'pass9876XYZq' : 'user1234ABCx'
+}
 
 const charOpts = [
   { v: 'any',    l: 'الكل' },
@@ -156,10 +161,10 @@ function applyTpl(val, chars, length, prefix, suffix) {
 }
 
 const previewUser = computed(() =>
-  applyTpl(SAMPLE_USER, form.value.u_chars, form.value.u_length, form.value.u_prefix, form.value.u_suffix)
+  applyTpl(sampleFor(form.value.u_chars, false), form.value.u_chars, form.value.u_length, form.value.u_prefix, form.value.u_suffix)
 )
 const previewPass = computed(() =>
-  applyTpl(SAMPLE_PASS, form.value.p_chars, form.value.p_length, form.value.p_prefix, form.value.p_suffix)
+  applyTpl(sampleFor(form.value.p_chars, true), form.value.p_chars, form.value.p_length, form.value.p_prefix, form.value.p_suffix)
 )
 
 function openAdd()    { form.value = emptyForm(); editing.value = null; showModal.value = true }
