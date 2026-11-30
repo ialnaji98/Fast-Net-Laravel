@@ -141,6 +141,17 @@ class SmsController extends BaseApiController
             $group  = $request->input('group', '');
             $phones = $this->groupPhones($group);
             $groupName = $group;
+
+            // Apply exclusions
+            $rawExclude = $request->input('exclude', '');
+            if ($rawExclude) {
+                $excluded = array_filter(
+                    preg_split('/[\n,;\s]+/', $rawExclude),
+                    fn($p) => preg_match('/^\d{7,15}$/', trim($p))
+                );
+                $excluded = array_map('trim', $excluded);
+                $phones = array_values(array_diff($phones, $excluded));
+            }
         } else {
             $raw    = $request->input('phones', '');
             $phones = array_values(array_unique(array_filter(

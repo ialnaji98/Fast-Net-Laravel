@@ -73,7 +73,33 @@
             <div class="sms-phone-count">
               <span v-html="icon('users', 13)" />
               <span v-if="groupCount === null" class="muted">جاري الجلب…</span>
-              <span v-else>{{ groupCount }} رقم</span>
+              <template v-else>
+                <span>{{ groupCount }} رقم</span>
+                <span v-if="validExclude.length" class="sms-exclude-badge">
+                  − {{ validExclude.length }} مستثنى = <strong>{{ Math.max(0, groupCount - validExclude.length) }}</strong>
+                </span>
+              </template>
+            </div>
+
+            <!-- Exclude -->
+            <div class="sms-exclude-wrap">
+              <button class="sms-exclude-toggle" @click="form.showExclude = !form.showExclude">
+                <span v-html="icon('close', 12)" />
+                {{ form.showExclude ? 'إخفاء الاستثناءات' : 'استثناء أرقام معينة' }}
+              </button>
+              <div v-if="form.showExclude" class="sms-exclude-body">
+                <textarea
+                  v-model="form.exclude"
+                  class="sms-phones"
+                  rows="3"
+                  placeholder="أرقام يُستثنى أصحابها من الإرسال (رقم في كل سطر)"
+                  dir="ltr"
+                />
+                <div class="sms-phone-count" v-if="form.exclude.trim()">
+                  <span v-html="icon('close', 12)" style="color:var(--danger,#dc2626)" />
+                  {{ validExclude.length }} رقم سيُستثنى
+                </div>
+              </div>
             </div>
           </template>
         </div>
@@ -223,6 +249,8 @@ const form = ref({
   mode: 'group',
   group: 'bb_expired',
   phones: '',
+  exclude: '',
+  showExclude: false,
   sender: '',
   message: '',
 })
@@ -254,18 +282,16 @@ analyzeMsg()
 
 // ── Recipients ───────────────────────────────────────────────────────────────
 
-const validPhones = computed(() => {
-  return [...new Set(
-    form.value.phones
-      .split(/[\n,;\s]+/)
-      .map(p => p.trim())
-      .filter(p => /^\d{7,15}$/.test(p))
-  )]
-})
+const parsePhones = (text) => [...new Set(
+  text.split(/[\n,;\s]+/).map(p => p.trim()).filter(p => /^\d{7,15}$/.test(p))
+)]
+
+const validPhones  = computed(() => parsePhones(form.value.phones))
+const validExclude = computed(() => parsePhones(form.value.exclude))
 
 const recipientCount = computed(() => {
   if (form.value.mode === 'manual') return validPhones.value.length
-  return groupCount.value ?? 0
+  return Math.max(0, (groupCount.value ?? 0) - validExclude.value.length)
 })
 
 const canSend = computed(() =>
@@ -303,8 +329,12 @@ async function doSend() {
       sender:  form.value.sender,
       message: form.value.message,
     }
-    if (form.value.mode === 'group') payload.group = form.value.group
-    else payload.phones = validPhones.value.join('\n')
+    if (form.value.mode === 'group') {
+      payload.group = form.value.group
+      if (validExclude.value.length) payload.exclude = validExclude.value.join('\n')
+    } else {
+      payload.phones = validPhones.value.join('\n')
+    }
 
     const r = await api('/sms/send', { method: 'POST', data: payload })
     toast(`تم الإرسال بنجاح إلى ${r.sent} مستلم`)
@@ -432,6 +462,18 @@ onMounted(() => {
 }
 .phone-bubble.empty { color:#555; font-style:italic }
 .preview-info { font-size:11px; color:var(--muted); margin-top:10px; display:flex; flex-direction:column; gap:3px; text-align:center }
+
+/* Exclude */
+.sms-exclude-wrap { margin-top:10px }
+.sms-exclude-toggle {
+  display:inline-flex; align-items:center; gap:5px; padding:4px 10px;
+  border:1px dashed var(--line); border-radius:20px; background:none;
+  cursor:pointer; font-size:11px; color:var(--muted); transition:.15s;
+}
+.sms-exclude-toggle:hover { border-color:var(--danger,#dc2626); color:var(--danger,#dc2626) }
+.sms-exclude-body { margin-top:8px }
+.sms-exclude-badge { font-size:11px; color:var(--danger,#dc2626); margin-right:6px }
+.sms-exclude-badge strong { font-size:13px }
 
 /* Log table */
 .sms-log-msg { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px }
