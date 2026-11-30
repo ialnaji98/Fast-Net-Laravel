@@ -7,15 +7,33 @@
     <div class="filter-bar">
       <div class="search-wrap">
         <span class="search-icon" v-html="icon('search',15)" />
-        <input v-model="q" class="search-input" placeholder="بحث بالاسم أو الجوال أو IP…" @input="load" />
+        <input v-model="q" class="search-input" placeholder="بحث بالاسم أو الجوال أو IP أو الباقة…" @input="load" />
         <button v-if="q" class="search-clear" @click="q='';load()" v-html="icon('close',13)" />
       </div>
-      <select v-model="kind" @change="load" class="filter-select">
-        <option value="">جميع الأنواع</option>
-        <option value="broadband">برودباند</option>
-        <option value="ap">AP</option>
-        <option value="other">أخرى</option>
-      </select>
+      <div class="filter-row">
+        <select v-model="status" @change="load" class="filter-select">
+          <option value="">جميع الحالات</option>
+          <option value="active">نشط</option>
+          <option value="expiring">ينتهي خلال 7 أيام</option>
+          <option value="expired">منتهي الاشتراك</option>
+          <option value="inactive">موقوف</option>
+        </select>
+        <select v-model="kind" @change="load" class="filter-select">
+          <option value="">جميع الأنواع</option>
+          <option value="broadband">برودباند</option>
+          <option value="ap">AP</option>
+          <option value="other">أخرى</option>
+        </select>
+        <select v-model="packageF" @change="load" class="filter-select" v-if="packages.length">
+          <option value="">جميع الباقات</option>
+          <option v-for="p in packages" :key="p" :value="p">{{ p }}</option>
+        </select>
+        <select v-model="deviceId" @change="load" class="filter-select" v-if="devices.length">
+          <option value="">جميع الأجهزة</option>
+          <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}</option>
+        </select>
+        <button v-if="hasFilters" class="btn sm" @click="clearFilters">مسح الفلاتر</button>
+      </div>
     </div>
 
     <!-- Summary -->
@@ -135,6 +153,9 @@ const loading  = ref(true)
 const saving   = ref(false)
 const q        = ref('')
 const kind     = ref('')
+const status   = ref('')
+const packageF = ref('')
+const deviceId = ref('')
 const rows     = ref([])
 const devices  = ref([])
 const packages = ref([])
@@ -151,7 +172,8 @@ const emptyForm = () => ({
 })
 const form = ref(emptyForm())
 
-const expiredCount = computed(() => rows.value.filter(r => r.expires_on && r.expires_on < today).length)
+const expiredCount = computed(() => rows.value.filter(r => r.active && r.expires_on && r.expires_on < today).length)
+const hasFilters   = computed(() => !!(q.value || kind.value || status.value || packageF.value || deviceId.value))
 
 function expiryClass(exp) {
   if (!exp) return ''
@@ -165,11 +187,19 @@ async function load() {
   loading.value = true
   try {
     const params = {}
-    if (q.value)    params.q    = q.value
-    if (kind.value) params.kind = kind.value
+    if (q.value)        params.q         = q.value
+    if (kind.value)     params.kind      = kind.value
+    if (status.value)   params.status    = status.value
+    if (packageF.value) params.package   = packageF.value
+    if (deviceId.value) params.device_id = deviceId.value
     rows.value = (await api('/admin/broadband', { params })).rows || []
   }
   catch(e) { fail(e) } finally { loading.value = false }
+}
+
+function clearFilters() {
+  q.value = ''; kind.value = ''; status.value = ''; packageF.value = ''; deviceId.value = ''
+  load()
 }
 
 async function loadDevices() {
@@ -206,13 +236,15 @@ onMounted(() => { load(); loadDevices(); loadPackages() })
 </script>
 
 <style scoped>
-.filter-bar         { display:flex; gap:8px; align-items:center; margin-bottom:12px }
-.search-wrap        { position:relative; flex:1 1 0; min-width:0; display:flex; align-items:center }
+.filter-bar         { display:flex; flex-direction:column; gap:8px; margin-bottom:12px }
+.search-wrap        { position:relative; display:flex; align-items:center; width:100% }
 .search-icon        { position:absolute; right:9px; color:var(--muted); pointer-events:none; display:flex }
 .search-input       { width:100%; border:1px solid var(--line); border-radius:8px; padding:7px 32px 7px 30px; background:var(--surface); color:var(--ink); font-size:13px; outline:none; transition:border-color .15s; box-sizing:border-box }
 .search-input:focus { border-color:var(--primary) }
 .search-clear       { position:absolute; left:8px; background:none; border:none; cursor:pointer; color:var(--muted); display:flex; padding:0 }
-.filter-select      { border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; flex:0 0 auto; width:auto }
+.filter-row         { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+.filter-select      { border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; flex:1 1 120px; min-width:0 }
+@media (max-width:600px) { .filter-select { flex:1 1 100% } }
 .form-section { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; padding:14px 0 6px; border-bottom:1px solid var(--border); margin-bottom:4px; }
 .form-section:first-child { padding-top:0 }
 </style>
