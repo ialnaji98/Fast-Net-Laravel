@@ -19,6 +19,10 @@
       <button :class="{ on: tab === 'log' }" @click="tab='log'; loadHistory()">
         <span v-html="icon('inbox', 15)" /> سجل الإرسال
       </button>
+      <button :class="{ on: tab === 'scheduled' }" @click="tab='scheduled'; loadScheduled()">
+        <span v-html="icon('clock', 15)" /> مجدولة
+        <span v-if="scheduledPending > 0" class="tab-badge">{{ scheduledPending }}</span>
+      </button>
     </div>
 
     <!-- ── Send Tab ── -->
@@ -118,6 +122,22 @@
           </div>
         </div>
 
+        <!-- Send time -->
+        <div class="sms-field">
+          <label class="sms-label">وقت الإرسال</label>
+          <div class="sms-time-tabs">
+            <button :class="{ on: sendTime === 'now' }" @click="sendTime = 'now'">
+              <span v-html="icon('upload', 13)" /> الآن
+            </button>
+            <button :class="{ on: sendTime === 'later' }" @click="sendTime = 'later'">
+              <span v-html="icon('clock', 13)" /> وقت لاحق
+            </button>
+          </div>
+          <div v-if="sendTime === 'later'" class="sms-time-picker">
+            <input v-model="sendAt" type="datetime-local" class="sms-input" :min="minDT" />
+          </div>
+        </div>
+
         <!-- Summary -->
         <div class="sms-summary" v-if="recipientCount > 0 && form.message">
           <div class="sms-summary-row">
@@ -141,11 +161,11 @@
         <!-- Send button -->
         <button
           class="btn primary sms-send-btn"
-          :disabled="sending || !canSend"
+          :disabled="sending || !canSend || (sendTime === 'later' && !sendAt)"
           @click="doSend"
         >
-          <span v-html="icon('upload', 16)" />
-          {{ sending ? 'جاري الإرسال…' : 'إرسال الآن' }}
+          <span v-html="icon(sendTime === 'later' ? 'clock' : 'upload', 16)" />
+          {{ sending ? (sendTime === 'later' ? 'جاري الجدولة…' : 'جاري الإرسال…') : (sendTime === 'later' ? 'جدولة الإرسال' : 'إرسال الآن') }}
         </button>
 
       </div>
@@ -305,6 +325,22 @@
             </div>
           </div>
 
+          <!-- Send time (variable) -->
+          <div class="sms-field">
+            <label class="sms-label">وقت الإرسال</label>
+            <div class="sms-time-tabs">
+              <button :class="{ on: vSendTime === 'now' }" @click="vSendTime = 'now'">
+                <span v-html="icon('upload', 13)" /> الآن
+              </button>
+              <button :class="{ on: vSendTime === 'later' }" @click="vSendTime = 'later'">
+                <span v-html="icon('clock', 13)" /> وقت لاحق
+              </button>
+            </div>
+            <div v-if="vSendTime === 'later'" class="sms-time-picker">
+              <input v-model="vSendAt" type="datetime-local" class="sms-input" :min="minDT" />
+            </div>
+          </div>
+
           <div class="var-action-row">
             <button
               class="btn"
@@ -316,11 +352,11 @@
             <button
               class="btn primary"
               style="flex:1"
-              :disabled="vSending || !vMessage || !vFile"
+              :disabled="vSending || !vMessage || !vFile || (vSendTime === 'later' && !vSendAt)"
               @click="doSendVariable"
             >
-              <span v-html="icon('upload', 15)" />
-              {{ vSending ? 'جاري الإرسال…' : 'إرسال الآن' }}
+              <span v-html="icon(vSendTime === 'later' ? 'clock' : 'upload', 15)" />
+              {{ vSending ? (vSendTime === 'later' ? 'جاري الجدولة…' : 'جاري الإرسال…') : (vSendTime === 'later' ? 'جدولة الإرسال' : 'إرسال الآن') }}
             </button>
           </div>
 
@@ -408,6 +444,47 @@
           </tbody>
         </table>
       </div>
+    </div>
+  </div>
+
+  <!-- ── Scheduled Tab ── -->
+  <div v-if="tab === 'scheduled'">
+    <div v-if="scheduledLoading" class="empty-state">جاري التحميل…</div>
+    <div v-else-if="!scheduled.length" class="empty-state">لا توجد رسائل مجدولة</div>
+    <div v-else class="table-wrap">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>النوع</th>
+            <th>الرسالة</th>
+            <th>وقت الإرسال</th>
+            <th>الحالة</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in scheduled" :key="row.id">
+            <td style="color:var(--muted);font-size:12px">{{ row.id }}</td>
+            <td>
+              <span class="badge">{{ schedTypeLabel(row.type) }}</span>
+            </td>
+            <td class="sms-log-msg" :title="row.message">{{ row.message }}</td>
+            <td style="white-space:nowrap;font-size:12px">{{ fDT(row.scheduled_at * 1000) }}</td>
+            <td>
+              <span class="badge" :class="schedStatusClass(row.status)">{{ schedStatusLabel(row.status) }}</span>
+              <div v-if="row.result" style="font-size:11px;color:var(--muted);margin-top:3px">{{ row.result }}</div>
+            </td>
+            <td>
+              <button
+                v-if="row.status === 'pending'"
+                class="btn sm danger"
+                @click="doCancelScheduled(row.id)"
+              >إلغاء</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 
@@ -511,6 +588,25 @@ const balance  = ref(null)
 const history  = ref([])
 const historyLoading = ref(false)
 const groupCount = ref(null)
+
+// Send time (send tab)
+const sendTime = ref('now')   // 'now' | 'later'
+const sendAt   = ref('')      // datetime-local string
+
+// Send time (variable tab)
+const vSendTime = ref('now')
+const vSendAt   = ref('')
+
+// Scheduled tab
+const scheduled        = ref([])
+const scheduledLoading = ref(false)
+const scheduledPending = computed(() => scheduled.value.filter(r => r.status === 'pending').length)
+
+// Min datetime (1 minute from now)
+const minDT = computed(() => {
+  const d = new Date(Date.now() + 60000)
+  return d.toISOString().slice(0, 16)
+})
 
 // Excluded phones (confirmed Set)
 const excludedSet = ref(new Set())
@@ -659,8 +755,17 @@ async function loadBalance() {
 
 async function doSend() {
   if (!canSend.value || sending.value) return
-  const total = recipientCount.value * msgInfo.value.parts
-  if (!confirm(`سيتم إرسال ${total} رسالة إلى ${recipientCount.value} مستلم. هل أنت متأكد؟`)) return
+  if (sendTime.value === 'later' && !sendAt.value) return
+
+  const isScheduled = sendTime.value === 'later'
+  const scheduledUnix = isScheduled ? Math.floor(new Date(sendAt.value).getTime() / 1000) : 0
+
+  if (isScheduled) {
+    if (!confirm(`سيتم جدولة الإرسال لـ ${recipientCount.value} مستلم في ${sendAt.value}. تأكيد؟`)) return
+  } else {
+    const total = recipientCount.value * msgInfo.value.parts
+    if (!confirm(`سيتم إرسال ${total} رسالة إلى ${recipientCount.value} مستلم. هل أنت متأكد؟`)) return
+  }
 
   sending.value = true
   try {
@@ -676,11 +781,21 @@ async function doSend() {
       payload.phones = validPhones.value.join('\n')
     }
 
-    const r = await api('/sms/send', { method: 'POST', data: payload })
-    toast(`تم الإرسال بنجاح إلى ${r.sent} مستلم`)
+    if (isScheduled) {
+      payload.type         = form.value.mode
+      payload.scheduled_at = scheduledUnix
+      await api('/sms/schedule', { method: 'POST', data: payload })
+      toast('تمت الجدولة بنجاح')
+      sendAt.value   = ''
+      sendTime.value = 'now'
+      scheduled.value = []  // force reload on next visit
+    } else {
+      const r = await api('/sms/send', { method: 'POST', data: payload })
+      toast(`تم الإرسال بنجاح إلى ${r.sent} مستلم`)
+      loadBalance()
+    }
     form.value.message = ''
     analyzeMsg()
-    loadBalance()
   } catch (e) { fail(e) }
   finally { sending.value = false }
 }
@@ -790,23 +905,80 @@ function insertVar(letter) {
 
 async function doSendVariable() {
   if (vSending.value || !vMessage.value || !vFile.value) return
-  if (!confirm(`سيتم إرسال رسالة مخصصة لكل صف في الملف. هل أنت متأكد؟`)) return
+  if (vSendTime.value === 'later' && !vSendAt.value) return
+
+  const isScheduled = vSendTime.value === 'later'
+
+  if (isScheduled) {
+    if (!confirm(`سيتم جدولة إرسال رسالة مخصصة لـ ${vTotalRows.value} مستلم في ${vSendAt.value}. تأكيد؟`)) return
+  } else {
+    if (!confirm(`سيتم إرسال رسالة مخصصة لكل صف في الملف. هل أنت متأكد؟`)) return
+  }
+
   vSending.value = true
   vResult.value  = null
   try {
-    const fd = new FormData()
-    fd.append('file',      vFile.value)
-    fd.append('phone_col', vPhoneCol.value)
-    fd.append('sender',    vSender.value)
-    fd.append('message',   vMessage.value)
-    const r = await api('/sms/send-variable', { method: 'POST', data: fd })
-    vResult.value = r
-    if (r.sent > 0) {
-      toast(`تم الإرسال بنجاح إلى ${r.sent} مستلم`)
-      loadBalance()
+    if (isScheduled) {
+      const scheduledUnix = Math.floor(new Date(vSendAt.value).getTime() / 1000)
+      // Send rows as JSON payload (not FormData — file not needed for scheduling)
+      const r = await api('/sms/schedule', {
+        method: 'POST',
+        data: {
+          type:         'variable',
+          sender:       vSender.value,
+          message:      vMessage.value,
+          phone_col:    vPhoneCol.value,
+          rows:         vAllRows.value,
+          scheduled_at: scheduledUnix,
+        }
+      })
+      toast('تمت الجدولة بنجاح')
+      vSendAt.value   = ''
+      vSendTime.value = 'now'
+      scheduled.value = []
+    } else {
+      const fd = new FormData()
+      fd.append('file',      vFile.value)
+      fd.append('phone_col', vPhoneCol.value)
+      fd.append('sender',    vSender.value)
+      fd.append('message',   vMessage.value)
+      const r = await api('/sms/send-variable', { method: 'POST', data: fd })
+      vResult.value = r
+      if (r.sent > 0) {
+        toast(`تم الإرسال بنجاح إلى ${r.sent} مستلم`)
+        loadBalance()
+      }
     }
   } catch (e) { fail(e) }
   finally { vSending.value = false }
+}
+
+// ── Scheduled ────────────────────────────────────────────────────────────────
+
+const SCHED_TYPE = { variable: 'متغير', manual: 'يدوي', group: 'مجموعة' }
+const schedTypeLabel = (t) => SCHED_TYPE[t] || t
+
+function schedStatusLabel(s) {
+  return { pending: 'بانتظار الإرسال', sent: 'تم الإرسال', failed: 'فشل', cancelled: 'ملغى', processing: 'جاري…' }[s] || s
+}
+function schedStatusClass(s) {
+  return { pending: 'blue', sent: 'green', failed: 'red', cancelled: '', processing: '' }[s] || ''
+}
+
+async function loadScheduled() {
+  scheduledLoading.value = true
+  try { scheduled.value = (await api('/sms/scheduled')).rows }
+  catch (e) { fail(e) }
+  finally { scheduledLoading.value = false }
+}
+
+async function doCancelScheduled(id) {
+  if (!confirm('إلغاء هذه الرسالة المجدولة؟')) return
+  try {
+    await api(`/sms/scheduled/${id}`, { method: 'DELETE' })
+    toast('تم الإلغاء')
+    scheduled.value = scheduled.value.map(r => r.id === id ? { ...r, status: 'cancelled' } : r)
+  } catch (e) { fail(e) }
 }
 
 // ── History ──────────────────────────────────────────────────────────────────
@@ -1064,6 +1236,28 @@ onMounted(() => {
 .var-result.partial { background:color-mix(in srgb,#f59e0b 10%,transparent); border:1px solid color-mix(in srgb,#f59e0b 30%,transparent); color:#92400e }
 .var-errors { margin-top:6px; display:flex; flex-direction:column; gap:2px }
 .var-error-row { font-size:11px; font-family:monospace; color:var(--danger,#dc2626) }
+
+/* Send time toggle */
+.sms-time-tabs { display:flex; gap:4px; margin-bottom:8px }
+.sms-time-tabs button {
+  display:flex; align-items:center; gap:5px; padding:6px 14px;
+  border:1px solid var(--line); border-radius:20px; background:var(--surface);
+  cursor:pointer; font-size:12px; color:var(--muted); transition:.15s;
+}
+.sms-time-tabs button.on { background:var(--primary); border-color:var(--primary); color:#fff }
+.sms-time-picker { margin-top:4px }
+.sms-time-picker .sms-input { font-size:13px }
+
+/* Tab badge */
+.tab-badge {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:18px; height:18px; border-radius:9px; font-size:10px; font-weight:700;
+  background:var(--primary); color:#fff; padding:0 5px; margin-right:2px;
+}
+
+/* Scheduled tab danger button */
+.btn.danger { background:var(--danger, #dc2626); color:#fff; border-color:transparent }
+.btn.danger:hover { opacity:.85 }
 
 /* Preview modal rows */
 .vpreview-modal { max-width:680px }

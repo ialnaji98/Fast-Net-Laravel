@@ -375,6 +375,107 @@ class SmsController extends BaseApiController
         return response()->json(['ok' => $sent > 0, 'sent' => $sent, 'failed' => $failed, 'errors' => $errors]);
     }
 
+    // ── POST /api/sms/schedule ───────────────────────────────────────────────
+
+    public function schedule(Request $request)
+    {
+        $this->requireAdmin();
+
+        $type        = $request->input('type', 'manual'); // manual|group|variable
+        $sender      = $this->str($request->input('sender', ''), 30);
+        $message     = $this->str($request->input('message', ''), 1600);
+        $scheduledAt = (int)$request->input('scheduled_at'); // unix timestamp
+
+        if (!$message) {
+            return response()->json(['error' => 'نص الرسالة مطلوب.'], 422);
+        }
+        if ($scheduledAt <= time()) {
+            return response()->json(['error' => 'وقت الجدولة يجب أن يكون في المستقبل.'], 422);
+        }
+
+        if ($type === 'variable') {
+            $payload = [
+                'phone_col' => strtoupper(trim($request->input('phone_col', 'A'))),
+                'rows'      => $request->input('rows', []),
+            ];
+            if (empty($payload['rows'])) {
+                return response()->json(['error' => 'لا توجد بيانات للجدولة.'], 422);
+            }
+        } elseif ($type === 'group') {
+            $group = $request->input('group', '');
+            if (!$group) {
+                return response()->json(['error' => 'المجموعة مطلوبة.'], 422);
+            }
+            $payload = ['group' => $group, 'exclude' => $request->input('exclude', [])];
+        } else {
+            $raw    = $request->input('phones', '');
+            $phones = array_values(array_unique(array_filter(
+                preg_split('/[\n,;\s]+/', $raw),
+                fn($p) => preg_match('/^\d{7,15}$/', trim($p))
+            )));
+            if (empty($phones)) {
+                return response()->json(['error' => 'لا توجد أرقام صالحة للجدولة.'], 422);
+            }
+            $payload = ['phones' => $phones];
+        }
+
+        $id = DB::table('sms_scheduled')->insertGetId([
+            'user_id'      => auth()->id(),
+            'type'         => $type,
+            'sender'       => $sender,
+            'message'      => $message,
+            'payload'      => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            'scheduled_at' => $scheduledAt,
+            'status'       => 'pending',
+            'created_at'   => time(),
+        ]);
+
+        return response()->json(['ok' => true, 'id' => $id]);
+    }
+
+    // ── GET /api/sms/scheduled ───────────────────────────────────────────────
+
+    public function scheduledList()
+    {
+        $this->requireAdmin();
+
+        $rows = DB::table('sms_scheduled')
+            ->orderByDesc('scheduled_at')
+            ->limit(50)
+            ->get()
+            ->map(fn($r) => [
+                'id'           => $r->id,
+                'type'         => $r->type,
+                'sender'       => $r->sender,
+                'message'      => mb_substr($r->message, 0, 80),
+                'scheduled_at' => $r->scheduled_at,
+                'status'       => $r->status,
+                'result'       => $r->result,
+                'sent_at'      => $r->sent_at,
+                'created_at'   => $r->created_at,
+            ]);
+
+        return response()->json(['rows' => $rows]);
+    }
+
+    // ── DELETE /api/sms/scheduled/{id} ───────────────────────────────────────
+
+    public function cancelScheduled(int $id)
+    {
+        $this->requireAdmin();
+
+        $row = DB::table('sms_scheduled')->where('id', $id)->first();
+        if (!$row) {
+            return response()->json(['error' => 'السجل غير موجود.'], 404);
+        }
+        if ($row->status !== 'pending') {
+            return response()->json(['error' => 'لا يمكن إلغاء هذا السجل.'], 422);
+        }
+
+        DB::table('sms_scheduled')->where('id', $id)->update(['status' => 'cancelled']);
+        return response()->json(['ok' => true]);
+    }
+
     // ── GET /api/sms/group-members ───────────────────────────────────────────
 
     public function groupMembers(Request $request)

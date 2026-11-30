@@ -104,6 +104,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/sms/group-members',    [SmsController::class, 'groupMembers']);
     Route::post('/sms/parse-variable',  [SmsController::class, 'parseVariable']);
     Route::post('/sms/send-variable',   [SmsController::class, 'sendVariable']);
+    Route::post('/sms/schedule',         [SmsController::class, 'schedule']);
+    Route::get('/sms/scheduled',         [SmsController::class, 'scheduledList']);
+    Route::delete('/sms/scheduled/{id}', [SmsController::class, 'cancelScheduled']);
 
     // Admin routes
     Route::prefix('admin')->group(function () {
