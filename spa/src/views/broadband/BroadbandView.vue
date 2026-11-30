@@ -10,30 +10,28 @@
         <input v-model="q" class="search-input" placeholder="بحث بالاسم أو الجوال أو IP أو الباقة…" @input="load" />
         <button v-if="q" class="search-clear" @click="q='';load()" v-html="icon('close',13)" />
       </div>
-      <div class="filter-row">
-        <select v-model="status" @change="load" class="filter-select">
-          <option value="">جميع الحالات</option>
-          <option value="active">نشط</option>
-          <option value="expiring">ينتهي خلال 7 أيام</option>
-          <option value="expired">منتهي الاشتراك</option>
-          <option value="inactive">موقوف</option>
-        </select>
-        <select v-model="kind" @change="load" class="filter-select">
-          <option value="">جميع الأنواع</option>
-          <option value="broadband">برودباند</option>
-          <option value="ap">AP</option>
-          <option value="other">أخرى</option>
-        </select>
-        <select v-model="packageF" @change="load" class="filter-select" v-if="packages.length">
-          <option value="">جميع الباقات</option>
-          <option v-for="p in packages" :key="p" :value="p">{{ p }}</option>
-        </select>
-        <select v-model="deviceId" @change="load" class="filter-select" v-if="devices.length">
-          <option value="">جميع الأجهزة</option>
-          <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}</option>
-        </select>
-        <button v-if="hasFilters" class="btn sm" @click="clearFilters">مسح الفلاتر</button>
-      </div>
+      <select v-model="status" @change="load" class="filter-select">
+        <option value="">جميع الحالات</option>
+        <option value="active">نشط</option>
+        <option value="expiring">ينتهي خلال 7 أيام</option>
+        <option value="expired">منتهي الاشتراك</option>
+        <option value="inactive">موقوف</option>
+      </select>
+      <select v-model="kind" @change="load" class="filter-select">
+        <option value="">جميع الأنواع</option>
+        <option value="broadband">برودباند</option>
+        <option value="ap">AP</option>
+        <option value="other">أخرى</option>
+      </select>
+      <select v-if="packages.length" v-model="packageF" @change="load" class="filter-select">
+        <option value="">جميع الباقات</option>
+        <option v-for="p in packages" :key="p" :value="p">{{ p }}</option>
+      </select>
+      <select v-if="devices.length" v-model="deviceId" @change="load" class="filter-select">
+        <option value="">جميع الأجهزة</option>
+        <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}</option>
+      </select>
+      <button v-if="hasFilters" class="btn sm" @click="clearFilters">مسح الفلاتر</button>
     </div>
 
     <!-- Summary -->
@@ -236,15 +234,14 @@ onMounted(() => { load(); loadDevices(); loadPackages() })
 </script>
 
 <style scoped>
-.filter-bar         { display:flex; flex-direction:column; gap:8px; margin-bottom:12px }
-.search-wrap        { position:relative; display:flex; align-items:center; width:100% }
+.filter-bar         { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px }
+.search-wrap        { position:relative; flex:1 1 0; min-width:160px; display:flex; align-items:center }
 .search-icon        { position:absolute; right:9px; color:var(--muted); pointer-events:none; display:flex }
 .search-input       { width:100%; border:1px solid var(--line); border-radius:8px; padding:7px 32px 7px 30px; background:var(--surface); color:var(--ink); font-size:13px; outline:none; transition:border-color .15s; box-sizing:border-box }
 .search-input:focus { border-color:var(--primary) }
 .search-clear       { position:absolute; left:8px; background:none; border:none; cursor:pointer; color:var(--muted); display:flex; padding:0 }
-.filter-row         { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
-.filter-select      { border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; flex:1 1 120px; min-width:0 }
-@media (max-width:600px) { .filter-select { flex:1 1 100% } }
+.filter-select      { border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; flex:0 0 auto; width:auto }
+@media (max-width:600px) { .search-wrap { flex:1 1 100% } .filter-select { flex:1 1 calc(50% - 4px) } }
 .form-section { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; padding:14px 0 6px; border-bottom:1px solid var(--border); margin-bottom:4px; }
 .form-section:first-child { padding-top:0 }
 </style>
