@@ -86,7 +86,7 @@
     <!-- Main content -->
     <main class="view">
       <Suspense>
-        <component :is="currentView" :key="activeKey" @reload="reload" @navigate="go" />
+        <RouterView />
         <template #fallback>
           <div style="display:grid;place-items:center;min-height:200px;color:var(--muted)">جاري التحميل…</div>
         </template>
@@ -158,14 +158,18 @@
 </template>
 
 <script setup>
-import { ref, computed, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import { useThemeStore } from '../stores/theme'
 import { useNotificationsStore } from '../stores/notifications'
 import { icon } from '../composables/icons'
 import { fDT } from '../composables/format'
+import { DETAIL_TO_LIST } from '../router/index'
 
+const router   = useRouter()
+const route    = useRoute()
 const auth     = useAuthStore()
 const settings = useSettingsStore()
 const theme    = useThemeStore()
@@ -198,47 +202,6 @@ const avColor = computed(() => {
   return AV_TINTS[h % AV_TINTS.length]
 })
 
-const VIEWS = {
-  dash:       defineAsyncComponent(() => import('./admin/DashView.vue')),
-  attendance: defineAsyncComponent(() => import('./admin/AttendanceView.vue')),
-  atasks:     defineAsyncComponent(() => import('./admin/TasksView.vue')),
-  finance:    defineAsyncComponent(() => import('./admin/FinanceView.vue')),
-  asubs:      defineAsyncComponent(() => import('./admin/SubscribersView.vue')),
-  aacc:       defineAsyncComponent(() => import('./admin/AccountsView.vue')),
-  abb:        defineAsyncComponent(() => import('./broadband/BroadbandView.vue')),
-  adevices:   defineAsyncComponent(() => import('./devices/DevicesView.vue')),
-  acards:     defineAsyncComponent(() => import('./admin/CardSalesView.vue')),
-  adist:      defineAsyncComponent(() => import('./admin/DistributorsView.vue')),
-  apurch:     defineAsyncComponent(() => import('./admin/CardPurchasesView.vue')),
-  acardstock: defineAsyncComponent(() => import('./admin/CardStockView.vue')),
-  aicards:    defineAsyncComponent(() => import('./admin/IspCardsView.vue')),
-  astoreorders: defineAsyncComponent(() => import('./admin/StoreOrdersView.vue')),
-  atpls:      defineAsyncComponent(() => import('./admin/CardTemplatesView.vue')),
-  acats:      defineAsyncComponent(() => import('./admin/CardCatsView.vue')),
-  apay:       defineAsyncComponent(() => import('./admin/PayAccountsView.vue')),
-  atrade:     defineAsyncComponent(() => import('./admin/TradeReportView.vue')),
-  asals:      defineAsyncComponent(() => import('./admin/SalariesView.vue')),
-  aexp:       defineAsyncComponent(() => import('./admin/ExpensesView.vue')),
-  asms:       defineAsyncComponent(() => import('./admin/SmsView.vue')),
-  ainv:       defineAsyncComponent(() => import('./admin/InventoryAdminView.vue')),
-  emps:       defineAsyncComponent(() => import('./admin/EmployeesView.vue')),
-  aleave:     defineAsyncComponent(() => import('./admin/LeavesView.vue')),
-  aroles:     defineAsyncComponent(() => import('./admin/RolesView.vue')),
-  settings:   defineAsyncComponent(() => import('./admin/SettingsView.vue')),
-  backup:     defineAsyncComponent(() => import('./admin/BackupView.vue')),
-  help:       defineAsyncComponent(() => import('./admin/HelpView.vue')),
-  emp:        defineAsyncComponent(() => import('./admin/EmployeeDetailView.vue')),
-  dist:       defineAsyncComponent(() => import('./admin/DistributorDetailView.vue')),
-  asub:       defineAsyncComponent(() => import('./admin/SubscriberDetailView.vue')),
-  home:       defineAsyncComponent(() => import('./employee/HomeView.vue')),
-  tasks:      defineAsyncComponent(() => import('./employee/TasksView.vue')),
-  inv:        defineAsyncComponent(() => import('./employee/InventoryView.vue')),
-  money:      defineAsyncComponent(() => import('./employee/MoneyView.vue')),
-  leave:      defineAsyncComponent(() => import('./employee/LeaveView.vue')),
-  history:    defineAsyncComponent(() => import('./employee/HistoryView.vue')),
-  me:         defineAsyncComponent(() => import('./employee/ProfileView.vue')),
-  bb:         defineAsyncComponent(() => import('./broadband/BbSubView.vue')),
-}
 
 const ADMIN_NAV = [
   { type: 'group', label: 'المتابعة اليومية' },
@@ -339,12 +302,15 @@ const searchResults = computed(() => {
   return flatNav.value.filter(item => item.label.includes(q))
 })
 
-const activeKey = ref('')
+// Map detail route names back to their list key for active-nav highlight
+const activeKey = computed(() => {
+  const name = route.name
+  return DETAIL_TO_LIST[name] || name || ''
+})
 
 function go(key) {
-  activeKey.value = key
   navSearch.value = ''
-  window.history.replaceState(null, '', '#/' + key)
+  router.push({ name: key })
   // Auto-expand group containing this key
   if (collapsedGroups.value.size) {
     for (const group of groupedNav.value) {
@@ -359,23 +325,6 @@ function go(key) {
       }
     }
   }
-}
-
-function initFromHash() {
-  const hash = window.location.hash.slice(2).split('?')[0]
-  const allKeys = Object.keys(VIEWS)
-  const first = flatNav.value[0]?.key || (auth.isAdmin ? 'dash' : 'home')
-  activeKey.value = allKeys.includes(hash) ? hash : first
-}
-initFromHash()
-window.addEventListener('hashchange', initFromHash)
-
-const currentView = computed(() => VIEWS[activeKey.value] || (auth.isAdmin ? VIEWS.dash : VIEWS.home))
-
-const reload = () => {
-  const k = activeKey.value
-  activeKey.value = ''
-  setTimeout(() => { activeKey.value = k }, 10)
 }
 </script>
 

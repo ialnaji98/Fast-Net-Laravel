@@ -62,13 +62,12 @@
 </template>
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { toast, fail } from '../../composables/toast'
-import { useNavStore } from '../../stores/nav'
 
-const emit = defineEmits(['navigate'])
-const nav = useNavStore()
+const router = useRouter()
 const { api } = useApi()
 const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const roles = ref([]); const depts = ref([])
@@ -80,8 +79,7 @@ const hasFilters = computed(() => q.value || filterRole.value || filterDept.valu
 function clearFilters() { q.value = ''; filterRole.value = ''; filterDept.value = ''; filterActive.value = ''; load() }
 
 function openDetail(e) {
-  nav.empId = e.id
-  emit('navigate', 'emp')
+  router.push({ name: 'emp', params: { id: e.id } })
 }
 
 async function load() {

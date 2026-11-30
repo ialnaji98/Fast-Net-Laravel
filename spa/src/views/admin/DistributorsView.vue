@@ -7,7 +7,7 @@
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else-if="!rows.length" class="empty-state">لا يوجد موزعون</div>
     <div v-else class="list">
-      <div v-for="d in rows" :key="d.id" class="list-row clickable" @click="$emit('navigate','dist')">
+      <div v-for="d in rows" :key="d.id" class="list-row clickable" @click="router.push({name:'dist'})">
         <div class="list-info">
           <b>{{ d.name }}</b>
           <small>{{ d.phone }}{{ d.sheet_price > 0 ? ` · ورقة ₪${fMoney(d.sheet_price)}` : '' }}</small>
@@ -36,12 +36,13 @@
 </template>
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { fMoney } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
-defineEmits(['navigate'])
+const router = useRouter()
 const { api } = useApi()
 const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const showAdd = ref(false)

@@ -2,7 +2,7 @@
   <div class="page">
     <!-- Header -->
     <div class="page-hd" style="gap:10px;flex-wrap:wrap">
-      <button class="btn sm" @click="$emit('navigate','abb')" v-html="icon('arrow-right',16)" />
+      <button class="btn sm" @click="router.push({name:'abb'})" v-html="icon('arrow-right',16)" />
       <h2 style="flex:1;min-width:0">{{ sub?.name || 'تفاصيل المشترك' }}</h2>
       <template v-if="sub">
         <button class="btn sm" @click="openEdit" v-html="icon('edit',16)" />
@@ -248,15 +248,15 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
-import { useNavStore } from '../../stores/nav'
 import { icon } from '../../composables/icons'
 import { fMoney, fDay } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
-const emit = defineEmits(['navigate'])
+const route  = useRoute()
+const router = useRouter()
 const { api } = useApi()
-const nav = useNavStore()
 
 const loading      = ref(false)
 const saving       = ref(false)
@@ -271,7 +271,7 @@ const showPass     = ref({ bb: false, router: false, wifi: false })
 const editForm     = ref({})
 const payForm      = ref({ amount: 0, months: 1, paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '' })
 
-const subId = computed(() => nav.bbSubId)
+const subId = computed(() => Number(route.params.id) || null)
 const today = new Date().toISOString().slice(0, 10)
 
 const expiryClass = computed(() => {
@@ -345,8 +345,7 @@ async function del() {
   try {
     await api(`/admin/broadband/${subId.value}`, { method:'DELETE' })
     toast('تم الحذف')
-    nav.bbSubId = null
-    emit('navigate', 'abb')
+    router.push({ name: 'abb' })
   } catch(e) { fail(e) }
 }
 
@@ -375,7 +374,7 @@ async function delPayment(p) {
   try { await api(`/admin/broadband-payments/${p.id}`, { method:'DELETE' }); load() } catch(e) { fail(e) }
 }
 
-watch(subId, (id) => { if (id) { tab.value = 'info'; showPass.value = {bb:false,router:false,wifi:false}; load() } }, { immediate: true })
+watch(subId, (id) => { if (id) { tab.value = 'info'; showPass.value = {bb:false,router:false,wifi:false}; load() } else { router.push({name:'abb'}) } }, { immediate: true })
 
 loadPackages()
 loadPayAccounts()

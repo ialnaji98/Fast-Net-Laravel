@@ -137,15 +137,14 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
-import { useNavStore } from '../../stores/nav'
 import { icon } from '../../composables/icons'
 import { fMoney, fDay } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
-const emit = defineEmits(['navigate'])
+const router = useRouter()
 const { api } = useApi()
-const nav = useNavStore()
 
 const loading  = ref(true)
 const saving   = ref(false)
@@ -216,8 +215,7 @@ function openAdd() {
 }
 
 function openDetail(s) {
-  nav.bbSubId = s.id
-  emit('navigate', 'bb')
+  router.push({ name: 'bb', params: { id: s.id } })
 }
 
 async function add() {

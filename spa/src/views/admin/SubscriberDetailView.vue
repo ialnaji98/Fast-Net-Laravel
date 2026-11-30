@@ -1,7 +1,7 @@
 <template>
   <div class="page">
     <div class="page-hd" style="gap:10px;flex-wrap:wrap">
-      <button class="btn sm" @click="$emit('navigate','asubs')" v-html="icon('arrow-right',16)" />
+      <button class="btn sm" @click="router.push({name:'asubs'})" v-html="icon('arrow-right',16)" />
       <h2 style="flex:1;min-width:0">{{ sub?.name || 'تفاصيل المشترك' }}</h2>
       <template v-if="sub">
         <button class="btn sm" @click="openEdit" v-html="icon('edit',16)" />
@@ -185,15 +185,15 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
-import { useNavStore } from '../../stores/nav'
 import { icon } from '../../composables/icons'
 import { fDay, fMoney } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
-const emit = defineEmits(['navigate'])
+const route  = useRoute()
+const router = useRouter()
 const { api } = useApi()
-const nav = useNavStore()
 
 const loading        = ref(false)
 const saving         = ref(false)
@@ -208,7 +208,7 @@ const showWifiPw     = ref(false)
 const editForm       = ref({})
 const payForm        = ref({ amount: 0, day: new Date().toISOString().slice(0,10), note: '' })
 
-const subId = computed(() => nav.subId)
+const subId = computed(() => Number(route.params.id) || null)
 const today = new Date().toISOString().slice(0, 10)
 
 async function load() {
@@ -269,8 +269,7 @@ async function del() {
   try {
     await api(`/admin/subscribers/${subId.value}`, { method:'DELETE' })
     toast('تم الحذف')
-    nav.subId = null
-    emit('navigate', 'asubs')
+    router.push({ name: 'asubs' })
   } catch (e) { fail(e) }
 }
 
@@ -294,7 +293,7 @@ async function delPayment(p) {
   } catch (e) { fail(e) }
 }
 
-watch(subId, (v) => { if (v) load() }, { immediate: true })
+watch(subId, (v) => { if (v) load(); else router.push({ name: 'asubs' }) }, { immediate: true })
 </script>
 
 <style scoped>

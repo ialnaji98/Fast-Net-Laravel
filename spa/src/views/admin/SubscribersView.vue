@@ -69,14 +69,13 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
-import { useNavStore } from '../../stores/nav'
 import { icon } from '../../composables/icons'
 import { toast, fail } from '../../composables/toast'
 
-const emit = defineEmits(['navigate'])
+const router = useRouter()
 const { api } = useApi()
-const nav = useNavStore()
 const loading = ref(true); const saving = ref(false)
 const tab = ref('active'); const q = ref(''); const rows = ref([])
 const showAdd = ref(false)
@@ -85,8 +84,7 @@ const emptyForm = () => ({ name:'', phone:'', address:'', device_type:'', ip_add
 const form = ref(emptyForm())
 
 function open(s) {
-  nav.subId = s.id
-  emit('navigate', 'asub')
+  router.push({ name: 'asub', params: { id: s.id } })
 }
 
 async function openAdd() {
@@ -115,8 +113,7 @@ async function add() {
     toast('تم الإضافة')
     showAdd.value = false
     form.value = emptyForm()
-    nav.subId = r.id
-    emit('navigate', 'asub')
+    router.push({ name: 'asub', params: { id: r.id } })
   } catch (e) { fail(e) } finally { saving.value = false }
 }
 

@@ -2,7 +2,7 @@
   <div class="page">
     <!-- Header -->
     <div class="page-hd" style="gap:10px;flex-wrap:wrap">
-      <button class="btn sm" @click="$emit('navigate','emps')" v-html="icon('arrow-right',16)" />
+      <button class="btn sm" @click="router.push({name:'emps'})" v-html="icon('arrow-right',16)" />
       <h2 style="flex:1;min-width:0">{{ emp?.name || 'بيانات الموظف' }}</h2>
       <template v-if="emp">
         <button class="btn sm" @click="openEdit" v-html="icon('edit',16)" />
@@ -299,18 +299,17 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
-import { useNavStore } from '../../stores/nav'
 import { icon } from '../../composables/icons'
 import { fTime, fDay, fDur, fNum, fMoney, fMonth, PAYOUT } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
-defineEmits(['navigate'])
-
+const route  = useRoute()
+const router = useRouter()
 const { api } = useApi()
-const nav     = useNavStore()
-const empId   = computed(() => nav.empId)
+const empId   = computed(() => Number(route.params.id) || null)
 
 const loading        = ref(false)
 const saving         = ref(false)
@@ -520,7 +519,7 @@ const leaveTypeLabel  = t => ({ annual:'سنوية', sick:'مرضية', emergenc
 const leaveStatusCls  = s => ({ pending:'orange', approved:'green', rejected:'red' }[s] || 'grey')
 const leaveStatusLabel = s => ({ pending:'قيد الانتظار', approved:'مقبولة', rejected:'مرفوضة' }[s] || s)
 
-onMounted(load)
+watch(empId, (v) => { if (v) load(); else router.push({ name: 'emps' }) }, { immediate: true })
 </script>
 
 <style scoped>
