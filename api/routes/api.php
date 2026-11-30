@@ -208,6 +208,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/subscriber-payments/{id}', [SubscriberController::class, 'destroyPayment']);
 
         // Broadband
+        Route::get('/broadband/packages',          [BroadbandController::class, 'packages']);
         Route::get('/broadband',                   [BroadbandController::class, 'index']);
         Route::post('/broadband',                  [BroadbandController::class, 'store']);
         Route::get('/broadband/{id}',              [BroadbandController::class, 'show']);

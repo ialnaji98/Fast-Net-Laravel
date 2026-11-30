@@ -162,6 +162,11 @@
       </div>
     </template>
 
+    <!-- Packages datalist -->
+    <datalist id="bb-packages-list-edit">
+      <option v-for="p in packages" :key="p" :value="p" />
+    </datalist>
+
     <!-- Edit modal -->
     <div v-if="showEdit" class="modal-wrap in" @click.self="showEdit=false">
       <div class="modal" style="max-width:520px">
@@ -174,7 +179,9 @@
           <div class="form cols">
             <label>الاسم<input v-model="editForm.name" required /></label>
             <label>رقم الجوال<input v-model="editForm.phone" inputmode="tel" /></label>
-            <label>الباقة<input v-model="editForm.package" /></label>
+            <label>الباقة
+              <input v-model="editForm.package" list="bb-packages-list-edit" autocomplete="off" />
+            </label>
             <label>الرسوم الشهرية (₪)<input v-model.number="editForm.price" type="number" min="0" /></label>
             <label>تاريخ الاشتراك<input v-model="editForm.start_date" type="date" /></label>
             <label>تاريخ الانتهاء<input v-model="editForm.expires_on" type="date" /></label>
@@ -254,6 +261,7 @@ const loading      = ref(false)
 const saving       = ref(false)
 const sub          = ref(null)
 const payments     = ref([])
+const packages     = ref([])
 const tab          = ref('info')
 const showEdit     = ref(false)
 const showPayModal = ref(false)
@@ -286,6 +294,11 @@ async function load() {
     sub.value      = r.subscriber
     payments.value = r.payments || []
   } catch(e) { fail(e) } finally { loading.value = false }
+}
+
+async function loadPackages() {
+  try { packages.value = (await api('/admin/broadband/packages')).packages || [] }
+  catch(e) { /* silent */ }
 }
 
 function openEdit() {
@@ -344,6 +357,8 @@ async function delPayment(p) {
 }
 
 watch(subId, (id) => { if (id) { tab.value = 'info'; showPass.value = {bb:false,router:false,wifi:false}; load() } }, { immediate: true })
+
+loadPackages()
 </script>
 
 <style scoped>

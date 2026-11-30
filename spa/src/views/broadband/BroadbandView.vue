@@ -49,6 +49,11 @@
       </div>
     </div>
 
+    <!-- Packages datalist -->
+    <datalist id="bb-packages-list">
+      <option v-for="p in packages" :key="p" :value="p" />
+    </datalist>
+
     <!-- Add modal -->
     <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
       <div class="modal" style="max-width:520px">
@@ -61,7 +66,9 @@
           <div class="form cols">
             <label>الاسم<input v-model="form.name" required /></label>
             <label>رقم الجوال<input v-model="form.phone" inputmode="tel" /></label>
-            <label>الباقة<input v-model="form.package" /></label>
+            <label>الباقة
+              <input v-model="form.package" list="bb-packages-list" autocomplete="off" />
+            </label>
             <label>الرسوم الشهرية (₪)<input v-model.number="form.price" type="number" min="0" /></label>
             <label>تاريخ الاشتراك<input v-model="form.start_date" type="date" /></label>
             <label>تاريخ الانتهاء<input v-model="form.expires_on" type="date" /></label>
@@ -124,13 +131,14 @@ const emit = defineEmits(['navigate'])
 const { api } = useApi()
 const nav = useNavStore()
 
-const loading = ref(true)
-const saving  = ref(false)
-const q       = ref('')
-const kind    = ref('')
-const rows    = ref([])
-const devices = ref([])
-const showAdd = ref(false)
+const loading  = ref(true)
+const saving   = ref(false)
+const q        = ref('')
+const kind     = ref('')
+const rows     = ref([])
+const devices  = ref([])
+const packages = ref([])
+const showAdd  = ref(false)
 
 const today = new Date().toISOString().slice(0, 10)
 const emptyForm = () => ({
@@ -169,6 +177,11 @@ async function loadDevices() {
   catch(e) { /* silent */ }
 }
 
+async function loadPackages() {
+  try { packages.value = (await api('/admin/broadband/packages')).packages || [] }
+  catch(e) { /* silent */ }
+}
+
 function openAdd() {
   form.value = emptyForm()
   showAdd.value = true
@@ -189,7 +202,7 @@ async function add() {
   } catch(e) { fail(e) } finally { saving.value = false }
 }
 
-onMounted(() => { load(); loadDevices() })
+onMounted(() => { load(); loadDevices(); loadPackages() })
 </script>
 
 <style scoped>

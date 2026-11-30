@@ -9,6 +9,17 @@ use Illuminate\Support\Facades\DB;
 
 class BroadbandController extends BaseApiController
 {
+    // GET /api/admin/broadband/packages
+    public function packages()
+    {
+        $this->requireAdmin();
+        $list = DB::table('bb_subscribers')
+            ->whereNotNull('package')->where('package', '!=', '')
+            ->distinct()->orderBy('package')
+            ->pluck('package');
+        return response()->json(['packages' => $list]);
+    }
+
     // GET /api/admin/broadband?kind=&q=
     public function index(Request $request, BroadbandFilter $filter)
     {
