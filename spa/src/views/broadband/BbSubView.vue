@@ -150,7 +150,7 @@
           <div v-for="p in payments" :key="p.id" class="list-row">
             <div class="list-info">
               <b>{{ fMoney(p.amount) }}</b>
-              <small>{{ fDay(p.day) }} · {{ p.months }} شهر · {{ methodLabel(p.method) }}{{ p.pay_account_name ? ' · ' + p.pay_account_name : '' }}</small>
+              <small>{{ fDay(p.day) }} · {{ p.months }} شهر · {{ paymentLabel(p) }}</small>
             </div>
             <div style="text-align:left;font-size:12px;color:var(--muted)">
               <div>{{ fDay(p.prev_expires) }}</div>
@@ -227,21 +227,14 @@
             <label>المبلغ (₪)<input v-model.number="payForm.amount" type="number" min="0.01" step="0.01" /></label>
             <label>عدد الأشهر<input v-model.number="payForm.months" type="number" min="1" max="24" /></label>
             <label>طريقة الدفع
-              <select v-model="payForm.method">
-                <option value="cash">نقد</option>
-                <option value="bank">بنك</option>
-                <option value="jawwal">جوال</option>
-              </select>
-            </label>
-            <label>تاريخ الدفعة<input v-model="payForm.day" type="date" /></label>
-            <label class="span2">الحساب المحوَّل إليه
-              <select v-model="payForm.pay_account_id">
-                <option :value="null">— بدون تحديد —</option>
+              <select v-model="payForm.paySelector">
+                <option value="cash">نقداً</option>
                 <option v-for="a in payAccounts" :key="a.id" :value="a.id">
                   {{ a.name }}{{ a.bank ? ' · ' + a.bank : '' }}
                 </option>
               </select>
             </label>
+            <label>تاريخ الدفعة<input v-model="payForm.day" type="date" /></label>
             <label class="span2">ملاحظة<input v-model="payForm.note" /></label>
           </div>
         </div>
@@ -276,7 +269,7 @@ const showEdit     = ref(false)
 const showPayModal = ref(false)
 const showPass     = ref({ bb: false, router: false, wifi: false })
 const editForm     = ref({})
-const payForm      = ref({ amount: 0, months: 1, method: 'cash', day: new Date().toISOString().slice(0,10), note: '', pay_account_id: null })
+const payForm      = ref({ amount: 0, months: 1, paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '' })
 
 const subId = computed(() => nav.bbSubId)
 const today = new Date().toISOString().slice(0, 10)
@@ -289,7 +282,10 @@ const expiryClass = computed(() => {
   return 'green'
 })
 
-function methodLabel(m) { return { cash:'نقد', bank:'بنك', jawwal:'جوال' }[m] || m }
+function paymentLabel(p) {
+  if (p.pay_account_name) return p.pay_account_name
+  return { cash:'نقداً', bank:'بنك', jawwal:'جوال', transfer:'حوالة' }[p.method] || p.method || ''
+}
 
 async function copy(val) {
   try { await navigator.clipboard.writeText(val); toast('تم النسخ') } catch {}
@@ -323,7 +319,7 @@ function openEdit() {
 }
 
 function openPay() {
-  payForm.value = { amount: sub.value?.price || 0, months: 1, method: 'cash', day: today, note: '', pay_account_id: null }
+  payForm.value = { amount: sub.value?.price || 0, months: 1, paySelector: 'cash', day: today, note: '' }
   showPayModal.value = true
 }
 
@@ -358,7 +354,16 @@ async function addPayment() {
   if (!payForm.value.amount) return
   saving.value = true
   try {
-    await api(`/admin/broadband/${subId.value}/payments`, { method:'POST', data: payForm.value })
+    const sel = payForm.value.paySelector
+    const data = {
+      amount:         payForm.value.amount,
+      months:         payForm.value.months,
+      day:            payForm.value.day,
+      note:           payForm.value.note,
+      method:         sel === 'cash' ? 'cash' : 'transfer',
+      pay_account_id: sel === 'cash' ? null : sel,
+    }
+    await api(`/admin/broadband/${subId.value}/payments`, { method:'POST', data })
     toast('تم تسجيل الدفعة')
     showPayModal.value = false
     load()
