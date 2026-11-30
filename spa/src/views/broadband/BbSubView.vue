@@ -230,7 +230,7 @@
               <select v-model="payForm.paySelector">
                 <option value="cash">نقداً</option>
                 <option v-for="a in payAccounts" :key="a.id" :value="a.id">
-                  {{ a.name }}{{ a.bank ? ' · ' + a.bank : '' }}
+                  {{ a.name }}{{ a.bank ? ' - ' + a.bank : '' }}
                 </option>
               </select>
             </label>
