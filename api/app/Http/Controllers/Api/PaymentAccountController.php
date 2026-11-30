@@ -33,6 +33,8 @@ class PaymentAccountController extends BaseApiController
             'type'           => $this->str($request->type ?? 'jawwal'),
             'account_number' => $this->str($request->account_number ?? ''),
             'holder_name'    => $this->str($request->holder_name ?? ''),
+            'bank'           => $this->str($request->bank ?? ''),
+            'account_type'   => $this->str($request->account_type ?? ''),
             'notes'          => $this->str($request->notes ?? ''),
             'created_at'     => D::now(),
         ]);
@@ -43,7 +45,7 @@ class PaymentAccountController extends BaseApiController
     {
         $this->requirePerm('finance', 'edit');
         $data = [];
-        foreach (['name','type','account_number','holder_name','notes'] as $f) {
+        foreach (['name','type','account_number','holder_name','bank','account_type','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
         }
         DB::table('payment_accounts')->where('id', $id)->update($data);
