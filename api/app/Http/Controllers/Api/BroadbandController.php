@@ -41,7 +41,11 @@ class BroadbandController extends BaseApiController
                   ->select('s.*', 'nd.name as device_name')
                   ->where('s.id', $id)->first();
         if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
-        $payments = DB::table('bb_payments')->where('subscriber_id', $id)->orderByDesc('day')->get();
+        $payments = DB::table('bb_payments as p')
+            ->leftJoin('payment_accounts as pa', 'pa.id', '=', 'p.pay_account_id')
+            ->select('p.*', 'pa.name as pay_account_name')
+            ->where('p.subscriber_id', $id)
+            ->orderByDesc('p.day')->get();
         return response()->json(['subscriber' => $sub, 'payments' => $payments]);
     }
 
@@ -113,16 +117,17 @@ class BroadbandController extends BaseApiController
         $newExp = D::addMonths($curExp, $months);
 
         $pid = DB::table('bb_payments')->insertGetId([
-            'subscriber_id' => $id,
-            'amount'        => $this->num($request->amount),
-            'method'        => $this->str($request->method ?? 'cash'),
-            'months'        => $months,
-            'period'        => $this->str($request->period ?? ($sub->period ?? 'month')),
-            'prev_expires'  => $curExp,
-            'new_expires'   => $newExp,
-            'day'           => $this->str($request->day ?? $nowDay),
-            'note'          => $this->str($request->note ?? ''),
-            'created_at'    => D::now(),
+            'subscriber_id'  => $id,
+            'amount'         => $this->num($request->amount),
+            'method'         => $this->str($request->method ?? 'cash'),
+            'months'         => $months,
+            'period'         => $this->str($request->period ?? ($sub->period ?? 'month')),
+            'prev_expires'   => $curExp,
+            'new_expires'    => $newExp,
+            'day'            => $this->str($request->day ?? $nowDay),
+            'note'           => $this->str($request->note ?? ''),
+            'pay_account_id' => $request->pay_account_id ? (int)$request->pay_account_id : null,
+            'created_at'     => D::now(),
         ]);
 
         DB::table('bb_subscribers')->where('id', $id)->update(['expires_on' => $newExp]);

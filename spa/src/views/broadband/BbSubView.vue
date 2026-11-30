@@ -150,7 +150,7 @@
           <div v-for="p in payments" :key="p.id" class="list-row">
             <div class="list-info">
               <b>{{ fMoney(p.amount) }}</b>
-              <small>{{ fDay(p.day) }} · {{ p.months }} شهر · {{ methodLabel(p.method) }}</small>
+              <small>{{ fDay(p.day) }} · {{ p.months }} شهر · {{ methodLabel(p.method) }}{{ p.pay_account_name ? ' · ' + p.pay_account_name : '' }}</small>
             </div>
             <div style="text-align:left;font-size:12px;color:var(--muted)">
               <div>{{ fDay(p.prev_expires) }}</div>
@@ -234,6 +234,14 @@
               </select>
             </label>
             <label>تاريخ الدفعة<input v-model="payForm.day" type="date" /></label>
+            <label class="span2">الحساب المحوَّل إليه
+              <select v-model="payForm.pay_account_id">
+                <option :value="null">— بدون تحديد —</option>
+                <option v-for="a in payAccounts" :key="a.id" :value="a.id">
+                  {{ a.name }}{{ a.bank ? ' · ' + a.bank : '' }}
+                </option>
+              </select>
+            </label>
             <label class="span2">ملاحظة<input v-model="payForm.note" /></label>
           </div>
         </div>
@@ -262,12 +270,13 @@ const saving       = ref(false)
 const sub          = ref(null)
 const payments     = ref([])
 const packages     = ref([])
+const payAccounts  = ref([])
 const tab          = ref('info')
 const showEdit     = ref(false)
 const showPayModal = ref(false)
 const showPass     = ref({ bb: false, router: false, wifi: false })
 const editForm     = ref({})
-const payForm      = ref({ amount: 0, months: 1, method: 'cash', day: new Date().toISOString().slice(0,10), note: '' })
+const payForm      = ref({ amount: 0, months: 1, method: 'cash', day: new Date().toISOString().slice(0,10), note: '', pay_account_id: null })
 
 const subId = computed(() => nav.bbSubId)
 const today = new Date().toISOString().slice(0, 10)
@@ -301,6 +310,11 @@ async function loadPackages() {
   catch(e) { /* silent */ }
 }
 
+async function loadPayAccounts() {
+  try { payAccounts.value = ((await api('/admin/pay-accounts')).rows || []).filter(a => a.active) }
+  catch(e) { /* silent */ }
+}
+
 function openEdit() {
   editForm.value = { ...sub.value }
   if (editForm.value.start_date?.length > 10) editForm.value.start_date = editForm.value.start_date.slice(0,10)
@@ -309,7 +323,7 @@ function openEdit() {
 }
 
 function openPay() {
-  payForm.value = { amount: sub.value?.price || 0, months: 1, method: 'cash', day: today, note: '' }
+  payForm.value = { amount: sub.value?.price || 0, months: 1, method: 'cash', day: today, note: '', pay_account_id: null }
   showPayModal.value = true
 }
 
@@ -359,6 +373,7 @@ async function delPayment(p) {
 watch(subId, (id) => { if (id) { tab.value = 'info'; showPass.value = {bb:false,router:false,wifi:false}; load() } }, { immediate: true })
 
 loadPackages()
+loadPayAccounts()
 </script>
 
 <style scoped>
