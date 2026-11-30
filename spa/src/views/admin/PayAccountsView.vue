@@ -184,9 +184,6 @@ onMounted(load)
 
 .pay-card-actions { display:flex; gap:8px; padding-top:4px; border-top:1px solid var(--line) }
 
-.btn.danger { color:var(--danger,#dc2626); border-color:var(--danger,#dc2626) }
-.btn.danger:hover { background:color-mix(in srgb,var(--danger,#dc2626) 8%,transparent) }
-
 .req { color:var(--danger,#dc2626) }
 
 /* form */
