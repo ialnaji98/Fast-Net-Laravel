@@ -97,7 +97,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/leaves/{id}', [LeaveController::class, 'destroy']);
 
     // SMS
-    Route::post('/sms/send', [SmsController::class, 'send']);
+    Route::post('/sms/send',         [SmsController::class, 'send']);
+    Route::get('/sms/balance',       [SmsController::class, 'balance']);
+    Route::get('/sms/history',       [SmsController::class, 'history']);
+    Route::get('/sms/group-count',   [SmsController::class, 'groupCount']);
 
     // Admin routes
     Route::prefix('admin')->group(function () {
