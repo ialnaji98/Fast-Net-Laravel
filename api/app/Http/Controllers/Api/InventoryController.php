@@ -80,7 +80,7 @@ class InventoryController extends BaseApiController
     // GET /api/admin/inventory
     public function index()
     {
-        $this->requireAdmin();
+        $this->requirePerm('inventory', 'view');
         $rows = DB::table('inventory_items')->orderBy('name')->get();
         return response()->json(['rows' => $rows]);
     }
@@ -88,7 +88,7 @@ class InventoryController extends BaseApiController
     // POST /api/admin/inventory
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('inventory', 'add');
         $request->validate(['name' => 'required|string|max:200']);
         $id = DB::table('inventory_items')->insertGetId([
             'name'         => $this->str($request->name),
@@ -106,7 +106,7 @@ class InventoryController extends BaseApiController
     // PUT /api/admin/inventory/:id
     public function update(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('inventory', 'edit');
         $data = [];
         foreach (['name','category','unit','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
@@ -120,7 +120,7 @@ class InventoryController extends BaseApiController
     // POST /api/admin/inventory/:id/restock
     public function restock(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('inventory', 'add');
         $request->validate(['qty' => 'required|integer|min:1']);
         DB::table('inventory_items')->where('id', $id)->increment('qty_in_stock', (int)$request->qty);
         return response()->json(['ok' => true]);
@@ -129,7 +129,7 @@ class InventoryController extends BaseApiController
     // DELETE /api/admin/inventory/:id
     public function destroy(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('inventory', 'delete');
         $item = DB::table('inventory_items')->where('id', $id)->first();
         if (!$item) return response()->json(['error' => 'غير موجود.'], 404);
 
@@ -145,7 +145,7 @@ class InventoryController extends BaseApiController
     // GET /api/admin/inventory/withdrawals
     public function withdrawals()
     {
-        $this->requireAdmin();
+        $this->requirePerm('inventory', 'view');
         $rows = DB::table('inventory_withdrawals as iw')
             ->join('inventory_items as ii', 'ii.id', '=', 'iw.item_id')
             ->join('users as u', 'u.id', '=', 'iw.user_id')
@@ -158,7 +158,7 @@ class InventoryController extends BaseApiController
     // DELETE /api/admin/inventory/withdrawals/:id
     public function destroyWithdrawal(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('inventory', 'delete');
         $row = DB::table('inventory_withdrawals')->where('id', $id)->first();
         if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
 

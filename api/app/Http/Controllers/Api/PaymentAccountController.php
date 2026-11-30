@@ -10,13 +10,13 @@ class PaymentAccountController extends BaseApiController
 {
     public function index()
     {
-        $this->requireAdmin();
+        $this->requirePerm('finance', 'view');
         return response()->json(['rows' => DB::table('payment_accounts')->orderBy('name')->get()]);
     }
 
     public function transactions(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('finance', 'view');
         $rows = DB::table('payment_account_transactions')
             ->where('account_id', $id)
             ->orderByDesc('day')
@@ -26,7 +26,7 @@ class PaymentAccountController extends BaseApiController
 
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('finance', 'add');
         $request->validate(['name' => 'required|string|max:200']);
         $id = DB::table('payment_accounts')->insertGetId([
             'name'           => $this->str($request->name),
@@ -41,7 +41,7 @@ class PaymentAccountController extends BaseApiController
 
     public function update(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('finance', 'edit');
         $data = [];
         foreach (['name','type','account_number','holder_name','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
@@ -52,7 +52,7 @@ class PaymentAccountController extends BaseApiController
 
     public function destroy(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('finance', 'delete');
         DB::table('payment_accounts')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

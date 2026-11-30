@@ -10,13 +10,13 @@ class CardCategoryController extends BaseApiController
 {
     public function index()
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'view');
         return response()->json(['rows' => DB::table('card_categories')->orderBy('id')->get()]);
     }
 
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'add');
         $request->validate(['name' => 'required|string|max:200']);
         $id = DB::table('card_categories')->insertGetId([
             'name'       => $this->str($request->name),
@@ -31,7 +31,7 @@ class CardCategoryController extends BaseApiController
 
     public function update(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'edit');
         $data = [];
         if ($request->has('name'))          $data['name']          = $this->str($request->name);
         if ($request->has('price'))         $data['price']         = $this->num($request->price);
@@ -48,7 +48,7 @@ class CardCategoryController extends BaseApiController
 
     public function destroy(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'delete');
         DB::table('card_categories')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

@@ -11,7 +11,7 @@ class SubscriberController extends BaseApiController
 {
     public function index(Request $request, SubscriberFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('subscribers', 'view');
         $q = DB::table('subscribers as s')
                ->leftJoin('network_devices as nd', 'nd.id', '=', 's.network_device_id')
                ->select('s.*', 'nd.name as device_name');
@@ -23,7 +23,7 @@ class SubscriberController extends BaseApiController
 
     public function show(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('subscribers', 'view');
         $sub = DB::table('subscribers as s')
                   ->leftJoin('network_devices as nd', 'nd.id', '=', 's.network_device_id')
                   ->select('s.*', 'nd.name as device_name')
@@ -35,7 +35,7 @@ class SubscriberController extends BaseApiController
 
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('subscribers', 'add');
         $request->validate(['name' => 'required|string|max:200']);
         $id = DB::table('subscribers')->insertGetId([
             'name'             => $this->str($request->name),
@@ -63,7 +63,7 @@ class SubscriberController extends BaseApiController
 
     public function update(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('subscribers', 'edit');
         $data = [];
         foreach (['name','phone','address','device_type','ip_address','router_username','router_password','wifi_ssid','wifi_password','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
@@ -76,7 +76,7 @@ class SubscriberController extends BaseApiController
 
     public function destroy(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('subscribers', 'delete');
         DB::table('subscriber_payments')->where('subscriber_id', $id)->delete();
         DB::table('subscribers')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
@@ -84,7 +84,7 @@ class SubscriberController extends BaseApiController
 
     public function storePayment(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('subscribers', 'add');
         $request->validate(['amount' => 'required|numeric|min:0.01']);
         $pid = DB::table('subscriber_payments')->insertGetId([
             'subscriber_id' => $id,
@@ -98,7 +98,7 @@ class SubscriberController extends BaseApiController
 
     public function destroyPayment(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('subscribers', 'delete');
         DB::table('subscriber_payments')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

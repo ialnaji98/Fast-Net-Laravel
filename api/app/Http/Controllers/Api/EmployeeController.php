@@ -14,7 +14,7 @@ class EmployeeController extends BaseApiController
     // GET /api/admin/employees
     public function index(Request $request, EmployeeFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'view');
         $today = D::today();
 
         $q = DB::table('users as u')
@@ -54,7 +54,7 @@ class EmployeeController extends BaseApiController
     // GET /api/admin/employees/:id
     public function show(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'view');
 
         $user = DB::table('users as u')
             ->leftJoin('departments as d', 'd.id', '=', 'u.department_id')
@@ -127,7 +127,7 @@ class EmployeeController extends BaseApiController
     // POST /api/admin/employees
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'add');
         $request->validate([
             'name'     => 'required|string|max:200',
             'phone'    => 'required|string|max:30',
@@ -169,7 +169,7 @@ class EmployeeController extends BaseApiController
     // PUT /api/admin/employees/:id
     public function update(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'edit');
         $user = DB::table('users')->where('id', $id)->first();
         if (!$user) return response()->json(['error' => 'غير موجود.'], 404);
 
@@ -219,7 +219,7 @@ class EmployeeController extends BaseApiController
     // POST /api/admin/employees/:id/avatar
     public function updateAvatar(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'edit');
         if (!DB::table('users')->where('id', $id)->exists()) {
             return response()->json(['error' => 'غير موجود.'], 404);
         }
@@ -242,7 +242,7 @@ class EmployeeController extends BaseApiController
     // POST /api/admin/employees/:id/active
     public function setActive(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'edit');
         $active = (bool)($request->active ?? true);
         DB::table('users')->where('id', $id)->update(['active' => $active ? 1 : 0]);
         return response()->json(['ok' => true]);
@@ -251,7 +251,7 @@ class EmployeeController extends BaseApiController
     // GET /api/admin/departments
     public function departments()
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'view');
         $rows = DB::table('departments')->orderBy('name')->get();
         return response()->json(['rows' => $rows]);
     }
@@ -259,7 +259,7 @@ class EmployeeController extends BaseApiController
     // GET /api/admin/employees/:id/shifts
     public function getShifts(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'view');
         $shifts = DB::table('employee_shifts')
             ->where('user_id', $id)
             ->orderBy('day')
@@ -270,7 +270,7 @@ class EmployeeController extends BaseApiController
     // POST /api/admin/employees/:id/shifts
     public function saveShifts(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'edit');
         if (!DB::table('users')->where('id', $id)->exists()) {
             return response()->json(['error' => 'غير موجود.'], 404);
         }
@@ -299,7 +299,7 @@ class EmployeeController extends BaseApiController
     // POST /api/admin/departments
     public function storeDept(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'add');
         $request->validate(['name' => 'required|string|max:200']);
         $id = DB::table('departments')->insertGetId([
             'name'       => $this->str($request->name),
@@ -312,7 +312,7 @@ class EmployeeController extends BaseApiController
     // PUT /api/admin/departments/:id
     public function updateDept(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'edit');
         $data = [];
         if ($request->has('name'))  $data['name']  = $this->str($request->name);
         if ($request->has('color')) $data['color'] = $this->str($request->color);
@@ -323,7 +323,7 @@ class EmployeeController extends BaseApiController
     // DELETE /api/admin/departments/:id
     public function destroyDept(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('employees', 'delete');
         if (DB::table('users')->where('department_id', $id)->exists()) {
             return response()->json(['error' => 'القسم يحتوي على موظفين.'], 422);
         }

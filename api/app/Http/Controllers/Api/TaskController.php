@@ -95,7 +95,7 @@ class TaskController extends BaseApiController
     // GET /api/admin/tasks?status=&user=&extra=
     public function index(Request $request, TaskFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('tasks', 'view');
         $q = DB::table('tasks as t')
             ->join('users as u', 'u.id', '=', 't.user_id')
             ->select('t.*', 'u.name', 'u.job_title');
@@ -108,7 +108,7 @@ class TaskController extends BaseApiController
     // POST /api/admin/tasks
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('tasks', 'add');
         $request->validate(['title' => 'required|string|max:300']);
 
         $userIds = [];
@@ -148,7 +148,7 @@ class TaskController extends BaseApiController
     // POST /api/admin/tasks/close-all
     public function closeAll(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('tasks', 'edit');
         $q = DB::table('tasks')->where('status', 'submitted');
         if ($request->query('user_id')) $q->where('user_id', (int)$request->query('user_id'));
 
@@ -166,7 +166,7 @@ class TaskController extends BaseApiController
     // POST /api/admin/tasks/:id/close
     public function close(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('tasks', 'edit');
         $task = DB::table('tasks')->where('id', $id)->first();
         DB::table('tasks')->where('id', $id)->update([
             'status'    => 'closed',
@@ -184,7 +184,7 @@ class TaskController extends BaseApiController
     // POST /api/admin/tasks/:id/reopen
     public function reopen(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('tasks', 'edit');
         $task = DB::table('tasks')->where('id', $id)->first();
         DB::table('tasks')->where('id', $id)->update([
             'status'       => 'open',
@@ -203,7 +203,7 @@ class TaskController extends BaseApiController
     // DELETE /api/admin/tasks/:id
     public function destroy(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('tasks', 'delete');
         DB::table('tasks')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

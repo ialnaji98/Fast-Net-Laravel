@@ -11,7 +11,7 @@ class NetworkDeviceController extends BaseApiController
     // GET /api/admin/network-devices?type=
     public function index(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('devices', 'view');
         $type = $request->query('type');
         $q    = DB::table('network_devices');
         if ($type && $type !== 'all') $q->where('type', $type);
@@ -20,7 +20,7 @@ class NetworkDeviceController extends BaseApiController
 
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('devices', 'add');
         $request->validate(['name' => 'required|string|max:200']);
         $type = $this->str($request->type ?? 'router');
         $wifi = $request->wifi_networks ?? [];
@@ -46,7 +46,7 @@ class NetworkDeviceController extends BaseApiController
 
     public function update(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('devices', 'edit');
         $data = [];
         foreach (['name','type','brand','model','firmware','line','ip_address','mac_address','location','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
@@ -74,14 +74,14 @@ class NetworkDeviceController extends BaseApiController
 
     public function destroy(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('devices', 'delete');
         DB::table('network_devices')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
 
     public function storeSubDev(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('devices', 'add');
         $request->validate(['subscriber_id' => 'required|integer']);
         $id = DB::table('subscriber_devices')->insertGetId([
             'subscriber_id' => (int)$request->subscriber_id,
@@ -98,7 +98,7 @@ class NetworkDeviceController extends BaseApiController
 
     public function updateSubDev(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('devices', 'edit');
         $data = [];
         foreach (['name','ip','mac','device_type','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
@@ -109,21 +109,21 @@ class NetworkDeviceController extends BaseApiController
 
     public function destroySubDev(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('devices', 'delete');
         DB::table('subscriber_devices')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
 
     public function topology()
     {
-        $this->requireAdmin();
+        $this->requirePerm('devices', 'view');
         $devices = DB::table('network_devices')->get();
         return response()->json(['nodes' => $devices]);
     }
 
     public function ping(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('devices', 'view');
         $request->validate(['ip_address' => 'required|ip']);
         $ip = $request->input('ip_address');
 

@@ -12,7 +12,7 @@ class ExpenseController extends BaseApiController
     // GET /api/admin/expenses?from=&to=
     public function index(Request $request, ExpenseFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('expenses', 'view');
         $q = DB::table('expenses');
 
         $filter->apply($q, $request);
@@ -22,7 +22,7 @@ class ExpenseController extends BaseApiController
 
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('expenses', 'add');
         $request->validate(['amount' => 'required|numeric', 'day' => 'required|string']);
         $id = DB::table('expenses')->insertGetId([
             'note'       => $this->str($request->note ?? $request->title ?? ''),
@@ -36,7 +36,7 @@ class ExpenseController extends BaseApiController
 
     public function update(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('expenses', 'edit');
         $data = [];
         foreach (['note','day','category'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
@@ -48,7 +48,7 @@ class ExpenseController extends BaseApiController
 
     public function destroy(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('expenses', 'delete');
         DB::table('expenses')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

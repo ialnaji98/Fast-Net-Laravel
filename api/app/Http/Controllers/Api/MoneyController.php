@@ -76,7 +76,7 @@ class MoneyController extends BaseApiController
     // GET /api/admin/money?status=
     public function index(Request $request, MoneyFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('finance', 'view');
         $q = DB::table('money_requests as m')
             ->join('users as u', 'u.id', '=', 'm.user_id')
             ->select('m.*', 'u.name');
@@ -89,7 +89,7 @@ class MoneyController extends BaseApiController
     // POST /api/admin/money/:id/decide
     public function decide(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('finance', 'edit');
         $request->validate(['status' => 'required|in:approved,rejected']);
 
         DB::table('money_requests')->where('id', $id)->update([
@@ -103,7 +103,7 @@ class MoneyController extends BaseApiController
     // POST /api/admin/money (admin records advance directly)
     public function storeAdmin(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('finance', 'add');
         $request->validate([
             'user_id' => 'required|integer',
             'amount'  => 'required|numeric|min:1',

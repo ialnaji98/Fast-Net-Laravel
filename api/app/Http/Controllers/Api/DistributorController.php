@@ -30,7 +30,7 @@ class DistributorController extends BaseApiController
     // GET /api/admin/distributors
     public function index()
     {
-        $this->requireAdmin();
+        $this->requirePerm('distributors', 'view');
         $distributors = DB::table('distributors')->orderBy('name')->get();
         return response()->json([
             'rows' => $distributors->map(function ($d) {
@@ -42,7 +42,7 @@ class DistributorController extends BaseApiController
     // GET /api/admin/distributors/:id
     public function show(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('distributors', 'view');
         $dist = DB::table('distributors')->where('id', $id)->first();
         if (!$dist) return response()->json(['error' => 'غير موجود.'], 404);
 
@@ -65,7 +65,7 @@ class DistributorController extends BaseApiController
     // POST /api/admin/distributors
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('distributors', 'add');
         $request->validate(['name' => 'required|string|max:200']);
         $id = DB::table('distributors')->insertGetId([
             'name'            => $this->str($request->name),
@@ -81,7 +81,7 @@ class DistributorController extends BaseApiController
     // PUT /api/admin/distributors/:id
     public function update(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('distributors', 'edit');
         $data = [];
         foreach (['name','phone','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
@@ -95,7 +95,7 @@ class DistributorController extends BaseApiController
     // POST /api/admin/distributors/:id/entries
     public function storeEntry(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('distributors', 'add');
         $request->validate(['kind' => 'required|in:sheet,debt,credit']);
         $cfg = SettingsHelper::get();
         $now = D::now();
@@ -156,7 +156,7 @@ class DistributorController extends BaseApiController
     // DELETE /api/admin/distributor-entries/:id
     public function destroyEntry(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('distributors', 'delete');
         $entry = DB::table('distributor_entries')->where('id', $id)->first();
         if (!$entry) return response()->json(['error' => 'غير موجود.'], 404);
 
@@ -172,7 +172,7 @@ class DistributorController extends BaseApiController
     // POST /api/admin/distributors/:id/payments
     public function storePayment(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('distributors', 'add');
         $request->validate(['amount' => 'required|numeric|min:0.01']);
         $pid = DB::table('distributor_payments')->insertGetId([
             'distributor_id' => $id,
@@ -188,7 +188,7 @@ class DistributorController extends BaseApiController
     // PUT /api/admin/distributor-payments/:id
     public function updatePayment(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('distributors', 'edit');
         $data = [];
         if ($request->has('amount')) $data['amount'] = $this->num($request->amount);
         if ($request->has('method')) $data['method'] = $this->str($request->method);
@@ -201,7 +201,7 @@ class DistributorController extends BaseApiController
     // DELETE /api/admin/distributor-payments/:id
     public function destroyPayment(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('distributors', 'delete');
         DB::table('distributor_payments')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
@@ -209,7 +209,7 @@ class DistributorController extends BaseApiController
     // GET /api/admin/sheets?from=&to=
     public function sheets(Request $request, DistributorSheetFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('distributors', 'view');
         $cfg = SettingsHelper::get();
 
         $q = DB::table('distributor_entries as de')

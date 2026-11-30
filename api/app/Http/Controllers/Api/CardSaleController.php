@@ -15,7 +15,7 @@ class CardSaleController extends BaseApiController
     // GET /api/admin/cards?from=&to=&distributor=
     public function index(Request $request, CardSaleFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'view');
 
         $q = DB::table('card_sales as cs')
             ->join('card_categories as cc', 'cc.id', '=', 'cs.category_id')
@@ -30,7 +30,7 @@ class CardSaleController extends BaseApiController
     // POST /api/admin/cards
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'add');
         $request->validate([
             'category_id' => 'required|integer',
             'day'         => 'required|string',
@@ -103,7 +103,7 @@ class CardSaleController extends BaseApiController
     // DELETE /api/admin/cards/:id
     public function destroy(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'delete');
         $sale = DB::table('card_sales')->where('id', $id)->first();
         if (!$sale) return response()->json(['error' => 'غير موجود.'], 404);
 

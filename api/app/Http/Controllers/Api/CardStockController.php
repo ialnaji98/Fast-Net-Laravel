@@ -14,7 +14,7 @@ class CardStockController extends BaseApiController
     // GET /api/admin/card-stock
     public function index()
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'view');
 
         $stocks = DB::table('card_stock as cs')
             ->join('card_categories as cc', 'cc.id', '=', 'cs.category_id')
@@ -34,7 +34,7 @@ class CardStockController extends BaseApiController
     // GET /api/admin/card-stock/available  — {category_id: qty, ...}
     public function available()
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'view');
         $rows = DB::table('card_stock')->get(['category_id', 'qty']);
         $map  = [];
         foreach ($rows as $r) {
@@ -46,7 +46,7 @@ class CardStockController extends BaseApiController
     // POST /api/admin/card-stock/restock
     public function restock(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'add');
         $request->validate([
             'category_id' => 'required|integer',
             'qty'         => 'required|integer|min:1',
@@ -65,7 +65,7 @@ class CardStockController extends BaseApiController
     // DELETE /api/admin/card-stock/movements/:id
     public function destroyMovement(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'delete');
         $movement = DB::table('card_stock_movements')->where('id', $id)->first();
         if (!$movement) return response()->json(['error' => 'غير موجود.'], 404);
 
@@ -76,7 +76,7 @@ class CardStockController extends BaseApiController
     // GET /api/admin/card-purchases
     public function purchases()
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'view');
         $rows = DB::table('card_purchases as cp')
             ->leftJoin('card_categories as cc', 'cc.id', '=', 'cp.category_id')
             ->select('cp.*', 'cc.name as category_name')
@@ -88,7 +88,7 @@ class CardStockController extends BaseApiController
     // POST /api/admin/card-purchases
     public function storePurchase(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'add');
         $request->validate([
             'category_id' => 'required|integer',
             'qty'         => 'required|integer|min:1',
@@ -117,7 +117,7 @@ class CardStockController extends BaseApiController
     // DELETE /api/admin/card-purchases/:id
     public function destroyPurchase(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('cards', 'delete');
         $purchase = DB::table('card_purchases')->where('id', $id)->first();
         if (!$purchase) return response()->json(['error' => 'غير موجود.'], 404);
 

@@ -16,7 +16,7 @@ class IspCardController extends BaseApiController
     // GET /api/admin/isp-cards?cat=&status=&q=
     public function index(Request $request, IspCardFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'view');
 
         $q = DB::table('isp_cards as ic')
             ->leftJoin('card_categories as cc', 'cc.id', '=', 'ic.category_id')
@@ -43,7 +43,7 @@ class IspCardController extends BaseApiController
     // POST /api/admin/isp-cards  — create single card
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'add');
         $request->validate([
             'username' => 'required|string|max:100|unique:isp_cards,username',
         ]);
@@ -65,7 +65,7 @@ class IspCardController extends BaseApiController
     // GET /api/admin/isp-cards/export
     public function export(Request $request, IspCardFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'view');
         $q = DB::table('isp_cards as ic')
             ->leftJoin('card_categories as cc', 'cc.id', '=', 'ic.category_id')
             ->select('ic.id', 'ic.username', 'ic.password', 'ic.alias', 'ic.alias_password',
@@ -98,7 +98,7 @@ class IspCardController extends BaseApiController
     // GET /api/admin/isp-cards/printdata?ids=&cat=&status=
     public function printData(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'view');
         $s = DB::table('settings')->pluck('value', 'key')->toArray();
 
         $q = DB::table('isp_cards as ic')
@@ -126,7 +126,7 @@ class IspCardController extends BaseApiController
     // POST /api/admin/isp-cards/template  — upload print template image
     public function uploadTemplate(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'add');
         if (!$request->hasFile('template')) {
             return response()->json(['error' => 'لا يوجد ملف.'], 422);
         }
@@ -144,7 +144,7 @@ class IspCardController extends BaseApiController
     // GET /api/admin/card-batches
     public function batches(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'view');
         $rows = DB::table('card_batches as b')
             ->leftJoin('card_categories as cc', 'cc.id', '=', 'b.category_id')
             ->leftJoin('users as u', 'u.id', '=', 'b.imported_by')
@@ -157,7 +157,7 @@ class IspCardController extends BaseApiController
     // DELETE /api/admin/card-batches/:id
     public function destroyBatch(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'delete');
         $this->ispCards->destroyBatch($id);
         return response()->json(['ok' => true]);
     }
@@ -165,7 +165,7 @@ class IspCardController extends BaseApiController
     // POST /api/admin/card-batches/:id/apply-template
     public function applyBatchTemplate(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'edit');
         $request->validate(['template_id' => 'required|integer']);
         $tpl = DB::table('card_templates')->where('id', (int) $request->template_id)->first();
         if (!$tpl) return response()->json(['error' => 'القالب غير موجود.'], 404);
@@ -176,7 +176,7 @@ class IspCardController extends BaseApiController
     // POST /api/admin/isp-cards/import  — import from Excel / CSV
     public function import(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'add');
 
         if (!class_exists('\PhpOffice\PhpSpreadsheet\IOFactory')) {
             return response()->json(['error' => 'PhpSpreadsheet غير مثبت.'], 500);
@@ -199,7 +199,7 @@ class IspCardController extends BaseApiController
     // PUT /api/admin/isp-cards/:id
     public function update(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'edit');
         $data = [];
         if ($request->has('category_id'))   $data['category_id']   = $request->category_id ? (int)$request->category_id : null;
         if ($request->has('password'))      $data['password']      = $this->str($request->password ?? '', 100);
@@ -214,7 +214,7 @@ class IspCardController extends BaseApiController
     // DELETE /api/admin/isp-cards/:id
     public function destroy(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'delete');
         DB::table('isp_cards')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
@@ -223,13 +223,13 @@ class IspCardController extends BaseApiController
 
     public function templates()
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'view');
         return response()->json(['rows' => DB::table('card_templates')->orderBy('name')->get()]);
     }
 
     public function storeTemplate(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'add');
         $request->validate(['name' => 'required|string|max:60|unique:card_templates,name']);
         $charOpts = ['digits','lower','upper','mixed','any'];
         $id = DB::table('card_templates')->insertGetId([
@@ -249,7 +249,7 @@ class IspCardController extends BaseApiController
 
     public function updateTemplate(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'edit');
         $data = [];
         $charOpts = ['digits','lower','upper','mixed','any'];
         if ($request->has('name'))     $data['name']     = $this->str($request->name, 60);
@@ -267,7 +267,7 @@ class IspCardController extends BaseApiController
 
     public function destroyTemplate(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('accounts', 'delete');
         DB::table('card_templates')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

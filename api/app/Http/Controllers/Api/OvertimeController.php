@@ -46,7 +46,7 @@ class OvertimeController extends BaseApiController
     // GET /api/admin/overtime?status=
     public function index(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('attendance', 'view');
         $status = $request->query('status');
 
         $q = DB::table('overtime as o')
@@ -61,7 +61,7 @@ class OvertimeController extends BaseApiController
     // POST /api/admin/overtime/:id/decide
     public function decide(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('attendance', 'edit');
         $request->validate(['status' => 'required|in:approved,rejected,pending']);
 
         $data = ['status' => $request->status];

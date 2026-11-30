@@ -163,7 +163,7 @@ class AttendanceController extends BaseApiController
     // GET /api/admin/attendance?day=&month=
     public function index(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('attendance', 'view');
         $day   = $request->query('day',   D::today());
         $month = $request->query('month', D::monthOf());
 
@@ -212,7 +212,7 @@ class AttendanceController extends BaseApiController
     // POST /api/admin/attendance
     public function storeAdmin(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('attendance', 'add');
         $request->validate([
             'user_id'  => 'required|integer',
             'day'      => 'required|string',
@@ -240,7 +240,7 @@ class AttendanceController extends BaseApiController
     // PUT /api/admin/attendance/:id
     public function updateAdmin(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('attendance', 'edit');
         $row = DB::table('attendance')->where('id', $id)->first();
         if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
 
@@ -262,7 +262,7 @@ class AttendanceController extends BaseApiController
     // DELETE /api/admin/attendance/:id
     public function destroyAdmin(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('attendance', 'delete');
         DB::table('exits')->where('attendance_id', $id)->delete();
         DB::table('attendance')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
@@ -271,7 +271,7 @@ class AttendanceController extends BaseApiController
     // POST /api/admin/exits
     public function storeExitAdmin(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('attendance', 'add');
         $request->validate([
             'user_id'      => 'required|integer',
             'day'          => 'required|string',
@@ -311,7 +311,7 @@ class AttendanceController extends BaseApiController
     // POST /api/admin/exits/:id/decide
     public function decideExit(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('attendance', 'edit');
         $exit = DB::table('exits')->where('id', $id)->first();
         if (!$exit) return response()->json(['error' => 'غير موجود.'], 404);
 
@@ -326,7 +326,7 @@ class AttendanceController extends BaseApiController
     // POST /api/admin/exits/:id/back
     public function exitBackAdmin(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('attendance', 'edit');
         DB::table('exits')->where('id', $id)->update(['back_at' => D::now()]);
         return response()->json(['ok' => true]);
     }
@@ -334,7 +334,7 @@ class AttendanceController extends BaseApiController
     // DELETE /api/admin/exits/:id
     public function destroyExit(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('attendance', 'delete');
         DB::table('exits')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

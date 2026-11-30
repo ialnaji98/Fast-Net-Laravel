@@ -11,7 +11,7 @@ class TradeController extends BaseApiController
     // GET /api/admin/trade-report?m=YYYY-MM
     public function index(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('trade', 'view');
         $m = $request->query('m', D::monthOf());
 
         $sales     = DB::table('general_sales')->where('day', 'like', "$m%")->orderByDesc('day')->get();
@@ -32,7 +32,7 @@ class TradeController extends BaseApiController
 
     public function storeSale(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('trade', 'add');
         $request->validate(['amount' => 'required|numeric', 'day' => 'required|string']);
         $id = DB::table('general_sales')->insertGetId([
             'title'      => $this->str($request->title ?? ''),
@@ -46,7 +46,7 @@ class TradeController extends BaseApiController
 
     public function updateSale(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('trade', 'edit');
         $data = [];
         if ($request->has('title'))  $data['title']  = $this->str($request->title ?? '');
         if ($request->has('amount')) $data['amount'] = $this->num($request->amount);
@@ -58,14 +58,14 @@ class TradeController extends BaseApiController
 
     public function destroySale(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('trade', 'delete');
         DB::table('general_sales')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
 
     public function storePurchase(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('trade', 'add');
         $request->validate(['amount' => 'required|numeric', 'day' => 'required|string']);
         $id = DB::table('general_purchases')->insertGetId([
             'title'      => $this->str($request->title ?? ''),
@@ -79,7 +79,7 @@ class TradeController extends BaseApiController
 
     public function updatePurchase(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('trade', 'edit');
         $data = [];
         if ($request->has('title'))  $data['title']  = $this->str($request->title ?? '');
         if ($request->has('amount')) $data['amount'] = $this->num($request->amount);
@@ -91,7 +91,7 @@ class TradeController extends BaseApiController
 
     public function destroyPurchase(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('trade', 'delete');
         DB::table('general_purchases')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

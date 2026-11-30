@@ -12,7 +12,7 @@ class BroadbandController extends BaseApiController
     // GET /api/admin/broadband/packages
     public function packages()
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'view');
         $list = DB::table('bb_subscribers')
             ->whereNotNull('package')->where('package', '!=', '')
             ->distinct()->orderBy('package')
@@ -23,7 +23,7 @@ class BroadbandController extends BaseApiController
     // GET /api/admin/broadband?kind=&q=
     public function index(Request $request, BroadbandFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'view');
         $q = DB::table('bb_subscribers as s')
                ->leftJoin('network_devices as nd', 'nd.id', '=', 's.network_device_id')
                ->select('s.*', 'nd.name as device_name');
@@ -35,7 +35,7 @@ class BroadbandController extends BaseApiController
 
     public function show(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'view');
         $sub = DB::table('bb_subscribers as s')
                   ->leftJoin('network_devices as nd', 'nd.id', '=', 's.network_device_id')
                   ->select('s.*', 'nd.name as device_name')
@@ -47,7 +47,7 @@ class BroadbandController extends BaseApiController
 
     public function store(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'add');
         $request->validate(['name' => 'required|string|max:200']);
         $id = DB::table('bb_subscribers')->insertGetId([
             'name'            => $this->str($request->name),
@@ -77,7 +77,7 @@ class BroadbandController extends BaseApiController
 
     public function update(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'edit');
         $data = [];
         $strFields = ['name','phone','address','username','password','package','kind','period',
                       'start_date','expires_on','ip_address','router_name',
@@ -94,7 +94,7 @@ class BroadbandController extends BaseApiController
 
     public function destroy(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'delete');
         DB::table('bb_payments')->where('subscriber_id', $id)->delete();
         DB::table('bb_subscribers')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
@@ -102,7 +102,7 @@ class BroadbandController extends BaseApiController
 
     public function storePayment(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'add');
         $request->validate(['amount' => 'required|numeric|min:0.01']);
         $sub = DB::table('bb_subscribers')->where('id', $id)->first();
         if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
@@ -131,7 +131,7 @@ class BroadbandController extends BaseApiController
 
     public function destroyPayment(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'delete');
         $p = DB::table('bb_payments')->where('id', $id)->first();
         if (!$p) return response()->json(['error' => 'غير موجود.'], 404);
 
@@ -147,13 +147,13 @@ class BroadbandController extends BaseApiController
     // Router credentials
     public function credentials()
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'view');
         return response()->json(['rows' => DB::table('router_credentials')->orderBy('name')->get()]);
     }
 
     public function storeCredential(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'add');
         $request->validate(['name' => 'required|string|max:200']);
         $id = DB::table('router_credentials')->insertGetId([
             'name'       => $this->str($request->name),
@@ -168,7 +168,7 @@ class BroadbandController extends BaseApiController
 
     public function updateCredential(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'edit');
         $data = [];
         foreach (['name','ip','username','password','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
@@ -179,7 +179,7 @@ class BroadbandController extends BaseApiController
 
     public function destroyCredential(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('broadband', 'delete');
         DB::table('router_credentials')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

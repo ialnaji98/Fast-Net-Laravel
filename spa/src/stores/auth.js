@@ -11,7 +11,7 @@ export const useAuthStore = defineStore('auth', () => {
   function hasPerm(mod, action) {
     if (isAdmin.value) return true
     const perms = user.value?.permissions ?? []
-    return perms.includes(`${mod}.${action}`)
+    return perms.includes(`${mod}.${action}`) || perms.includes(`${mod}.*`)
   }
 
   async function login(identifier, password) {

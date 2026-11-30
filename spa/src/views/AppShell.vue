@@ -293,6 +293,11 @@ const empNav = computed(() => {
   if (auth.hasPerm('trade',       'view')) n.push({ key: 'atrade',     label: 'المبيعات',        icon: 'chart' })
   if (auth.hasPerm('expenses',    'view')) n.push({ key: 'aexp',       label: 'المصروفات',       icon: 'money' })
   if (auth.hasPerm('leaves',      'view')) n.push({ key: 'aleave',     label: 'إجازات الموظفين', icon: 'calendar' })
+  if (auth.hasPerm('subscribers', 'view')) n.push({ key: 'asubs',      label: 'المشتركون',       icon: 'wifi' })
+  if (auth.hasPerm('accounts',    'view')) n.push({ key: 'aacc',       label: 'حسابات الشبكة',  icon: 'user' })
+  if (auth.hasPerm('finance',     'view')) n.push({ key: 'finance',    label: 'المالية',         icon: 'money' })
+  if (auth.hasPerm('inventory',   'view')) n.push({ key: 'ainv',       label: 'المخزون',         icon: 'inbox' })
+  if (auth.hasPerm('employees',   'view')) n.push({ key: 'emps',       label: 'الموظفون',        icon: 'users' })
   n.push({ key: 'me', label: 'حسابي', icon: 'user' })
   return n
 })

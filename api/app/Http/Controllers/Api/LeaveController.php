@@ -67,7 +67,7 @@ class LeaveController extends BaseApiController
     // GET /api/admin/leaves?status=
     public function index(Request $request, LeaveFilter $filter)
     {
-        $this->requireAdmin();
+        $this->requirePerm('leaves', 'view');
         $q = DB::table('leaves as l')
             ->join('users as u', 'u.id', '=', 'l.user_id')
             ->select('l.*', 'u.name', 'u.job_title');
@@ -80,7 +80,7 @@ class LeaveController extends BaseApiController
     // POST /api/admin/leaves
     public function storeAdmin(Request $request)
     {
-        $this->requireAdmin();
+        $this->requirePerm('leaves', 'add');
         $request->validate([
             'user_id'  => 'required|integer',
             'from_day' => 'required|string',
@@ -116,7 +116,7 @@ class LeaveController extends BaseApiController
     // POST /api/admin/leaves/:id/decide
     public function decide(Request $request, int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('leaves', 'edit');
         $request->validate(['status' => 'required|in:approved,rejected']);
         DB::table('leaves')->where('id', $id)->update([
             'status'     => $request->status,
@@ -129,7 +129,7 @@ class LeaveController extends BaseApiController
     // DELETE /api/admin/leaves/:id
     public function destroyAdmin(int $id)
     {
-        $this->requireAdmin();
+        $this->requirePerm('leaves', 'delete');
         DB::table('leaves')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
