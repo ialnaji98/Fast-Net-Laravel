@@ -1,7 +1,7 @@
 ---
 deployment:
   tasks:
-    - export APPDIR=/home/fastgoko/fast-net-laravel/api
+    - export APPDIR=/home/fastgoko/Fast-Net-Laravel/api
     - cd $APPDIR && composer install --no-dev --optimize-autoloader --no-interaction
     - cd $APPDIR && php artisan migrate --force
     - cd $APPDIR && php artisan config:cache

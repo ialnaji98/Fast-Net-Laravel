@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\StoreController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BroadbandController;
@@ -275,6 +276,10 @@ Route::middleware('auth:sanctum')->group(function () {
         // Settings
         Route::get('/settings', [SettingsController::class, 'index']);
         Route::put('/settings', [SettingsController::class, 'update']);
+
+        // Backup
+        Route::get('/backup/export',  [BackupController::class, 'export']);
+        Route::post('/backup/import', [BackupController::class, 'import']);
 
         // Store orders (admin)
         Route::get('/store-orders', [StoreController::class, 'adminOrders']);

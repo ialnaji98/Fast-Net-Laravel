@@ -187,6 +187,7 @@ const VIEWS = {
   aleave:     defineAsyncComponent(() => import('./admin/LeavesView.vue')),
   aroles:     defineAsyncComponent(() => import('./admin/RolesView.vue')),
   settings:   defineAsyncComponent(() => import('./admin/SettingsView.vue')),
+  backup:     defineAsyncComponent(() => import('./admin/BackupView.vue')),
   help:       defineAsyncComponent(() => import('./admin/HelpView.vue')),
   emp:        defineAsyncComponent(() => import('./admin/EmployeeDetailView.vue')),
   dist:       defineAsyncComponent(() => import('./admin/DistributorDetailView.vue')),
@@ -232,6 +233,7 @@ const ADMIN_NAV = [
   { key: 'aleave',     label: 'الإجازات',             icon: 'calendar' },
   { key: 'aroles',     label: 'الأدوار والصلاحيات',  icon: 'lock' },
   { key: 'settings',   label: 'الإعدادات',            icon: 'settings' },
+  { key: 'backup',     label: 'النسخ الاحتياطي',      icon: 'inbox' },
   { key: 'help',       label: 'دليل الاستخدام',       icon: 'book' },
 ]
 
