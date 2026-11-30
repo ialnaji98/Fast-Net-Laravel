@@ -13,9 +13,47 @@
         </div>
       </div>
       <nav>
-        <template v-for="item in navItems" :key="item.key || item.label">
-          <span v-if="item.type === 'group'" class="nav-grp">{{ item.label }}</span>
-          <a v-else href="#" :class="{ on: activeKey === item.key }" @click.prevent="go(item.key)">
+        <!-- Search -->
+        <div class="nav-search-wrap">
+          <span class="nav-si" v-html="icon('search', 13)" />
+          <input v-model="navSearch" class="nav-search" placeholder="بحث في القوائم…" />
+          <button v-if="navSearch" class="nav-sc" @click="navSearch=''" v-html="icon('close', 12)" />
+        </div>
+
+        <!-- Search results -->
+        <template v-if="navSearch">
+          <a v-for="item in searchResults" :key="item.key"
+             href="#" :class="{ on: activeKey === item.key }"
+             @click.prevent="go(item.key)">
+            <span v-html="icon(item.icon, 20)" />
+            <span>{{ item.label }}</span>
+          </a>
+          <div v-if="!searchResults.length" class="nav-no-results">لا توجد نتائج</div>
+        </template>
+
+        <!-- Grouped collapsible (admin) -->
+        <template v-else-if="auth.isAdmin">
+          <template v-for="group in groupedNav" :key="group.label">
+            <button class="nav-grp-btn" @click="toggleGroup(group.label)">
+              <span>{{ group.label }}</span>
+              <span class="nav-grp-chev" :class="{ open: !collapsedGroups.has(group.label) }" v-html="icon('chevdown', 13)" />
+            </button>
+            <template v-if="!collapsedGroups.has(group.label)">
+              <a v-for="item in group.items" :key="item.key"
+                 href="#" :class="{ on: activeKey === item.key }"
+                 @click.prevent="go(item.key)">
+                <span v-html="icon(item.icon, 20)" />
+                <span>{{ item.label }}</span>
+              </a>
+            </template>
+          </template>
+        </template>
+
+        <!-- Flat (employee) -->
+        <template v-else>
+          <a v-for="item in flatNav" :key="item.key"
+             href="#" :class="{ on: activeKey === item.key }"
+             @click.prevent="go(item.key)">
             <span v-html="icon(item.icon, 20)" />
             <span>{{ item.label }}</span>
           </a>
@@ -264,11 +302,58 @@ const flatNav  = computed(() => navItems.value.filter(x => x.type !== 'group'))
 const tabItems = computed(() => flatNav.value.slice(0, 5))
 const showMore = computed(() => auth.isAdmin || flatNav.value.length > 5)
 
+// Grouped structure for collapsible admin nav
+const groupedNav = computed(() => {
+  const groups = []
+  let cur = null
+  for (const item of ADMIN_NAV) {
+    if (item.type === 'group') { cur = { label: item.label, items: [] }; groups.push(cur) }
+    else if (cur) cur.items.push(item)
+  }
+  return groups
+})
+
+// Collapsed groups (persisted)
+function loadCollapsed() {
+  try { return new Set(JSON.parse(localStorage.getItem('nav-collapsed') || '[]')) } catch { return new Set() }
+}
+const collapsedGroups = ref(loadCollapsed())
+
+function toggleGroup(label) {
+  const s = new Set(collapsedGroups.value)
+  s.has(label) ? s.delete(label) : s.add(label)
+  collapsedGroups.value = s
+  try { localStorage.setItem('nav-collapsed', JSON.stringify([...s])) } catch {}
+}
+
+// Nav search
+const navSearch = ref('')
+const searchResults = computed(() => {
+  const q = navSearch.value.trim()
+  if (!q) return []
+  return flatNav.value.filter(item => item.label.includes(q))
+})
+
 const activeKey = ref('')
 
 function go(key) {
   activeKey.value = key
+  navSearch.value = ''
   window.history.replaceState(null, '', '#/' + key)
+  // Auto-expand group containing this key
+  if (collapsedGroups.value.size) {
+    for (const group of groupedNav.value) {
+      if (group.items.some(i => i.key === key)) {
+        const s = new Set(collapsedGroups.value)
+        if (s.has(group.label)) {
+          s.delete(group.label)
+          collapsedGroups.value = s
+          try { localStorage.setItem('nav-collapsed', JSON.stringify([...s])) } catch {}
+        }
+        break
+      }
+    }
+  }
 }
 
 function initFromHash() {
@@ -290,6 +375,41 @@ const reload = () => {
 </script>
 
 <style scoped>
+/* Nav search */
+.nav-search-wrap {
+  position: relative; display: flex; align-items: center;
+  margin: 6px 10px 8px; flex-shrink: 0;
+}
+.nav-si {
+  position: absolute; right: 9px; color: var(--muted);
+  pointer-events: none; display: flex; flex-shrink: 0;
+}
+.nav-search {
+  width: 100%; border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 30px 6px 28px; background: var(--surface-2, var(--surface));
+  color: var(--ink); font-size: 12px; outline: none;
+  transition: border-color .15s; box-sizing: border-box;
+}
+.nav-search:focus { border-color: var(--primary) }
+.nav-sc {
+  position: absolute; left: 7px; background: none; border: none;
+  cursor: pointer; color: var(--muted); display: flex; padding: 0;
+}
+.nav-no-results { font-size: 12px; color: var(--muted); text-align: center; padding: 12px 0 }
+
+/* Collapsible group header */
+.nav-grp-btn {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; padding: 10px 16px 4px; margin: 0;
+  background: none; border: none; cursor: pointer;
+  color: var(--muted); font-size: 11px; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase;
+  border-top: 1px solid var(--line);
+}
+.nav-grp-btn:first-child { border-top: none }
+.nav-grp-chev { display: flex; transition: transform .2s; color: var(--muted) }
+.nav-grp-chev.open { transform: rotate(180deg) }
+
 .side-bell {
   display: flex; align-items: center; gap: 10px;
   width: 100%; padding: 10px 16px; margin: 0;
