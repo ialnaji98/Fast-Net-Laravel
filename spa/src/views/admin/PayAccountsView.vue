@@ -30,10 +30,6 @@
             <span class="pay-info-label">رقم الحساب</span>
             <span class="pay-info-val" dir="ltr">{{ a.account_number }}</span>
           </div>
-          <div v-if="a.type" class="pay-info-row">
-            <span class="pay-info-label">وسيلة الدفع</span>
-            <span class="pay-info-val">{{ TYPE_LABELS[a.type] || a.type }}</span>
-          </div>
           <div v-if="a.notes" class="pay-info-row">
             <span class="pay-info-label">ملاحظات</span>
             <span class="pay-info-val">{{ a.notes }}</span>
@@ -62,15 +58,6 @@
             <div class="form">
               <label>الاسم <span class="req">*</span>
                 <input v-model="form.name" required placeholder="اسم الحساب" />
-              </label>
-              <label>وسيلة الدفع
-                <select v-model="form.type">
-                  <option value="jawwal">جوال باي</option>
-                  <option value="paltel">بالتيل</option>
-                  <option value="bank">بنك</option>
-                  <option value="cash">نقداً</option>
-                  <option value="other">أخرى</option>
-                </select>
               </label>
               <label>البنك
                 <input v-model="form.bank" placeholder="مثال: البنك الإسلامي الفلسطيني" />
@@ -119,9 +106,7 @@ const rows    = ref([])
 const showForm = ref(false)
 const editId   = ref(null)
 
-const TYPE_LABELS = { jawwal: 'جوال باي', paltel: 'بالتيل', bank: 'بنك', cash: 'نقداً', other: 'أخرى' }
-
-const emptyForm = () => ({ name: '', type: 'jawwal', account_number: '', holder_name: '', bank: '', account_type: '', notes: '' })
+const emptyForm = () => ({ name: '', account_number: '', holder_name: '', bank: '', account_type: '', notes: '' })
 const form = ref(emptyForm())
 
 function openAdd() {
@@ -133,7 +118,6 @@ function openAdd() {
 function openEdit(a) {
   form.value = {
     name:           a.name           || '',
-    type:           a.type           || 'jawwal',
     account_number: a.account_number || '',
     holder_name:    a.holder_name    || '',
     bank:           a.bank           || '',
