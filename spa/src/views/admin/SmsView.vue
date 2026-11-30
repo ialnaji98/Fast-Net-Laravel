@@ -174,43 +174,78 @@
       <div class="sms-form">
 
         <!-- Step 1: file upload -->
-        <div class="sms-field">
-          <label class="sms-label">الخطوة 1 — رفع ملف Excel</label>
+        <div class="var-upload-section">
           <div class="var-upload-row">
             <label class="var-file-label">
               <span v-html="icon('upload', 14)" />
               {{ vFile ? vFile.name : 'اختر ملف Excel أو CSV' }}
               <input type="file" accept=".xlsx,.xls,.csv" class="var-file-input" @change="onVarFile" />
             </label>
-            <button class="btn" :disabled="!vFile || vParsing" @click="parseFile">
+            <button class="btn primary" :disabled="!vFile || vParsing" @click="parseFile">
+              <span v-html="icon('upload', 14)" />
               {{ vParsing ? 'جاري القراءة…' : 'تحميل' }}
             </button>
           </div>
           <small class="sms-hint">الصف الأول = عناوين الأعمدة، أحد الأعمدة يحتوي على رقم الجوال</small>
-        </div>
 
-        <!-- After parse: column picker + message -->
-        <template v-if="vColumns.length">
-
-          <!-- Column info chips -->
-          <div class="var-cols">
-            <span
-              v-for="col in vColumns" :key="col.letter"
-              class="var-col-chip"
-              :class="{ phone: col.letter === vPhoneCol }"
-            >
-              <strong>{{ '{' + col.letter + '}' }}</strong> {{ col.header }}
-            </span>
+          <!-- loaded file chip -->
+          <div v-if="vColumns.length" class="var-file-loaded">
+            <span v-html="icon('inbox', 13)" />
+            {{ vFile?.name }}
+            <button class="var-file-clear" @click="clearVarFile" v-html="icon('close', 12)" />
           </div>
 
-          <!-- Step 2: phone column -->
-          <div class="sms-field">
-            <label class="sms-label">الخطوة 2 — عمود رقم الجوال</label>
-            <select v-model="vPhoneCol" class="sms-input">
+          <!-- instruction banner -->
+          <div v-if="vColumns.length" class="var-banner">
+            تم رفع الملف، اختر عمود الجوال من القائمة، ثم اضغط على المتغيرات لإضافتها إلى نص الرسالة.
+          </div>
+        </div>
+
+        <!-- After parse -->
+        <template v-if="vColumns.length">
+
+          <!-- ربط الأعمدة -->
+          <div class="var-section">
+            <div class="var-section-title">ربط الأعمدة</div>
+            <label class="sms-label">عمود أرقام الجوال</label>
+            <select v-model="vPhoneCol" class="sms-input" style="margin-bottom:6px">
               <option v-for="col in vColumns" :key="col.letter" :value="col.letter">
-                {{ col.letter }} — {{ col.header }}
+                {{ col.letter }} - {{ col.header }}
               </option>
             </select>
+            <div class="var-row-count">
+              <span v-html="icon('users', 12)" />
+              عدد السجلات بعد صف العناوين: <strong>{{ vTotalRows }}</strong>
+            </div>
+          </div>
+
+          <!-- Data preview table -->
+          <div class="var-section">
+            <div class="var-section-title">معاينة أول السجلات</div>
+            <div class="var-table-wrap">
+              <table class="var-table">
+                <thead>
+                  <tr>
+                    <th class="var-th-num">#</th>
+                    <th
+                      v-for="col in vColumns" :key="col.letter"
+                      :class="{ 'var-th-phone': col.letter === vPhoneCol }"
+                    >
+                      {{ col.header }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(row, i) in vAllRows.slice(0, 6)" :key="i">
+                    <td class="var-td-num">{{ i + 1 }}</td>
+                    <td
+                      v-for="col in vColumns" :key="col.letter"
+                      :class="{ 'var-td-phone': col.letter === vPhoneCol }"
+                    >{{ row[col.letter] }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <!-- Sender -->
@@ -219,24 +254,15 @@
             <input v-model="vSender" class="sms-input" placeholder="FASTNET" maxlength="11" />
           </div>
 
-          <!-- Step 3: message template -->
+          <!-- Message template -->
           <div class="sms-field">
-            <label class="sms-label">الخطوة 3 — نص الرسالة (استخدم المتغيرات)</label>
-            <div class="var-var-hints">
-              <span
-                v-for="col in vColumns.filter(c => c.letter !== vPhoneCol)"
-                :key="col.letter"
-                class="var-hint-chip"
-                @click="insertVar(col.letter)"
-                :title="'أضف ' + '{' + col.letter + '}'"
-              >{{ '{' + col.letter + '}' }}</span>
-            </div>
+            <label class="sms-label">نص الرسالة</label>
             <textarea
               ref="vMsgRef"
               v-model="vMessage"
               class="sms-msg"
               rows="5"
-              :placeholder="'مثال: مرحباً {A}، رصيدك {B} شيكل'"
+              :placeholder="vColumns.map(c=>'{'+c.letter+'}').join('، ') + ' — مثال: مرحباً {A}'"
               @input="analyzeVarMsg"
             />
             <div class="sms-counter">
@@ -244,40 +270,59 @@
                 {{ vMsgInfo.unicode ? 'عربي (يونيكود)' : 'Latin (GSM)' }}
               </span>
               <span>{{ vMsgInfo.len }} حرف (تقريبي)</span>
+              <span class="sms-sep">|</span>
+              <span :class="{ 'sms-parts-warn': vMsgInfo.parts > 1 }">{{ vMsgInfo.parts }} رسالة</span>
+            </div>
+
+            <!-- Variable chips -->
+            <div class="var-chips-section">
+              <span class="sms-label" style="margin-bottom:6px;display:block">متغيرات الرسالة</span>
+              <div class="var-var-hints">
+                <span
+                  v-for="col in vColumns"
+                  :key="col.letter"
+                  class="var-hint-chip"
+                  @click="insertVar(col.letter)"
+                  :title="'أضف ' + '{' + col.letter + '}'"
+                >{{ col.header }}</span>
+              </div>
             </div>
           </div>
 
-          <!-- Preview of first row -->
-          <div class="var-preview-box" v-if="vMessage && vPreview.length">
-            <div class="var-preview-label">معاينة (الصف الأول)</div>
-            <div class="var-preview-msg">{{ substituteRow(vMessage, vPreview[0]) }}</div>
-            <div class="var-preview-phone">
-              <span v-html="icon('phone', 12)" />
-              {{ vPreview[0][vPhoneCol] || '—' }}
-            </div>
-          </div>
-
-          <!-- Total rows -->
+          <!-- Summary + action buttons -->
           <div class="sms-summary" v-if="vMessage">
             <div class="sms-summary-row">
-              <span>إجمالي الصفوف في الملف</span>
+              <span>إجمالي المستلمين</span>
               <strong>{{ vTotalRows }}</strong>
             </div>
             <div class="sms-summary-row total">
-              <span>رسالة مختلفة لكل مستلم</span>
+              <span>رسالة مخصصة لكل مستلم</span>
               <strong>{{ vTotalRows }}</strong>
+            </div>
+            <div v-if="balance !== null" class="sms-summary-row" :class="balance >= vTotalRows * vMsgInfo.parts ? 'ok' : 'warn'">
+              <span>الرصيد المتبقي بعد الإرسال (تقريبي)</span>
+              <strong>{{ balance - vTotalRows * vMsgInfo.parts }}</strong>
             </div>
           </div>
 
-          <!-- Send -->
-          <button
-            class="btn primary sms-send-btn"
-            :disabled="vSending || !vMessage || !vFile"
-            @click="doSendVariable"
-          >
-            <span v-html="icon('upload', 16)" />
-            {{ vSending ? 'جاري الإرسال…' : 'إرسال الآن' }}
-          </button>
+          <div class="var-action-row">
+            <button
+              class="btn"
+              :disabled="!vMessage || !vAllRows.length"
+              @click="vPreviewOpen = true"
+            >
+              <span v-html="icon('eye', 14)" /> معاينة
+            </button>
+            <button
+              class="btn primary"
+              style="flex:1"
+              :disabled="vSending || !vMessage || !vFile"
+              @click="doSendVariable"
+            >
+              <span v-html="icon('upload', 15)" />
+              {{ vSending ? 'جاري الإرسال…' : 'إرسال الآن' }}
+            </button>
+          </div>
 
           <!-- Result -->
           <div v-if="vResult" class="var-result" :class="vResult.failed > 0 ? 'partial' : 'success'">
@@ -301,23 +346,34 @@
               <span v-html="icon('phone', 14)" />
               {{ vSender || 'SMS' }}
             </div>
-            <div class="phone-bubble" v-if="vMessage && vPreview.length">
-              {{ substituteRow(vMessage, vPreview[0]) }}
-            </div>
+            <template v-if="vMessage && vAllRows.length">
+              <div class="phone-bubble">{{ substituteRow(vMessage, vAllRows[vPreviewIdx]) }}</div>
+              <div class="var-phone-num" dir="ltr">{{ vAllRows[vPreviewIdx]?.[vPhoneCol] }}</div>
+            </template>
             <div class="phone-bubble empty" v-else>الرسالة ستظهر هنا بعد التحميل…</div>
           </div>
         </div>
-        <div class="preview-info" v-if="vColumns.length">
-          <div>المتغيرات المتاحة:</div>
-          <div v-for="col in vColumns" :key="col.letter" style="direction:ltr;text-align:left">
-            <code>{{ '{' + col.letter + '}' }}</code> = {{ col.header }}
-          </div>
+        <!-- Navigation -->
+        <div class="var-nav" v-if="vAllRows.length > 1">
+          <button class="var-nav-btn" :disabled="vPreviewIdx === 0" @click="vPreviewIdx--">
+            <span v-html="icon('chevron', 13)" style="transform:rotate(90deg);display:inline-flex" />
+            السابق
+          </button>
+          <span class="var-nav-info">رقم {{ vPreviewIdx + 1 }} من {{ vTotalRows }}</span>
+          <button class="var-nav-btn" :disabled="vPreviewIdx >= vAllRows.length - 1" @click="vPreviewIdx++">
+            التالي
+            <span v-html="icon('chevron', 13)" style="transform:rotate(-90deg);display:inline-flex" />
+          </button>
+        </div>
+        <div class="var-nav-hint" v-if="vAllRows.length">
+          المعاينة الأولى: {{ vAllRows[0]?.[vPhoneCol] }}
         </div>
       </div>
     </div>
 
     <!-- ── Log Tab ── -->
     <div v-if="tab === 'log'">
+
       <div v-if="historyLoading" class="empty-state">جاري التحميل…</div>
       <div v-else-if="!history.length" class="empty-state">لا توجد رسائل مرسلة</div>
       <div v-else class="table-wrap">
@@ -354,6 +410,35 @@
       </div>
     </div>
   </div>
+
+  <!-- ── Variable Preview Modal ── -->
+  <Teleport to="body">
+    <div v-if="vPreviewOpen" class="picker-overlay" @click.self="vPreviewOpen=false">
+      <div class="picker-modal vpreview-modal">
+        <div class="picker-hd">
+          <span><span v-html="icon('eye', 15)" style="margin-left:6px" /> معاينة أول السجلات</span>
+          <button class="picker-close" @click="vPreviewOpen=false" v-html="icon('close', 16)" />
+        </div>
+        <div class="picker-list" style="padding:0">
+          <div v-for="(row, i) in vAllRows" :key="i" class="vpreview-row">
+            <div class="vpreview-row-hd">
+              <span class="vpreview-num">{{ i + 1 }}</span>
+              <span class="vpreview-phone" dir="ltr">
+                <span v-html="icon('phone', 12)" /> {{ row[vPhoneCol] }}
+              </span>
+              <span class="vpreview-parts">العدد: {{ previewParts(substituteRow(vMessage, row)) }}</span>
+            </div>
+            <div class="vpreview-msg" v-html="highlightVars(substituteRow(vMessage, row), row)" />
+          </div>
+          <div v-if="!vAllRows.length" class="picker-empty">لا توجد بيانات</div>
+        </div>
+        <div class="picker-ft">
+          <span class="picker-ft-info">{{ vAllRows.length }} سجل</span>
+          <button class="btn" @click="vPreviewOpen=false">إغلاق</button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 
   <!-- ── Member Picker Modal ── -->
   <Teleport to="body">
@@ -602,37 +687,49 @@ async function doSend() {
 
 // ── Variable Excel ───────────────────────────────────────────────────────────
 
-const vFile      = ref(null)
-const vParsing   = ref(false)
-const vColumns   = ref([])   // [{letter, header}]
-const vPreview   = ref([])   // first 5 data rows as {letter: value}
-const vTotalRows = ref(0)
-const vPhoneCol  = ref('A')
-const vSender    = ref('')
-const vMessage   = ref('')
-const vSending   = ref(false)
-const vResult    = ref(null)
-const vMsgRef    = ref(null)
-const vMsgInfo   = ref({ len: 0, unicode: true })
+const vFile        = ref(null)
+const vParsing     = ref(false)
+const vColumns     = ref([])     // [{letter, header}]
+const vAllRows     = ref([])     // all preview rows (up to 200)
+const vTotalRows   = ref(0)
+const vPhoneCol    = ref('A')
+const vSender      = ref('')
+const vMessage     = ref('')
+const vSending     = ref(false)
+const vResult      = ref(null)
+const vMsgRef      = ref(null)
+const vMsgInfo     = ref({ len: 0, unicode: true, parts: 1 })
+const vPreviewIdx  = ref(0)
+const vPreviewOpen = ref(false)
 
 function onVarFile(e) {
   vFile.value    = e.target.files[0] || null
   vColumns.value = []
-  vPreview.value = []
+  vAllRows.value = []
   vResult.value  = null
+  vPreviewIdx.value = 0
+}
+
+function clearVarFile() {
+  vFile.value    = null
+  vColumns.value = []
+  vAllRows.value = []
+  vResult.value  = null
+  vPreviewIdx.value = 0
 }
 
 async function parseFile() {
   if (!vFile.value) return
-  vParsing.value = true
-  vColumns.value = []
-  vPreview.value = []
+  vParsing.value   = true
+  vColumns.value   = []
+  vAllRows.value   = []
+  vPreviewIdx.value = 0
   try {
     const fd = new FormData()
     fd.append('file', vFile.value)
     const r = await api('/sms/parse-variable', { method: 'POST', data: fd })
     vColumns.value   = r.columns
-    vPreview.value   = r.preview
+    vAllRows.value   = r.preview       // up to 200 rows
     vTotalRows.value = r.total_rows ?? r.preview.length
     if (r.columns.length) vPhoneCol.value = r.columns[0].letter
   } catch (e) { fail(e) }
@@ -645,7 +742,11 @@ function analyzeVarMsg() {
   for (const ch of text) {
     if (!GSM_CHARS.has(ch)) { isUnicode = true; break }
   }
-  vMsgInfo.value = { len: text.length, unicode: isUnicode }
+  const len     = text.length
+  const single  = isUnicode ? 70 : 160
+  const multi   = isUnicode ? 67 : 153
+  const parts   = len === 0 ? 1 : (len <= single ? 1 : Math.ceil(len / multi))
+  vMsgInfo.value = { len, unicode: isUnicode, parts }
 }
 
 function substituteRow(template, row) {
@@ -657,14 +758,34 @@ function substituteRow(template, row) {
   return text
 }
 
+function highlightVars(substituted, row) {
+  // Escape HTML then wrap each substituted value in bold
+  let html = substituted.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  for (const val of Object.values(row)) {
+    if (!val) continue
+    const escaped = val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    html = html.replace(new RegExp(escaped, 'g'), `<strong style="color:var(--primary)">${val}</strong>`)
+  }
+  return html
+}
+
+function previewParts(text) {
+  let isUnicode = false
+  for (const ch of text) { if (!GSM_CHARS.has(ch)) { isUnicode = true; break } }
+  const single = isUnicode ? 70 : 160
+  const multi  = isUnicode ? 67 : 153
+  const len    = text.length
+  return len === 0 ? 1 : (len <= single ? 1 : Math.ceil(len / multi))
+}
+
 function insertVar(letter) {
   const el = vMsgRef.value
-  if (!el) { vMessage.value += '{' + letter + '}'; return }
+  if (!el) { vMessage.value += '{' + letter + '}'; analyzeVarMsg(); return }
   const start = el.selectionStart
   const end   = el.selectionEnd
   const ins   = '{' + letter + '}'
   vMessage.value = vMessage.value.slice(0, start) + ins + vMessage.value.slice(end)
-  nextTick(() => { el.selectionStart = el.selectionEnd = start + ins.length; el.focus() })
+  nextTick(() => { el.selectionStart = el.selectionEnd = start + ins.length; el.focus(); analyzeVarMsg() })
 }
 
 async function doSendVariable() {
@@ -861,43 +982,80 @@ onMounted(() => {
 .picker-ft-info { flex:1; font-size:13px; color:var(--muted) }
 
 /* ── Variable Excel tab ── */
-.var-upload-row { display:flex; gap:8px; align-items:center }
+.var-upload-section { margin-bottom:16px }
+.var-upload-row { display:flex; gap:8px; align-items:center; margin-bottom:6px }
 .var-file-label {
   flex:1; display:flex; align-items:center; gap:8px; padding:9px 14px;
   border:1px dashed var(--line); border-radius:8px; cursor:pointer;
   font-size:13px; color:var(--muted); background:var(--surface);
-  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
-  transition:border-color .15s;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; transition:border-color .15s;
 }
 .var-file-label:hover { border-color:var(--primary); color:var(--primary) }
 .var-file-input { display:none }
 
-.var-cols { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px }
-.var-col-chip {
-  display:inline-flex; align-items:center; gap:4px;
-  padding:3px 10px; border-radius:20px; font-size:12px;
+.var-file-loaded {
+  display:inline-flex; align-items:center; gap:7px; margin-top:8px;
+  padding:5px 10px 5px 14px; border-radius:20px; font-size:12px;
   background:var(--surface); border:1px solid var(--line); color:var(--muted);
 }
-.var-col-chip.phone { border-color:var(--primary); color:var(--primary); background:color-mix(in srgb,var(--primary) 8%,transparent) }
-.var-col-chip strong { font-family:monospace; font-size:11px }
+.var-file-clear {
+  background:none; border:none; cursor:pointer; color:var(--muted);
+  display:flex; padding:0; border-radius:50%; line-height:1;
+}
+.var-file-clear:hover { color:var(--danger,#dc2626) }
 
-.var-var-hints { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px }
+.var-banner {
+  margin-top:8px; padding:9px 14px; border-radius:8px; font-size:12px;
+  background:color-mix(in srgb,var(--ok,#16a34a) 8%,transparent);
+  border:1px solid color-mix(in srgb,var(--ok,#16a34a) 25%,transparent);
+  color:color-mix(in srgb,var(--ok,#16a34a) 90%,#000);
+}
+
+.var-section { margin-bottom:18px }
+.var-section-title {
+  font-size:13px; font-weight:700; color:var(--ink); margin-bottom:10px;
+  padding-bottom:6px; border-bottom:1px solid var(--line);
+}
+.var-row-count { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:5px; margin-top:4px }
+
+/* Data table */
+.var-table-wrap { overflow-x:auto; border-radius:8px; border:1px solid var(--line) }
+.var-table { width:100%; border-collapse:collapse; font-size:12px; min-width:300px }
+.var-table th { background:var(--surface); padding:7px 10px; text-align:right; font-weight:700; color:var(--muted); border-bottom:1px solid var(--line); white-space:nowrap }
+.var-table td { padding:6px 10px; border-bottom:1px solid var(--line); color:var(--ink) }
+.var-table tr:last-child td { border-bottom:none }
+.var-th-num, .var-td-num { width:36px; text-align:center; color:var(--muted); font-weight:600 }
+.var-th-phone { background:color-mix(in srgb,#ef4444 8%,transparent) !important; color:#b91c1c !important }
+.var-td-phone { color:#b91c1c; font-family:monospace; font-weight:600 }
+
+/* Variable chips */
+.var-chips-section { margin-top:10px }
+.var-var-hints { display:flex; flex-wrap:wrap; gap:6px }
 .var-hint-chip {
-  display:inline-block; padding:2px 10px; border-radius:20px; font-size:11px;
-  font-family:monospace; background:var(--surface); border:1px solid var(--line);
-  cursor:pointer; color:var(--primary); transition:.15s; user-select:none;
+  display:inline-flex; align-items:center; gap:5px;
+  padding:5px 14px; border-radius:20px; font-size:12px; font-weight:600;
+  background:var(--surface); border:1px solid var(--line); cursor:pointer;
+  color:var(--ink); transition:.15s; user-select:none;
 }
-.var-hint-chip:hover { background:color-mix(in srgb,var(--primary) 10%,transparent); border-color:var(--primary) }
+.var-hint-chip:hover { background:color-mix(in srgb,var(--primary) 10%,transparent); border-color:var(--primary); color:var(--primary) }
 
-.var-preview-box {
-  margin-bottom:14px; padding:12px 14px; border-radius:10px;
-  background:color-mix(in srgb,var(--primary) 6%,transparent);
-  border:1px solid color-mix(in srgb,var(--primary) 20%,transparent);
+/* Action row */
+.var-action-row { display:flex; gap:8px; margin-bottom:12px }
+
+/* Phone navigation */
+.var-phone-num { text-align:center; font-size:11px; color:#888; margin-top:4px; font-family:monospace; direction:ltr }
+.var-nav { display:flex; align-items:center; justify-content:space-between; margin-top:8px; gap:4px }
+.var-nav-btn {
+  display:flex; align-items:center; gap:4px; padding:5px 10px;
+  border:1px solid var(--line); border-radius:20px; background:var(--surface);
+  cursor:pointer; font-size:11px; color:var(--muted); transition:.15s;
 }
-.var-preview-label { font-size:11px; font-weight:700; color:var(--muted); margin-bottom:6px; letter-spacing:.04em }
-.var-preview-msg { font-size:13px; color:var(--ink); line-height:1.6; white-space:pre-wrap; word-break:break-word }
-.var-preview-phone { display:flex; align-items:center; gap:5px; margin-top:6px; font-size:11px; color:var(--muted); font-family:monospace; direction:ltr; justify-content:flex-end }
+.var-nav-btn:hover:not(:disabled) { border-color:var(--primary); color:var(--primary) }
+.var-nav-btn:disabled { opacity:.4; cursor:default }
+.var-nav-info { font-size:11px; color:var(--muted) }
+.var-nav-hint { text-align:center; font-size:10px; color:var(--muted); margin-top:4px; font-family:monospace; direction:ltr }
 
+/* Result */
 .var-result {
   margin-top:14px; padding:12px 14px; border-radius:10px; font-size:13px;
   display:flex; flex-direction:column; gap:4px;
@@ -906,4 +1064,14 @@ onMounted(() => {
 .var-result.partial { background:color-mix(in srgb,#f59e0b 10%,transparent); border:1px solid color-mix(in srgb,#f59e0b 30%,transparent); color:#92400e }
 .var-errors { margin-top:6px; display:flex; flex-direction:column; gap:2px }
 .var-error-row { font-size:11px; font-family:monospace; color:var(--danger,#dc2626) }
+
+/* Preview modal rows */
+.vpreview-modal { max-width:680px }
+.vpreview-row { padding:14px 20px; border-bottom:1px solid var(--line) }
+.vpreview-row:last-child { border-bottom:none }
+.vpreview-row-hd { display:flex; align-items:center; gap:10px; margin-bottom:7px }
+.vpreview-num { width:24px; height:24px; border-radius:50%; background:var(--surface); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:var(--muted); flex-shrink:0 }
+.vpreview-phone { font-size:12px; font-family:monospace; color:var(--muted); display:flex; align-items:center; gap:5px; flex:1 }
+.vpreview-parts { font-size:11px; color:var(--muted); background:var(--surface); border:1px solid var(--line); padding:1px 8px; border-radius:10px }
+.vpreview-msg { font-size:13px; color:var(--ink); line-height:1.7; white-space:pre-wrap; word-break:break-word; padding:8px 12px; background:var(--surface); border-radius:8px; border:1px solid var(--line) }
 </style>

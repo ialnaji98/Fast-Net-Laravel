@@ -279,10 +279,10 @@ class SmsController extends BaseApiController
             return response()->json(['error' => 'الصف الأول فارغ — يجب أن يحتوي على عناوين الأعمدة.'], 422);
         }
 
-        // Up to 5 preview rows (data rows after header)
+        // Up to 200 preview rows (data rows after header)
         $preview  = [];
         $allKeys  = array_keys($rows);
-        $dataKeys = array_slice($allKeys, 1, 5);
+        $dataKeys = array_slice($allKeys, 1, 200);
         foreach ($dataKeys as $k) {
             $entry = [];
             foreach ($columns as $col) {
