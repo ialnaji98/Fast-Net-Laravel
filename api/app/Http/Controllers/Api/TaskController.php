@@ -159,6 +159,37 @@ class TaskController extends BaseApiController
         return response()->json(['ids' => $ids]);
     }
 
+    // PUT /api/admin/tasks/:id
+    public function update(Request $request, int $id)
+    {
+        $this->requirePerm('tasks', 'edit');
+        $task = DB::table('tasks')->where('id', $id)->first();
+        if (!$task) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $request->validate(['title' => 'required|string|max:300']);
+
+        $data = [
+            'title'      => $this->str($request->input('title')),
+            'details'    => $this->str($request->input('details', '')),
+            'due_day'    => $this->str($request->input('due_day', '')),
+            'priority'   => $this->str($request->input('priority', 'normal')),
+            'admin_note' => $this->str($request->input('admin_note', $task->admin_note ?? '')),
+        ];
+
+        if ($request->has('user_id') && $request->input('user_id')) {
+            $data['user_id'] = (int)$request->input('user_id');
+        }
+        if ($request->has('bb_sub_id')) {
+            $data['bb_sub_id'] = $request->input('bb_sub_id') ? (int)$request->input('bb_sub_id') : null;
+        }
+        if ($request->has('device_id')) {
+            $data['device_id'] = $request->input('device_id') ? (int)$request->input('device_id') : null;
+        }
+
+        DB::table('tasks')->where('id', $id)->update($data);
+        return response()->json(['ok' => true]);
+    }
+
     // POST /api/admin/tasks/close-all
     public function closeAll(Request $request)
     {

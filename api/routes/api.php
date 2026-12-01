@@ -144,6 +144,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Tasks (admin)
         Route::get('/tasks',                [TaskController::class, 'index']);
         Route::post('/tasks',               [TaskController::class, 'store']);
+        Route::put('/tasks/{id}',           [TaskController::class, 'update']);
         Route::post('/tasks/close-all',     [TaskController::class, 'closeAll']);
         Route::post('/tasks/{id}/close',    [TaskController::class, 'close']);
         Route::post('/tasks/{id}/reopen',   [TaskController::class, 'reopen']);

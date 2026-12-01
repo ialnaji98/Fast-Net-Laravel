@@ -131,6 +131,9 @@
           <button v-if="detail.status==='closed'" class="btn" @click="reopenFromDetail" :disabled="saving">
             <span v-html="icon('refresh',16)" /> إعادة فتح
           </button>
+          <button class="btn" @click="openEdit(detail); detail=null" :disabled="saving">
+            <span v-html="icon('edit',16)" /> تعديل
+          </button>
           <button class="btn danger-t" @click="delFromDetail" :disabled="saving">
             <span v-html="icon('trash',15)" />
           </button>
@@ -138,17 +141,26 @@
       </div>
     </div>
 
-    <!-- Add modal -->
-    <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
+    <!-- Add / Edit modal -->
+    <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false; editId=null">
       <div class="modal">
         <header>
-          <h3>مهمة جديدة</h3>
-          <button class="icon-btn" @click="showAdd=false" v-html="icon('close',22)" />
+          <h3>{{ editId ? 'تعديل المهمة' : 'مهمة جديدة' }}</h3>
+          <button class="icon-btn" @click="showAdd=false; editId=null" v-html="icon('close',22)" />
         </header>
         <div class="modal-body">
           <div class="form">
             <label>العنوان<input v-model="form.title" required /></label>
-            <div class="form-field">
+
+            <!-- Edit mode: single employee select -->
+            <label v-if="editId">الموظف
+              <select v-model="form.singleUserId">
+                <option v-for="e in emps" :key="e.id" :value="e.id">{{ e.name }}</option>
+              </select>
+            </label>
+
+            <!-- Add mode: multi-employee checkboxes -->
+            <div v-else class="form-field">
               <div class="form-label">الموظفون</div>
               <div class="emp-selector">
                 <label class="check-opt">
@@ -172,6 +184,7 @@
             </label>
             <label>الموعد<input v-model="form.due_day" type="date" /></label>
             <label>التفاصيل<textarea v-model="form.details" rows="3" /></label>
+            <label v-if="editId">ملاحظة الإدارة<textarea v-model="form.adminNote" rows="2" /></label>
             <label>ربط بـ
               <select v-model="form.linkType" @change="form.bbSubId=null; form.deviceId=null; linkSearch=''">
                 <option value="">بدون ربط</option>
@@ -195,7 +208,7 @@
           </div>
         </div>
         <footer>
-          <button class="btn primary" @click="add" :disabled="saving">{{ saving ? 'جاري…' : 'حفظ' }}</button>
+          <button class="btn primary" @click="save" :disabled="saving">{{ saving ? 'جاري…' : 'حفظ' }}</button>
         </footer>
       </div>
     </div>
@@ -226,7 +239,8 @@ const detail         = ref(null)
 const detailNote     = ref('')
 const linkSearch     = ref('')
 const linkLoading    = ref(false)
-const form           = ref({ title: '', selectedUsers: [], allUsers: true, priority: 'normal', due_day: '', details: '', linkType: '', bbSubId: null, deviceId: null })
+const editId         = ref(null)
+const form           = ref({ title: '', selectedUsers: [], allUsers: true, priority: 'normal', due_day: '', details: '', adminNote: '', singleUserId: '', linkType: '', bbSubId: null, deviceId: null })
 
 const todayStr = new Date().toISOString().slice(0, 10)
 const weekEnd  = (() => { const d = new Date(); d.setDate(d.getDate() + 7); return d.toISOString().slice(0, 10) })()
@@ -290,17 +304,40 @@ function viewTask(t) {
 }
 
 async function openAdd() {
-  form.value = { title: '', selectedUsers: [], allUsers: true, priority: 'normal', due_day: new Date().toISOString().slice(0,10), details: '', linkType: '', bbSubId: null, deviceId: null }
+  editId.value = null
+  form.value = { title: '', selectedUsers: [], allUsers: true, priority: 'normal', due_day: new Date().toISOString().slice(0,10), details: '', adminNote: '', singleUserId: '', linkType: '', bbSubId: null, deviceId: null }
   linkSearch.value = ''
   showAdd.value = true
-  if (!bbSubs.value.length && !devices.value.length) {
-    linkLoading.value = true
-    try {
-      const [br, nd] = await Promise.all([api('/admin/broadband'), api('/admin/network-devices')])
-      bbSubs.value  = (br.rows || []).filter(s => s.active)
-      devices.value = nd.rows || []
-    } catch {} finally { linkLoading.value = false }
+  await loadLinkData()
+}
+
+async function openEdit(t) {
+  editId.value = t.id
+  form.value = {
+    title:        t.title || '',
+    details:      t.details || '',
+    due_day:      t.due_day || new Date().toISOString().slice(0,10),
+    priority:     t.priority || 'normal',
+    adminNote:    t.admin_note || '',
+    singleUserId: t.user_id || '',
+    selectedUsers: [], allUsers: false,
+    linkType: t.bb_sub_id ? 'bb' : (t.device_id ? 'device' : ''),
+    bbSubId:  t.bb_sub_id  || null,
+    deviceId: t.device_id  || null,
   }
+  linkSearch.value = ''
+  showAdd.value = true
+  await loadLinkData()
+}
+
+async function loadLinkData() {
+  if (bbSubs.value.length || devices.value.length) return
+  linkLoading.value = true
+  try {
+    const [br, nd] = await Promise.all([api('/admin/broadband'), api('/admin/network-devices')])
+    bbSubs.value  = (br.rows || []).filter(s => s.active)
+    devices.value = nd.rows || []
+  } catch {} finally { linkLoading.value = false }
 }
 
 async function load() {
@@ -313,24 +350,41 @@ async function load() {
   finally { loading.value = false }
 }
 
-async function add() {
+async function save() {
   if (!form.value.title.trim()) return
-  if (!form.value.allUsers && !form.value.selectedUsers.length) { toast('يرجى اختيار موظف واحد على الأقل'); return }
   saving.value = true
   try {
-    const payload = {
-      title:     form.value.title,
-      details:   form.value.details,
-      due_day:   form.value.due_day,
-      priority:  form.value.priority,
-      user_ids:  form.value.allUsers ? undefined : form.value.selectedUsers,
-      all_users: form.value.allUsers || undefined,
-      bb_sub_id: form.value.linkType === 'bb'     && form.value.bbSubId   ? form.value.bbSubId   : undefined,
-      device_id: form.value.linkType === 'device' && form.value.deviceId  ? form.value.deviceId  : undefined,
+    if (editId.value) {
+      const payload = {
+        title:      form.value.title,
+        details:    form.value.details,
+        due_day:    form.value.due_day,
+        priority:   form.value.priority,
+        admin_note: form.value.adminNote,
+        user_id:    form.value.singleUserId || undefined,
+        bb_sub_id:  form.value.linkType === 'bb'     ? (form.value.bbSubId  || null) : null,
+        device_id:  form.value.linkType === 'device' ? (form.value.deviceId || null) : null,
+      }
+      await api(`/admin/tasks/${editId.value}`, { method: 'PUT', data: payload })
+      toast('تم التعديل')
+    } else {
+      if (!form.value.allUsers && !form.value.selectedUsers.length) { toast('يرجى اختيار موظف واحد على الأقل'); saving.value = false; return }
+      const payload = {
+        title:     form.value.title,
+        details:   form.value.details,
+        due_day:   form.value.due_day,
+        priority:  form.value.priority,
+        user_ids:  form.value.allUsers ? undefined : form.value.selectedUsers,
+        all_users: form.value.allUsers || undefined,
+        bb_sub_id: form.value.linkType === 'bb'     && form.value.bbSubId   ? form.value.bbSubId   : undefined,
+        device_id: form.value.linkType === 'device' && form.value.deviceId  ? form.value.deviceId  : undefined,
+      }
+      await api('/admin/tasks', { method: 'POST', data: payload })
+      toast('تمت إضافة المهمة')
     }
-    await api('/admin/tasks', { method: 'POST', data: payload })
-    toast('تمت إضافة المهمة')
     showAdd.value = false
+    editId.value = null
+    if (detail.value) detail.value = null
     load()
   } catch (e) { fail(e) }
   finally { saving.value = false }
