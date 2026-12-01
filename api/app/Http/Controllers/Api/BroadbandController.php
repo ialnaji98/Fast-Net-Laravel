@@ -6,7 +6,6 @@ use App\Filters\BroadbandFilter;
 use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class BroadbandController extends BaseApiController
 {
@@ -138,8 +137,8 @@ class BroadbandController extends BaseApiController
             $file = $request->file('receipt');
             $ext  = $file->getClientOriginalExtension();
             $name = 'bb-pay-' . $pid . '-' . time() . '.' . $ext;
-            $file->storeAs('public/uploads/bb-receipts', $name);
-            $url  = Storage::disk('public')->url('uploads/bb-receipts/' . $name);
+            $file->move(public_path('uploads/bb-receipts'), $name);
+            $url  = rtrim(config('app.url'), '/') . '/uploads/bb-receipts/' . $name;
             DB::table('bb_payments')->where('id', $pid)->update(['receipt_path' => $url]);
         }
 
@@ -205,16 +204,16 @@ class BroadbandController extends BaseApiController
         // Handle receipt: new upload replaces old, or explicit removal
         if ($request->hasFile('receipt')) {
             if ($p->receipt_path) {
-                Storage::disk('public')->delete('uploads/bb-receipts/' . basename($p->receipt_path));
+                @unlink(public_path('uploads/bb-receipts/' . basename($p->receipt_path)));
             }
             $file = $request->file('receipt');
             $ext  = $file->getClientOriginalExtension();
             $name = 'bb-pay-' . $id . '-' . time() . '.' . $ext;
-            $file->storeAs('public/uploads/bb-receipts', $name);
-            $data['receipt_path'] = Storage::disk('public')->url('uploads/bb-receipts/' . $name);
+            $file->move(public_path('uploads/bb-receipts'), $name);
+            $data['receipt_path'] = rtrim(config('app.url'), '/') . '/uploads/bb-receipts/' . $name;
         } elseif ($request->input('remove_receipt')) {
             if ($p->receipt_path) {
-                Storage::disk('public')->delete('uploads/bb-receipts/' . basename($p->receipt_path));
+                @unlink(public_path('uploads/bb-receipts/' . basename($p->receipt_path)));
             }
             $data['receipt_path'] = null;
         }
@@ -253,7 +252,7 @@ class BroadbandController extends BaseApiController
         }
 
         if ($p->receipt_path) {
-            Storage::disk('public')->delete('uploads/bb-receipts/' . basename($p->receipt_path));
+            @unlink(public_path('uploads/bb-receipts/' . basename($p->receipt_path)));
         }
 
         DB::table('bb_payments')->where('id', $id)->delete();
