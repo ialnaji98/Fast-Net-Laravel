@@ -2,7 +2,10 @@
   <div class="page">
     <div class="page-hd">
       <h2>مشتركو البرودباند</h2>
-      <button class="btn primary sm" @click="openAdd"><span v-html="icon('plus',16)" /> مشترك</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn sm" @click="openReport"><span v-html="icon('money',16)" /> أرصدة الشهر</button>
+        <button class="btn primary sm" @click="openAdd"><span v-html="icon('plus',16)" /> مشترك</button>
+      </div>
     </div>
     <div class="filter-bar">
       <div class="search-wrap">
@@ -69,6 +72,75 @@
     <datalist id="bb-packages-list">
       <option v-for="p in packages" :key="p" :value="p" />
     </datalist>
+
+    <!-- Monthly Report modal -->
+    <div v-if="showReport" class="modal-wrap in" @click.self="showReport=false">
+      <div class="modal" style="max-width:640px">
+        <header>
+          <h3>أرصدة الشهر</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="month" v-model="reportMonth" @change="loadReport" class="month-input" />
+            <button class="icon-btn" @click="showReport=false" v-html="icon('close',22)" />
+          </div>
+        </header>
+        <div class="modal-body">
+          <div v-if="reportLoading" class="empty-state" style="padding:24px">جاري التحميل…</div>
+          <template v-else-if="report">
+            <!-- KPI strip -->
+            <div class="report-kpi">
+              <div class="report-kpi-card">
+                <div class="report-kpi-label">الاشتراكات المطلوبة</div>
+                <div class="report-kpi-val">₪{{ fMoney(report.total_due) }}</div>
+              </div>
+              <div class="report-kpi-card ok">
+                <div class="report-kpi-label">المحصّل هذا الشهر</div>
+                <div class="report-kpi-val">₪{{ fMoney(report.total_paid) }}</div>
+              </div>
+              <div class="report-kpi-card danger">
+                <div class="report-kpi-label">المتبقي</div>
+                <div class="report-kpi-val">₪{{ fMoney(report.remaining) }}</div>
+              </div>
+            </div>
+
+            <!-- Filter toggle -->
+            <div class="report-filter">
+              <button class="rtab" :class="{active:reportFilter==='all'}"     @click="reportFilter='all'">الكل ({{ report.subscribers.length }})</button>
+              <button class="rtab" :class="{active:reportFilter==='unpaid'}"  @click="reportFilter='unpaid'">غير المسددين ({{ report.subscribers.filter(s=>!s.is_paid).length }})</button>
+              <button class="rtab" :class="{active:reportFilter==='paid'}"    @click="reportFilter='paid'">المسددون ({{ report.subscribers.filter(s=>s.is_paid).length }})</button>
+            </div>
+
+            <!-- Subscriber table -->
+            <div class="report-table-wrap">
+              <table class="report-table" v-if="filteredReport.length">
+                <thead>
+                  <tr>
+                    <th>الاسم</th>
+                    <th>الاشتراك</th>
+                    <th>مدفوع هذا الشهر</th>
+                    <th>الرصيد</th>
+                    <th>الحالة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="s in filteredReport" :key="s.id" class="report-row" @click="goSub(s.id)">
+                    <td>{{ s.name }}</td>
+                    <td>₪{{ fMoney(s.price) }}</td>
+                    <td>{{ s.paid > 0 ? '₪' + fMoney(s.paid) : '—' }}</td>
+                    <td :class="s.balance > 0 ? 'bal-credit' : s.balance < 0 ? 'bal-debt' : ''">
+                      {{ s.balance === 0 ? '—' : (s.balance > 0 ? '+' : '') + '₪' + fMoney(Math.abs(s.balance)) }}
+                    </td>
+                    <td>
+                      <span class="badge" :class="s.is_paid ? 'green' : 'red'">{{ s.is_paid ? 'مسدد' : 'غير مسدد' }}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div v-else class="empty-state" style="padding:16px">لا توجد نتائج</div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
 
     <!-- Add modal -->
     <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
@@ -158,6 +230,38 @@ const devices  = ref([])
 const packages = ref([])
 const showAdd  = ref(false)
 
+// Monthly report
+const showReport   = ref(false)
+const reportLoading = ref(false)
+const reportMonth  = ref(new Date().toISOString().slice(0, 7))
+const report       = ref(null)
+const reportFilter = ref('all')
+
+const filteredReport = computed(() => {
+  if (!report.value) return []
+  if (reportFilter.value === 'paid')   return report.value.subscribers.filter(s => s.is_paid)
+  if (reportFilter.value === 'unpaid') return report.value.subscribers.filter(s => !s.is_paid)
+  return report.value.subscribers
+})
+
+async function loadReport() {
+  reportLoading.value = true
+  try {
+    report.value = await api('/admin/broadband/monthly-report', { params: { month: reportMonth.value } })
+  } catch(e) { fail(e) } finally { reportLoading.value = false }
+}
+
+function openReport() {
+  reportFilter.value = 'all'
+  showReport.value = true
+  loadReport()
+}
+
+function goSub(id) {
+  showReport.value = false
+  router.push({ name: 'bb', params: { id } })
+}
+
 const today = new Date().toISOString().slice(0, 10)
 const emptyForm = () => ({
   name:'', phone:'', address:'', package:'', price:0,
@@ -242,4 +346,29 @@ onMounted(() => { load(); loadDevices(); loadPackages() })
 @media (max-width:600px) { .search-wrap { flex:1 1 100% } .filter-select { flex:1 1 calc(50% - 4px) } }
 .form-section { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; padding:14px 0 6px; border-bottom:1px solid var(--border); margin-bottom:4px; }
 .form-section:first-child { padding-top:0 }
+
+/* Monthly report */
+.month-input   { border:1px solid var(--line); border-radius:8px; padding:5px 8px; background:var(--surface); color:var(--ink); font-size:13px; outline:none }
+.report-kpi    { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px }
+.report-kpi-card { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px 14px; text-align:center }
+.report-kpi-card.ok     { border-color:var(--ok,#22c55e);  background:color-mix(in srgb,var(--ok,#22c55e) 8%,transparent) }
+.report-kpi-card.danger { border-color:var(--danger,#ef4444); background:color-mix(in srgb,var(--danger,#ef4444) 8%,transparent) }
+.report-kpi-label { font-size:11px; color:var(--muted); margin-bottom:4px }
+.report-kpi-val   { font-size:17px; font-weight:700 }
+.report-filter  { display:flex; gap:4px; margin-bottom:12px; border-bottom:1px solid var(--line); padding-bottom:8px }
+.rtab           { background:none; border:none; padding:5px 12px; border-radius:6px; cursor:pointer; font-size:12px; color:var(--muted); transition:all .15s }
+.rtab.active    { background:var(--primary); color:#fff }
+.rtab:hover:not(.active) { background:var(--surface) }
+.report-table-wrap { max-height:380px; overflow-y:auto }
+.report-table   { width:100%; border-collapse:collapse; font-size:13px }
+.report-table th { text-align:right; padding:7px 10px; font-size:11px; color:var(--muted); font-weight:600; background:var(--surface); position:sticky; top:0; z-index:1; border-bottom:1px solid var(--line) }
+.report-table td { padding:8px 10px; border-bottom:1px solid var(--line) }
+.report-row     { cursor:pointer; transition:background .12s }
+.report-row:hover { background:var(--surface) }
+.bal-credit     { color:var(--ok,#22c55e); font-weight:600 }
+.bal-debt       { color:var(--danger,#ef4444); font-weight:600 }
+@media (max-width:600px) {
+  .report-kpi { grid-template-columns:1fr 1fr }
+  .report-kpi-card:last-child { grid-column:1/-1 }
+}
 </style>

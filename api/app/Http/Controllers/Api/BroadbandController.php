@@ -9,6 +9,61 @@ use Illuminate\Support\Facades\DB;
 
 class BroadbandController extends BaseApiController
 {
+    // GET /api/admin/broadband/monthly-report?month=YYYY-MM
+    public function monthlyReport(Request $request)
+    {
+        $this->requirePerm('broadband', 'view');
+        $month = $request->query('month', date('Y-m'));
+
+        $subs = DB::table('bb_subscribers')
+            ->where('active', 1)
+            ->select('id', 'name', 'price', 'balance')
+            ->orderBy('name')
+            ->get();
+
+        if ($subs->isEmpty()) {
+            return response()->json(['total_due'=>0,'total_paid'=>0,'remaining'=>0,'subscribers'=>[]]);
+        }
+
+        $subIds = $subs->pluck('id')->toArray();
+
+        $payments = DB::table('bb_payments')
+            ->whereIn('subscriber_id', $subIds)
+            ->where('day', 'like', $month . '%')
+            ->select('subscriber_id', DB::raw('SUM(amount) as paid'))
+            ->groupBy('subscriber_id')
+            ->pluck('paid', 'subscriber_id');
+
+        $rows     = [];
+        $totalDue = 0;
+        $totalPaid = 0;
+
+        foreach ($subs as $s) {
+            $paid       = (float)($payments[$s->id] ?? 0);
+            $price      = (float)$s->price;
+            $totalDue  += $price;
+            $totalPaid += $paid;
+            $rows[] = [
+                'id'      => $s->id,
+                'name'    => $s->name,
+                'price'   => $price,
+                'paid'    => $paid,
+                'balance' => (float)$s->balance,
+                'is_paid' => $paid > 0,
+            ];
+        }
+
+        // Sort: unpaid first, then by name
+        usort($rows, fn($a, $b) => $a['is_paid'] <=> $b['is_paid'] ?: strcmp($a['name'], $b['name']));
+
+        return response()->json([
+            'total_due'   => $totalDue,
+            'total_paid'  => $totalPaid,
+            'remaining'   => max(0, $totalDue - $totalPaid),
+            'subscribers' => $rows,
+        ]);
+    }
+
     // GET /api/admin/broadband/packages
     public function packages()
     {
