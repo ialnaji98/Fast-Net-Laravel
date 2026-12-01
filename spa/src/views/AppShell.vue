@@ -224,6 +224,7 @@ const ADMIN_NAV = [
   { key: 'atpls',      label: 'قوالب الاختصار',       icon: 'settings' },
   { key: 'acats',      label: 'أنواع البطاقات',       icon: 'card' },
   { key: 'apay',       label: 'حسابات الحوالات',      icon: 'wallet' },
+  { key: 'afunds',     label: 'الصناديق',             icon: 'money' },
   { key: 'atrade',     label: 'المبيعات والمشتريات',  icon: 'chart' },
   { key: 'asals',      label: 'الرواتب',              icon: 'wallet' },
   { key: 'aexp',       label: 'المصروفات',            icon: 'money' },

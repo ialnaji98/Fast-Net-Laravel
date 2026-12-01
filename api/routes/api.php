@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DistributorController;
 use App\Http\Controllers\Api\EmployeeController;
 use App\Http\Controllers\Api\ExpenseController;
+use App\Http\Controllers\Api\FundController;
 use App\Http\Controllers\Api\HotspotController;
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\IspCardController;
@@ -249,6 +250,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/general-purchases',        [TradeController::class, 'storePurchase']);
         Route::put('/general-purchases/{id}',    [TradeController::class, 'updatePurchase']);
         Route::delete('/general-purchases/{id}', [TradeController::class, 'destroyPurchase']);
+
+        // Funds (صناديق)
+        Route::get('/funds',                              [FundController::class, 'index']);
+        Route::get('/funds/{id}/transactions',            [FundController::class, 'transactions']);
+        Route::post('/funds/{id}/transactions',           [FundController::class, 'storeTransaction']);
+        Route::delete('/fund-transactions/{id}',          [FundController::class, 'destroyTransaction']);
 
         // Expenses
         Route::get('/expenses',       [ExpenseController::class, 'index']);
