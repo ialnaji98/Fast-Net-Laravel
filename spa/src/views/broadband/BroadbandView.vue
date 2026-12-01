@@ -10,27 +10,27 @@
     <div class="filter-bar">
       <div class="search-wrap">
         <span class="search-icon" v-html="icon('search',15)" />
-        <input v-model="q" class="search-input" placeholder="بحث بالاسم أو الجوال أو IP أو الباقة…" @input="load" />
+        <input v-model="q" class="search-input" placeholder="بحث بالاسم أو الجوال أو IP أو الباقة…" @input="filterChange" />
         <button v-if="q" class="search-clear" @click="q='';load()" v-html="icon('close',13)" />
       </div>
-      <select v-model="status" @change="load" class="filter-select">
+      <select v-model="status" @change="filterChange" class="filter-select">
         <option value="">جميع الحالات</option>
         <option value="active">نشط</option>
         <option value="expiring">ينتهي خلال 7 أيام</option>
         <option value="expired">منتهي الاشتراك</option>
         <option value="inactive">موقوف</option>
       </select>
-      <select v-model="kind" @change="load" class="filter-select">
+      <select v-model="kind" @change="filterChange" class="filter-select">
         <option value="">جميع الأنواع</option>
         <option value="broadband">برودباند</option>
         <option value="ap">AP</option>
         <option value="other">أخرى</option>
       </select>
-      <select v-if="packages.length" v-model="packageF" @change="load" class="filter-select">
+      <select v-if="packages.length" v-model="packageF" @change="filterChange" class="filter-select">
         <option value="">جميع الباقات</option>
         <option v-for="p in packages" :key="p" :value="p">{{ p }}</option>
       </select>
-      <select v-if="devices.length" v-model="deviceId" @change="load" class="filter-select">
+      <select v-if="devices.length" v-model="deviceId" @change="filterChange" class="filter-select">
         <option value="">جميع الأجهزة</option>
         <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}</option>
       </select>
@@ -38,18 +38,18 @@
     </div>
 
     <!-- Summary -->
-    <div class="kpi-grid" style="--cols:3;margin-bottom:12px" v-if="rows.length">
+    <div class="kpi-grid" style="--cols:3;margin-bottom:12px" v-if="meta.total">
       <div class="kpi-card">
         <div class="kpi-label">الكل</div>
-        <div class="kpi-val">{{ rows.length }}</div>
+        <div class="kpi-val">{{ meta.total }}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">نشط</div>
-        <div class="kpi-val" style="color:var(--success)">{{ rows.filter(r=>r.active).length }}</div>
+        <div class="kpi-val" style="color:var(--success)">{{ meta.active }}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">منتهي</div>
-        <div class="kpi-val" style="color:var(--danger)">{{ expiredCount }}</div>
+        <div class="kpi-val" style="color:var(--danger)">{{ meta.expired }}</div>
       </div>
     </div>
 
@@ -65,6 +65,31 @@
           <span v-if="s.expires_on" class="badge" :class="expiryClass(s.expires_on)">{{ fExpiry(s.expires_on) }}</span>
           <span class="badge" :class="s.active?'green':'red'">{{ s.active?'نشط':'موقوف' }}</span>
         </div>
+      </div>
+    </div>
+
+    <!-- Pagination -->
+    <div v-if="meta.last_page > 1 || meta.total > 10" class="pag-bar">
+      <div class="pag-info">
+        {{ (page - 1) * perPage + 1 }}–{{ Math.min(page * perPage, meta.total) }} من {{ meta.total }}
+      </div>
+      <div class="pag-pages" v-if="meta.last_page > 1">
+        <button class="pag-btn" :disabled="page <= 1" @click="goPage(page - 1)">‹</button>
+        <template v-for="n in pageNumbers" :key="n">
+          <span v-if="n === '…'" class="pag-ellipsis">…</span>
+          <button v-else class="pag-btn" :class="{ active: n === page }" @click="goPage(n)">{{ n }}</button>
+        </template>
+        <button class="pag-btn" :disabled="page >= meta.last_page" @click="goPage(page + 1)">›</button>
+      </div>
+      <div class="pag-size">
+        <label>في الصفحة
+          <select v-model.number="perPage" @change="changePerPage">
+            <option :value="10">10</option>
+            <option :value="25">25</option>
+            <option :value="50">50</option>
+            <option :value="100">100</option>
+          </select>
+        </label>
       </div>
     </div>
 
@@ -230,6 +255,26 @@ const devices  = ref([])
 const packages = ref([])
 const showAdd  = ref(false)
 
+// Pagination
+const page     = ref(1)
+const perPage  = ref(25)
+const meta     = ref({ total: 0, last_page: 1, active: 0, expired: 0 })
+
+const pageNumbers = computed(() => {
+  const lp = meta.value.last_page
+  const cp = page.value
+  if (lp <= 7) return Array.from({ length: lp }, (_, i) => i + 1)
+  const set = new Set([1, lp])
+  for (let i = Math.max(2, cp - 2); i <= Math.min(lp - 1, cp + 2); i++) set.add(i)
+  const sorted = [...set].sort((a, b) => a - b)
+  const result = []
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) result.push('…')
+    result.push(sorted[i])
+  }
+  return result
+})
+
 // Monthly report
 const showReport   = ref(false)
 const reportLoading = ref(false)
@@ -273,8 +318,7 @@ const emptyForm = () => ({
 })
 const form = ref(emptyForm())
 
-const expiredCount = computed(() => rows.value.filter(r => r.active && r.expires_on && r.expires_on < today).length)
-const hasFilters   = computed(() => !!(q.value || kind.value || status.value || packageF.value || deviceId.value))
+const hasFilters = computed(() => !!(q.value || kind.value || status.value || packageF.value || deviceId.value))
 
 function expiryClass(exp) {
   if (!exp) return ''
@@ -287,19 +331,38 @@ function expiryClass(exp) {
 async function load() {
   loading.value = true
   try {
-    const params = {}
+    const params = { page: page.value, per_page: perPage.value }
     if (q.value)        params.q         = q.value
     if (kind.value)     params.kind      = kind.value
     if (status.value)   params.status    = status.value
     if (packageF.value) params.package   = packageF.value
     if (deviceId.value) params.device_id = deviceId.value
-    rows.value = (await api('/admin/broadband', { params })).rows || []
+    const res = await api('/admin/broadband', { params })
+    rows.value = res.rows || []
+    meta.value = { total: res.total || 0, last_page: res.last_page || 1, active: res.active || 0, expired: res.expired || 0 }
   }
   catch(e) { fail(e) } finally { loading.value = false }
 }
 
+function goPage(p) {
+  if (typeof p !== 'number') return
+  page.value = p
+  load()
+}
+
+function changePerPage() {
+  page.value = 1
+  load()
+}
+
+function filterChange() {
+  page.value = 1
+  load()
+}
+
 function clearFilters() {
   q.value = ''; kind.value = ''; status.value = ''; packageF.value = ''; deviceId.value = ''
+  page.value = 1
   load()
 }
 
@@ -346,6 +409,19 @@ onMounted(() => { load(); loadDevices(); loadPackages() })
 @media (max-width:600px) { .search-wrap { flex:1 1 100% } .filter-select { flex:1 1 calc(50% - 4px) } }
 .form-section { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; padding:14px 0 6px; border-bottom:1px solid var(--border); margin-bottom:4px; }
 .form-section:first-child { padding-top:0 }
+
+/* Pagination */
+.pag-bar      { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid var(--line) }
+.pag-info     { font-size:12px; color:var(--muted) }
+.pag-pages    { display:flex; gap:4px; align-items:center }
+.pag-btn      { min-width:32px; height:32px; padding:0 6px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink); font-size:13px; cursor:pointer; transition:all .15s }
+.pag-btn:hover:not(:disabled):not(.active) { border-color:var(--primary); color:var(--primary) }
+.pag-btn.active  { background:var(--primary); border-color:var(--primary); color:#fff; font-weight:600 }
+.pag-btn:disabled { opacity:.4; cursor:default }
+.pag-ellipsis { font-size:13px; color:var(--muted); padding:0 2px }
+.pag-size     { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px }
+.pag-size select { border:1px solid var(--line); border-radius:7px; padding:4px 8px; background:var(--surface); color:var(--ink); font-size:12px }
+@media (max-width:600px) { .pag-bar { flex-direction:column; align-items:flex-start } }
 
 /* Monthly report */
 .month-input   { border:1px solid var(--line); border-radius:8px; padding:5px 8px; background:var(--surface); color:var(--ink); font-size:13px; outline:none }

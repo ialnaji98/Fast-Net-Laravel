@@ -88,7 +88,7 @@ class BroadbandController extends BaseApiController
         return response()->json(['packages' => $list]);
     }
 
-    // GET /api/admin/broadband?kind=&q=
+    // GET /api/admin/broadband?kind=&q=&page=1&per_page=25
     public function index(Request $request, BroadbandFilter $filter)
     {
         $this->requirePerm('broadband', 'view');
@@ -98,7 +98,29 @@ class BroadbandController extends BaseApiController
 
         $filter->apply($q, $request);
 
-        return response()->json(['rows' => $q->orderBy('s.name')->get()]);
+        $total   = (clone $q)->count();
+        $today   = date('Y-m-d');
+        $active  = (clone $q)->where('s.active', 1)->where(function ($w) use ($today) {
+            $w->whereNull('s.expires_on')->orWhere('s.expires_on', '>=', $today);
+        })->count();
+        $expired = (clone $q)->where('s.active', 1)->where('s.expires_on', '<', $today)->count();
+
+        $perPage  = max(5, min(200, (int)($request->query('per_page', 25))));
+        $page     = max(1, (int)($request->query('page', 1)));
+        $lastPage = $total > 0 ? (int)ceil($total / $perPage) : 1;
+        $page     = min($page, $lastPage);
+
+        $rows = $q->orderBy('s.name')->offset(($page - 1) * $perPage)->limit($perPage)->get();
+
+        return response()->json([
+            'rows'      => $rows,
+            'total'     => $total,
+            'page'      => $page,
+            'per_page'  => $perPage,
+            'last_page' => $lastPage,
+            'active'    => $active,
+            'expired'   => $expired,
+        ]);
     }
 
     public function show(int $id)
