@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Filters\TaskFilter;
 use App\Helpers\DateHelper as D;
+use App\Services\TelegramService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class TaskController extends BaseApiController
 {
+    public function __construct(private TelegramService $telegram) {}
+
     // GET /api/me/tasks
     public function myTasks(Request $request)
     {
@@ -86,6 +89,7 @@ class TaskController extends BaseApiController
             ($emp->name ?? '') . ': ' . $task->title,
             $id
         );
+        $this->sendTelegramTaskAlert('مهمة إضافية بانتظار المراجعة', $emp->name ?? '', $task->title, $id);
 
         return response()->json(['id' => $id]);
     }
@@ -111,6 +115,7 @@ class TaskController extends BaseApiController
             ($emp->name ?? '') . ': ' . $task->title,
             $id
         );
+        $this->sendTelegramTaskAlert('تم تسليم مهمة', $emp->name ?? '', $task->title, $id);
 
         return response()->json(['ok' => true]);
     }
@@ -365,6 +370,18 @@ class TaskController extends BaseApiController
         $ids = DB::table('task_assignments')->where('task_id', $taskId)->pluck('user_id')->toArray();
         if (empty($ids) && $directUserId) $ids = [$directUserId];
         return array_unique($ids);
+    }
+
+    private function sendTelegramTaskAlert(string $event, string $empName, string $taskTitle, int $taskId): void
+    {
+        $s      = DB::table('settings')->pluck('value', 'key');
+        $token  = $s['telegram_bot_token'] ?? '';
+        $chatId = $s['telegram_chat_id']   ?? '';
+        if (!$token || !$chatId) return;
+
+        $url  = rtrim(config('app.url'), '/') . '/#/atasks';
+        $text = "📋 {$event}\n👤 {$empName}\n📌 {$taskTitle}\n🔗 {$url}";
+        $this->telegram->send($token, $chatId, $text);
     }
 
     private function notify(int $userId, string $type, string $title, string $body = '', ?int $taskId = null): void
