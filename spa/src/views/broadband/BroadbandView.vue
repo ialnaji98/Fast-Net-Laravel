@@ -62,7 +62,7 @@
           <small>{{ s.phone }}{{ s.ip_address ? ' · ' + s.ip_address : '' }} · ₪{{ fMoney(s.price) }}/شهر</small>
         </div>
         <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
-          <span v-if="s.expires_on" class="badge" :class="expiryClass(s.expires_on)">{{ fDay(s.expires_on) }}</span>
+          <span v-if="s.expires_on" class="badge" :class="expiryClass(s.expires_on)">{{ fExpiry(s.expires_on) }}</span>
           <span class="badge" :class="s.active?'green':'red'">{{ s.active?'نشط':'موقوف' }}</span>
         </div>
       </div>
@@ -212,7 +212,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
-import { fMoney, fDay } from '../../composables/format'
+import { fMoney, fDay, fExpiry } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const router = useRouter()
@@ -278,7 +278,7 @@ const hasFilters   = computed(() => !!(q.value || kind.value || status.value || 
 
 function expiryClass(exp) {
   if (!exp) return ''
-  const diff = (new Date(exp) - new Date(today)) / 86400000
+  const diff = (new Date(exp.slice(0, 10) + 'T12:00:00Z') - new Date(today + 'T12:00:00Z')) / 86400000
   if (diff < 0) return 'red'
   if (diff <= 7) return 'amber'
   return 'green'

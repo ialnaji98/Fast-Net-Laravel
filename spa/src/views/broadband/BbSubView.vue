@@ -28,7 +28,7 @@
         </div>
         <div class="status-item">
           <span class="status-lbl">ينتهي</span>
-          <span class="badge" :class="expiryClass">{{ sub.expires_on ? fDay(sub.expires_on) : 'غير محدد' }}</span>
+          <span class="badge" :class="expiryClass">{{ sub.expires_on ? fExpiry(sub.expires_on) : 'غير محدد' }}</span>
         </div>
         <div class="status-item">
           <span class="status-lbl">الرسوم</span>
@@ -74,7 +74,7 @@
           <div class="info-row"><span class="info-lbl">الباقة</span><span class="info-val">{{ sub.package || '—' }}</span></div>
           <div class="info-row"><span class="info-lbl">الرسوم الشهرية</span><span class="info-val">{{ fMoney(sub.price) }}</span></div>
           <div class="info-row"><span class="info-lbl">تاريخ البدء</span><span class="info-val">{{ sub.start_date ? fDay(sub.start_date) : '—' }}</span></div>
-          <div class="info-row"><span class="info-lbl">تاريخ الانتهاء</span><span class="info-val"><span class="badge sm" :class="expiryClass">{{ sub.expires_on ? fDay(sub.expires_on) : '—' }}</span></span></div>
+          <div class="info-row"><span class="info-lbl">تاريخ الانتهاء</span><span class="info-val"><span class="badge sm" :class="expiryClass">{{ sub.expires_on ? fExpiry(sub.expires_on) : '—' }}</span></span></div>
           <div class="info-row"><span class="info-lbl">الجهاز المغذي</span><span class="info-val">{{ sub.device_name || '—' }}</span></div>
         </div>
         <div v-if="sub.notes" class="info-sec" style="grid-column:1/-1">
@@ -164,8 +164,8 @@
               <small v-if="p.reference_no" class="transfer-meta">مرجع: {{ p.reference_no }}</small>
             </div>
             <div style="text-align:left;font-size:12px;color:var(--muted)">
-              <div>{{ fDay(p.prev_expires) }}</div>
-              <div style="color:var(--success)">→ {{ fDay(p.new_expires) }}</div>
+              <div>{{ fExpiry(p.prev_expires) }}</div>
+              <div style="color:var(--success)">→ {{ fExpiry(p.new_expires) }}</div>
             </div>
             <a v-if="p.receipt_path" :href="p.receipt_path" target="_blank" rel="noopener"
                class="icon-btn sm" title="عرض إشعار الدفع" v-html="icon('paperclip',14)" />
@@ -375,7 +375,7 @@
         <div class="modal-body">
           <p style="margin:0 0 14px;font-size:13px;color:var(--muted)">
             تاريخ الانتهاء الحالي:
-            <b style="color:var(--ink)">{{ sub?.expires_on ? fDay(sub.expires_on) : '—' }}</b>
+            <b style="color:var(--ink)">{{ sub?.expires_on ? fExpiry(sub.expires_on) : '—' }}</b>
           </p>
           <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">
             عدد أيام التمديد
@@ -400,7 +400,7 @@ import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
-import { fMoney, fDay } from '../../composables/format'
+import { fMoney, fDay, fExpiry } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const route  = useRoute()
@@ -434,7 +434,7 @@ const today = new Date().toISOString().slice(0, 10)
 
 const expiryClass = computed(() => {
   if (!sub.value?.expires_on) return ''
-  const diff = (new Date(sub.value.expires_on) - new Date(today)) / 86400000
+  const diff = (new Date(sub.value.expires_on.slice(0, 10) + 'T12:00:00Z') - new Date(today + 'T12:00:00Z')) / 86400000
   if (diff < 0) return 'red'
   if (diff <= 7) return 'amber'
   return 'green'
@@ -492,7 +492,7 @@ async function doExtend() {
   saving.value = true
   try {
     const r = await api(`/admin/broadband/${subId.value}/extend`, { method: 'POST', data: { days: extendDays.value } })
-    toast(`تم التمديد حتى ${fDay(r.expires_on)}`)
+    toast(`تم التمديد حتى ${fExpiry(r.expires_on)}`)
     showExtend.value = false
     load()
   } catch(e) { fail(e) } finally { saving.value = false }

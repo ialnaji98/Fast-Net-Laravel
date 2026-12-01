@@ -33,7 +33,7 @@ class BroadbandFilter
 
         if ($request->query('status')) {
             $today = date('Y-m-d');
-            $soon  = date('Y-m-d', strtotime('+7 days'));
+            $soon  = date('Y-m-d', strtotime('+7 days')) . ' 23:59';
             switch ($request->query('status')) {
                 case 'active':
                     $query->where('s.active', 1)->where(function ($w) use ($today) {

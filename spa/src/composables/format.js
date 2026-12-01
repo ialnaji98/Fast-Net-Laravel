@@ -5,11 +5,16 @@ const dShort = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', day
 const mFmt   = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', month: 'long', year: 'numeric' })
 const dtFmt  = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 const dateFmt= new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' })
-const asDate = (d) => new Date(d + 'T12:00:00Z')
+const asDate = (d) => new Date(String(d || '').slice(0, 10) + 'T12:00:00Z')
 
 export const fTime     = (t) => t ? tFmt.format(new Date(t)) : '—'
 export const fDay      = (d) => d ? dFmt.format(asDate(d)) : ''
 export const fDayShort = (d) => d ? dShort.format(asDate(d)) : ''
+export const fExpiry   = (d) => {
+  if (!d) return ''
+  const s = String(d)
+  return fDay(s) + (s.length > 10 ? ' · ' + s.slice(11, 16) : '')
+}
 export const fMonth    = (m) => mFmt.format(asDate(m + '-15'))
 export const fDate     = (t) => t ? dateFmt.format(new Date(t)) : ''
 export const fDT       = (t) => t ? dtFmt.format(new Date(t)) : ''

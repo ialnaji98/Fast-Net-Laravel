@@ -9,6 +9,19 @@ use Illuminate\Support\Facades\DB;
 
 class BroadbandController extends BaseApiController
 {
+    /** Append 23:59 to a YYYY-MM-DD date string for end-of-day expiry storage. */
+    private function withEOD(string $date): string
+    {
+        $d = substr($date, 0, 10);
+        return $d ? $d . ' 23:59' : '';
+    }
+
+    /** Extract just the YYYY-MM-DD part from a stored expiry (may include HH:MM). */
+    private function expDate(string $exp): string
+    {
+        return substr($exp, 0, 10);
+    }
+
     // GET /api/admin/broadband/monthly-report?month=YYYY-MM
     public function monthlyReport(Request $request)
     {
@@ -119,7 +132,7 @@ class BroadbandController extends BaseApiController
             'kind'            => $this->str($request->kind ?? 'broadband'),
             'period'          => $this->str($request->period ?? 'month'),
             'start_date'      => $this->str($request->start_date ?? ''),
-            'expires_on'      => $this->str($request->expires_on ?? ''),
+            'expires_on'      => $this->withEOD($this->str($request->expires_on ?? '')),
             'ip_address'      => $this->str($request->ip_address ?? ''),
             'router_name'     => $this->str($request->router_name ?? ''),
             'router_username' => $this->str($request->router_username ?? ''),
@@ -139,10 +152,13 @@ class BroadbandController extends BaseApiController
         $this->requirePerm('broadband', 'edit');
         $data = [];
         $strFields = ['name','phone','address','username','password','package','kind','period',
-                      'start_date','expires_on','ip_address','router_name',
+                      'start_date','ip_address','router_name',
                       'router_username','router_password','wifi_ssid','wifi_password','notes'];
         foreach ($strFields as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
+        }
+        if ($request->has('expires_on')) {
+            $data['expires_on'] = $this->withEOD($this->str($request->expires_on ?? ''));
         }
         if ($request->has('price'))             $data['price']             = $this->num($request->price);
         if ($request->has('active'))            $data['active']            = $request->active ? 1 : 0;
@@ -166,10 +182,12 @@ class BroadbandController extends BaseApiController
         $sub = DB::table('bb_subscribers')->where('id', $id)->first();
         if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
 
-        $months = max(1, (int)($request->months ?? 1));
-        $nowDay = D::today();
-        $curExp = $sub->expires_on && $sub->expires_on >= $nowDay ? $sub->expires_on : $nowDay;
-        $newExp = D::addMonths($curExp, $months);
+        $months     = max(1, (int)($request->months ?? 1));
+        $nowDay     = D::today();
+        $curExpDate = $this->expDate($sub->expires_on ?? '');
+        $baseDate   = $curExpDate && $curExpDate >= $nowDay ? $curExpDate : $nowDay;
+        $prevExp    = $this->withEOD($baseDate);
+        $newExp     = $this->withEOD(D::addMonths($baseDate, $months));
 
         $pid = DB::table('bb_payments')->insertGetId([
             'subscriber_id'  => $id,
@@ -177,7 +195,7 @@ class BroadbandController extends BaseApiController
             'method'         => $this->str($request->method ?? 'cash'),
             'months'         => $months,
             'period'         => $this->str($request->period ?? ($sub->period ?? 'month')),
-            'prev_expires'   => $curExp,
+            'prev_expires'   => $prevExp,
             'new_expires'    => $newExp,
             'day'            => $this->str($request->day ?? $nowDay),
             'note'           => $this->str($request->note ?? ''),
@@ -213,9 +231,10 @@ class BroadbandController extends BaseApiController
         $sub  = DB::table('bb_subscribers')->where('id', $id)->first();
         if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
 
-        $today  = D::today();
-        $base   = ($sub->expires_on && $sub->expires_on >= $today) ? $sub->expires_on : $today;
-        $newExp = D::addDays($base, $days);
+        $today    = D::today();
+        $baseDate = $this->expDate($sub->expires_on ?? '');
+        $baseDate = ($baseDate && $baseDate >= $today) ? $baseDate : $today;
+        $newExp   = $this->withEOD(D::addDays($baseDate, $days));
 
         DB::table('bb_subscribers')->where('id', $id)->update(['expires_on' => $newExp]);
         return response()->json(['expires_on' => $newExp]);
@@ -238,9 +257,10 @@ class BroadbandController extends BaseApiController
         if (!$p) return response()->json(['error' => 'غير موجود.'], 404);
 
         $sub        = DB::table('bb_subscribers')->where('id', $p->subscriber_id)->first();
-        $newAmount  = $this->num($request->amount ?? $p->amount);
-        $newMonths  = max(1, (int)($request->months ?? $p->months));
-        $newExpires = D::addMonths($p->prev_expires ?: D::today(), $newMonths);
+        $newAmount    = $this->num($request->amount ?? $p->amount);
+        $newMonths    = max(1, (int)($request->months ?? $p->months));
+        $prevExpDate  = $this->expDate($p->prev_expires ?: D::today());
+        $newExpires   = $this->withEOD(D::addMonths($prevExpDate, $newMonths));
 
         $data = [
             'amount'         => $newAmount,
