@@ -23,27 +23,51 @@
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <div v-else-if="!rows.length" class="empty-state">لا توجد مصروفات</div>
     <div v-else class="exp-list">
-      <div v-for="e in rows" :key="e.id" class="exp-row">
-        <div class="exp-main">
-          <div class="exp-top">
-            <span class="exp-note">{{ e.note || e.category }}</span>
-            <span class="exp-amount">{{ fMoney(e.amount) }}</span>
-          </div>
-          <div class="exp-meta">
-            <span v-if="e.paid_to" class="meta-chip">🏢 {{ e.paid_to }}</span>
-            <span class="meta-chip muted">{{ fDay(e.day) }}</span>
-            <span v-if="e.category && e.note" class="meta-chip muted">{{ e.category }}</span>
-            <span v-if="!e.pay_account_id" class="method-badge cash">نقداً</span>
-            <span v-else class="method-badge" :class="e.account_type">{{ e.account_name }} — {{ typeLabel(e.account_type) }}</span>
-            <span v-if="e.reference_no" class="meta-chip muted" dir="ltr">{{ e.reference_no }}</span>
-            <a v-if="e.receipt_path" :href="'/' + e.receipt_path" target="_blank" class="receipt-link">
-              <span v-html="icon('paperclip',13)" /> إشعار
-            </a>
-          </div>
+      <div
+        v-for="e in rows" :key="e.id"
+        class="exp-card"
+        :class="e.pay_account_id ? (e.account_type || 'transfer') : 'cash'"
+      >
+        <!-- Row 1: description + amount -->
+        <div class="exp-top">
+          <span class="exp-desc">{{ e.note || e.category }}</span>
+          <span class="exp-amount">{{ fMoney(e.amount) }}</span>
         </div>
-        <div class="exp-actions">
-          <button class="icon-btn sm" @click="openEdit(e)" v-html="icon('edit',16)" />
-          <button class="icon-btn sm danger" @click="del(e)" v-html="icon('trash',16)" />
+
+        <!-- Row 2: date · category · paid-to -->
+        <div class="exp-info">
+          <span class="info-item date">{{ fDay(e.day) }}</span>
+          <span v-if="e.category && e.note" class="info-item cat">{{ e.category }}</span>
+          <span v-if="e.paid_to" class="info-item to">
+            <span class="info-icon" v-html="icon('user', 11)" />{{ e.paid_to }}
+          </span>
+        </div>
+
+        <!-- Row 3: payment method + transfer details -->
+        <div class="exp-pay">
+          <span v-if="!e.pay_account_id" class="pay-badge cash">نقداً</span>
+          <span v-else class="pay-badge" :class="e.account_type">
+            {{ e.account_name }}
+            <span class="pay-type-label">{{ typeLabel(e.account_type) }}</span>
+          </span>
+
+          <template v-if="e.pay_account_id">
+            <span v-if="e.sender_name" class="transfer-detail">
+              <span class="td-label">المُرسِل</span>{{ e.sender_name }}
+            </span>
+            <span v-if="e.reference_no" class="transfer-detail ref" dir="ltr">
+              <span class="td-label" dir="rtl">المرجع</span>{{ e.reference_no }}
+            </span>
+          </template>
+
+          <a v-if="e.receipt_path" :href="'/' + e.receipt_path" target="_blank" class="receipt-btn">
+            <span v-html="icon('paperclip', 12)" /> إشعار
+          </a>
+
+          <div class="exp-actions">
+            <button class="icon-btn sm" @click="openEdit(e)" v-html="icon('edit',15)" />
+            <button class="icon-btn sm danger" @click="del(e)" v-html="icon('trash',15)" />
+          </div>
         </div>
       </div>
     </div>
@@ -266,40 +290,72 @@ onMounted(() => { load(); loadAccounts() })
 
 /* List */
 .exp-list { display:flex; flex-direction:column; gap:8px }
-.exp-row {
-  display:flex; align-items:flex-start; justify-content:space-between; gap:12px;
-  background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px 14px;
-}
-.exp-main { flex:1; min-width:0 }
-.exp-top  { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:5px }
-.exp-note { font-size:14px; font-weight:600; color:var(--ink) }
-.exp-amount { font-size:15px; font-weight:700; color:var(--primary); white-space:nowrap }
 
-.exp-meta { display:flex; flex-wrap:wrap; gap:5px; align-items:center }
-.meta-chip {
-  font-size:11px; padding:2px 7px; border-radius:20px;
-  background:color-mix(in srgb,var(--line) 60%,transparent); color:var(--ink);
+.exp-card {
+  background:var(--surface); border:1px solid var(--line); border-radius:12px;
+  padding:13px 14px; display:flex; flex-direction:column; gap:7px;
+  border-right:3px solid var(--line);
 }
-.meta-chip.muted { color:var(--muted) }
-.meta-chip.accent { background:color-mix(in srgb,var(--primary) 10%,transparent); color:var(--primary) }
+.exp-card.cash   { border-right-color: var(--ok) }
+.exp-card.jawwal { border-right-color: #f59e0b }
+.exp-card.palpay { border-right-color: #8b5cf6 }
+.exp-card.bank   { border-right-color: var(--primary) }
+.exp-card.transfer { border-right-color: var(--primary) }
 
-.method-badge {
-  font-size:11px; padding:2px 8px; border-radius:20px; font-weight:600;
+/* Row 1 */
+.exp-top    { display:flex; justify-content:space-between; align-items:baseline; gap:10px }
+.exp-desc   { font-size:14px; font-weight:700; color:var(--ink); flex:1; min-width:0;
+              white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.exp-amount { font-size:17px; font-weight:800; color:var(--primary); white-space:nowrap; flex-shrink:0 }
+
+/* Row 2 */
+.exp-info { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.info-item {
+  font-size:12px; color:var(--muted);
+  display:flex; align-items:center; gap:3px;
 }
-.method-badge.cash   { background:color-mix(in srgb,var(--ok) 15%,transparent); color:var(--ok) }
-.method-badge.jawwal { background:color-mix(in srgb,#f59e0b 15%,transparent); color:#b45309 }
-.method-badge.palpay { background:color-mix(in srgb,#8b5cf6 15%,transparent); color:#6d28d9 }
-.method-badge.bank   { background:color-mix(in srgb,var(--primary) 12%,transparent); color:var(--primary) }
+.info-item.date { font-weight:500; color:var(--ink) }
+.info-item.cat  {
+  background:color-mix(in srgb,var(--line) 60%,transparent);
+  padding:1px 7px; border-radius:20px;
+}
+.info-item.to   { color:var(--ink); font-weight:500 }
+.info-icon      { display:flex; opacity:.5 }
 
-.receipt-link {
+/* Row 3 */
+.exp-pay { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+
+.pay-badge {
+  font-size:11px; font-weight:700; padding:2px 9px; border-radius:20px;
+  display:inline-flex; align-items:center; gap:4px;
+}
+.pay-badge.cash   { background:color-mix(in srgb,var(--ok) 15%,transparent); color:var(--ok) }
+.pay-badge.jawwal { background:color-mix(in srgb,#f59e0b 15%,transparent); color:#b45309 }
+.pay-badge.palpay { background:color-mix(in srgb,#8b5cf6 15%,transparent); color:#6d28d9 }
+.pay-badge.bank, .pay-badge.transfer { background:color-mix(in srgb,var(--primary) 12%,transparent); color:var(--primary) }
+.pay-type-label { font-weight:400; opacity:.75 }
+
+.transfer-detail {
+  font-size:11px; color:var(--muted);
+  display:inline-flex; align-items:center; gap:4px;
+}
+.td-label {
+  background:color-mix(in srgb,var(--line) 70%,transparent);
+  padding:1px 5px; border-radius:4px; font-size:10px; color:var(--muted);
+}
+.transfer-detail.ref { direction:ltr }
+
+.receipt-btn {
   display:inline-flex; align-items:center; gap:3px;
   font-size:11px; color:var(--primary); text-decoration:none;
+  border:1px solid color-mix(in srgb,var(--primary) 30%,transparent);
+  padding:1px 7px; border-radius:20px;
 }
-.receipt-link:hover { text-decoration:underline }
+.receipt-btn:hover { background:color-mix(in srgb,var(--primary) 8%,transparent) }
 
-.exp-actions { display:flex; gap:4px; flex-shrink:0 }
+.exp-actions { display:flex; gap:4px; margin-right:auto }
 .icon-btn.sm { padding:4px; width:28px; height:28px }
-.icon-btn.danger:hover { color:var(--danger) }
+.icon-btn.sm.danger:hover { color:var(--danger) }
 
 /* Modal */
 .modal.wide { max-width:600px }
