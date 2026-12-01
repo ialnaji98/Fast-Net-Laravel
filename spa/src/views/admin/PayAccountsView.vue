@@ -17,7 +17,7 @@
             <span v-if="a.holder_name" class="pay-holder">{{ a.holder_name }}</span>
           </div>
           <div class="pay-card-badges">
-            <span class="badge" :class="a.type">{{ TYPE_LABELS[a.type] || a.type }}</span>
+            <span class="badge" :class="a.type">{{ a.bank || TYPE_LABELS[a.type] || a.type }}</span>
             <span v-if="a.account_type" class="badge blue">{{ a.account_type }}</span>
             <span class="badge" :class="a.active ? 'green' : 'red'">{{ a.active ? 'نشط' : 'موقوف' }}</span>
           </div>

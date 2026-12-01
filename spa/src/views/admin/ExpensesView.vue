@@ -178,16 +178,10 @@ const categories = [
 
 const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 'بنكي', cash: 'نقداً' }
 const typeLabel   = (t) => TYPE_LABELS[t] || t
-// Label for account selector: bank accounts show their bank name
-const accountLabel = (a) => {
-  if (a.type === 'bank') return `${a.name}${a.bank ? ' — ' + a.bank : ' — بنكي'}`
-  return `${a.name} — ${TYPE_LABELS[a.type] || a.type}`
-}
+// Label for account selector: show bank name when available
+const accountLabel = (a) => `${a.name} — ${a.bank || TYPE_LABELS[a.type] || a.type}`
 // Sub-label for expense list badge
-const accountSubLabel = (e) => {
-  if (e.account_type === 'bank') return e.account_bank || 'بنكي'
-  return typeLabel(e.account_type)
-}
+const accountSubLabel = (e) => e.account_bank || typeLabel(e.account_type)
 
 async function load() {
   loading.value = true
