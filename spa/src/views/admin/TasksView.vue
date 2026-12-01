@@ -54,7 +54,7 @@
         <div v-for="t in filtered" :key="t.id" class="list-row clickable" @click="viewTask(t)">
           <div class="list-info">
             <b>{{ t.title }}</b>
-            <small>{{ t.name }} · {{ t.due_day ? fDay(t.due_day) : '—' }}</small>
+            <small>{{ t.name }} · {{ t.due_day ? fDay(t.due_day) : '—' }}<span v-if="t.bb_sub_name||t.device_name" class="task-link"><span v-html="icon(t.bb_sub_name?'wifi':'network',11)" /> {{ t.bb_sub_name||t.device_name }}</span></small>
             <p v-if="t.details" class="task-body">{{ t.details }}</p>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-shrink:0" @click.stop>
@@ -96,6 +96,8 @@
           <div class="task-detail-rows">
             <div class="tdr"><span>الموظف</span><span>{{ detail.name }}</span></div>
             <div class="tdr"><span>الموعد</span><span>{{ detail.due_day ? fDay(detail.due_day) : '—' }}</span></div>
+            <div v-if="detail.bb_sub_name" class="tdr"><span>مشترك برودباند</span><span>{{ detail.bb_sub_name }}{{ detail.bb_sub_phone ? ' — ' + detail.bb_sub_phone : '' }}</span></div>
+            <div v-if="detail.device_name" class="tdr"><span>الجهاز</span><span>{{ detail.device_name }}<span v-if="detail.device_type" style="color:var(--muted);font-weight:400"> · {{ detail.device_type }}</span></span></div>
             <div v-if="detail.created_at" class="tdr"><span>تاريخ الإنشاء</span><span>{{ fDT(detail.created_at) }}</span></div>
             <div v-if="detail.submitted_at" class="tdr"><span>تاريخ التسليم</span><span>{{ fDT(detail.submitted_at) }}</span></div>
             <div v-if="detail.closed_at" class="tdr"><span>تاريخ الإغلاق</span><span>{{ fDT(detail.closed_at) }}</span></div>
@@ -146,12 +148,21 @@
         <div class="modal-body">
           <div class="form">
             <label>العنوان<input v-model="form.title" required /></label>
-            <label>الموظف
-              <select v-model="form.user_id">
-                <option value="">— جميع الموظفين —</option>
-                <option v-for="e in emps" :key="e.id" :value="e.id">{{ e.name }}</option>
-              </select>
-            </label>
+            <div class="form-field">
+              <div class="form-label">الموظفون</div>
+              <div class="emp-selector">
+                <label class="check-opt">
+                  <input type="checkbox" v-model="form.allUsers" @change="form.selectedUsers=[]" />
+                  <span>كل الموظفين</span>
+                </label>
+                <template v-if="!form.allUsers">
+                  <label v-for="e in emps" :key="e.id" class="check-opt">
+                    <input type="checkbox" :value="e.id" v-model="form.selectedUsers" />
+                    <span>{{ e.name }}</span>
+                  </label>
+                </template>
+              </div>
+            </div>
             <label>الأولوية
               <select v-model="form.priority">
                 <option value="low">منخفضة</option>
@@ -161,6 +172,26 @@
             </label>
             <label>الموعد<input v-model="form.due_day" type="date" /></label>
             <label>التفاصيل<textarea v-model="form.details" rows="3" /></label>
+            <label>ربط بـ
+              <select v-model="form.linkType" @change="form.bbSubId=null; form.deviceId=null; linkSearch=''">
+                <option value="">بدون ربط</option>
+                <option value="bb">مشترك برودباند</option>
+                <option value="device">جهاز / راوتر</option>
+              </select>
+            </label>
+            <div v-if="form.linkType" class="link-pick">
+              <input v-model="linkSearch" class="link-search-input" :placeholder="form.linkType==='bb' ? 'بحث في المشتركين…' : 'بحث في الأجهزة…'" />
+              <div class="link-results">
+                <div v-if="linkLoading" class="link-empty">جاري التحميل…</div>
+                <div v-else-if="!linkOptions.length" class="link-empty">لا توجد نتائج</div>
+                <div v-for="opt in linkOptions" :key="opt.id"
+                     :class="['link-opt', (form.linkType==='bb' ? form.bbSubId : form.deviceId) == opt.id ? 'on' : '']"
+                     @click="selectLink(opt.id)">
+                  <span class="link-opt-name">{{ opt.name }}</span>
+                  <small v-if="opt.sub" class="link-opt-sub">{{ opt.sub }}</small>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <footer>
@@ -184,6 +215,8 @@ const saving         = ref(false)
 const tab            = ref('open')
 const rows           = ref([])
 const emps           = ref([])
+const bbSubs         = ref([])
+const devices        = ref([])
 const showAdd        = ref(false)
 const filterUser     = ref('')
 const filterPriority = ref('')
@@ -191,7 +224,9 @@ const filterDue      = ref('')
 const searchQ        = ref('')
 const detail         = ref(null)
 const detailNote     = ref('')
-const form           = ref({ title: '', user_id: '', priority: 'normal', due_day: '', details: '' })
+const linkSearch     = ref('')
+const linkLoading    = ref(false)
+const form           = ref({ title: '', selectedUsers: [], allUsers: true, priority: 'normal', due_day: '', details: '', linkType: '', bbSubId: null, deviceId: null })
 
 const todayStr = new Date().toISOString().slice(0, 10)
 const weekEnd  = (() => { const d = new Date(); d.setDate(d.getDate() + 7); return d.toISOString().slice(0, 10) })()
@@ -223,6 +258,27 @@ const count      = (s) => rows.value.filter(t => t.status === s).length
 const hasFilters = computed(() => filterUser.value || filterPriority.value || filterDue.value || searchQ.value)
 function clearFilters() { filterUser.value = ''; filterPriority.value = ''; filterDue.value = ''; searchQ.value = '' }
 
+const linkOptions = computed(() => {
+  const q = linkSearch.value.toLowerCase().trim()
+  if (form.value.linkType === 'bb') {
+    return bbSubs.value
+      .filter(s => !q || s.name.toLowerCase().includes(q) || (s.phone||'').includes(q))
+      .slice(0, 25)
+      .map(s => ({ id: s.id, name: s.name, sub: s.phone || '' }))
+  }
+  if (form.value.linkType === 'device') {
+    return devices.value
+      .filter(d => !q || d.name.toLowerCase().includes(q) || (d.ip_address||'').includes(q) || (d.type||'').includes(q))
+      .slice(0, 25)
+      .map(d => ({ id: d.id, name: d.name, sub: d.type || '' }))
+  }
+  return []
+})
+function selectLink(id) {
+  if (form.value.linkType === 'bb')     form.value.bbSubId  = form.value.bbSubId  == id ? null : id
+  if (form.value.linkType === 'device') form.value.deviceId = form.value.deviceId == id ? null : id
+}
+
 function priorityClass(p) { return { high: 'red', normal: 'blue', low: 'amber' }[p] || 'blue' }
 function priorityLabel(p) { return { high: 'عالية', normal: 'عادية', low: 'منخفضة' }[p] || p }
 function statusClass(s)   { return { open: 'blue', submitted: 'amber', closed: 'green' }[s] || '' }
@@ -233,9 +289,18 @@ function viewTask(t) {
   detailNote.value = ''
 }
 
-function openAdd() {
-  form.value = { title: '', user_id: '', priority: 'normal', due_day: new Date().toISOString().slice(0,10), details: '' }
+async function openAdd() {
+  form.value = { title: '', selectedUsers: [], allUsers: true, priority: 'normal', due_day: new Date().toISOString().slice(0,10), details: '', linkType: '', bbSubId: null, deviceId: null }
+  linkSearch.value = ''
   showAdd.value = true
+  if (!bbSubs.value.length && !devices.value.length) {
+    linkLoading.value = true
+    try {
+      const [br, nd] = await Promise.all([api('/admin/broadband'), api('/admin/network-devices')])
+      bbSubs.value  = (br.rows || []).filter(s => s.active)
+      devices.value = nd.rows || []
+    } catch {} finally { linkLoading.value = false }
+  }
 }
 
 async function load() {
@@ -250,6 +315,7 @@ async function load() {
 
 async function add() {
   if (!form.value.title.trim()) return
+  if (!form.value.allUsers && !form.value.selectedUsers.length) { toast('يرجى اختيار موظف واحد على الأقل'); return }
   saving.value = true
   try {
     const payload = {
@@ -257,8 +323,10 @@ async function add() {
       details:   form.value.details,
       due_day:   form.value.due_day,
       priority:  form.value.priority,
-      user_ids:  form.value.user_id ? [form.value.user_id] : undefined,
-      all_users: !form.value.user_id || undefined,
+      user_ids:  form.value.allUsers ? undefined : form.value.selectedUsers,
+      all_users: form.value.allUsers || undefined,
+      bb_sub_id: form.value.linkType === 'bb'     && form.value.bbSubId   ? form.value.bbSubId   : undefined,
+      device_id: form.value.linkType === 'device' && form.value.deviceId  ? form.value.deviceId  : undefined,
     }
     await api('/admin/tasks', { method: 'POST', data: payload })
     toast('تمت إضافة المهمة')
@@ -347,4 +415,20 @@ onMounted(load)
 .note-submit          { color: var(--accent) }
 .note-admin           { color: var(--ok) }
 .detail-note-input    { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); color: var(--ink); font-size: 14px; resize: vertical; font-family: inherit }
+.form-field      { display: flex; flex-direction: column; gap: 4px }
+.form-label      { font-size: 13px; font-weight: 500; color: var(--ink) }
+.emp-selector    { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px }
+.check-opt       { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; font-size: 14px; user-select: none }
+.check-opt input { margin: 0; cursor: pointer; width: 15px; height: 15px; accent-color: var(--primary) }
+.link-pick        { border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
+.link-search-input{ width: 100%; padding: 7px 10px; border: none; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; outline: none; box-sizing: border-box }
+.link-results     { max-height: 160px; overflow-y: auto }
+.link-opt         { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; cursor: pointer; border-bottom: 1px solid var(--line); font-size: 13px; transition: background .1s }
+.link-opt:last-child { border-bottom: none }
+.link-opt:hover   { background: var(--surface-2) }
+.link-opt.on      { background: color-mix(in srgb, var(--primary) 10%, transparent); font-weight: 600 }
+.link-opt-name    { flex: 1 }
+.link-opt-sub     { color: var(--muted); font-size: 11px; margin-right: 8px }
+.link-empty       { padding: 10px; color: var(--muted); font-size: 13px; text-align: center }
+.task-link        { margin-right: 8px; color: var(--primary); font-size: 11px; display: inline-flex; align-items: center; gap: 2px }
 </style>

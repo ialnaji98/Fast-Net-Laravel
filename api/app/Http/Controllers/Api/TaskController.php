@@ -98,7 +98,17 @@ class TaskController extends BaseApiController
         $this->requirePerm('tasks', 'view');
         $q = DB::table('tasks as t')
             ->join('users as u', 'u.id', '=', 't.user_id')
-            ->select('t.*', 'u.name', 'u.job_title');
+            ->leftJoin('bb_subscribers as bs', 'bs.id', '=', 't.bb_sub_id')
+            ->leftJoin('network_devices as nd', 'nd.id', '=', 't.device_id')
+            ->select(
+                't.*',
+                'u.name',
+                'u.job_title',
+                'bs.name as bb_sub_name',
+                'bs.phone as bb_sub_phone',
+                'nd.name as device_name',
+                'nd.type as device_type'
+            );
 
         $filter->apply($q, $request);
 
@@ -118,12 +128,14 @@ class TaskController extends BaseApiController
             $userIds = (array)$request->user_ids;
         }
 
-        $now     = D::now();
-        $title   = $this->str($request->title);
-        $details = $this->str($request->details ?? '');
-        $dueDay  = $this->str($request->due_day ?? D::today());
-        $priority= $this->str($request->priority ?? 'normal');
-        $ids     = [];
+        $now      = D::now();
+        $title    = $this->str($request->title);
+        $details  = $this->str($request->details ?? '');
+        $dueDay   = $this->str($request->due_day ?? D::today());
+        $priority = $this->str($request->priority ?? 'normal');
+        $bbSubId  = $request->input('bb_sub_id') ? (int)$request->input('bb_sub_id') : null;
+        $deviceId = $request->input('device_id')  ? (int)$request->input('device_id')  : null;
+        $ids      = [];
 
         foreach ($userIds as $uid) {
             $taskId = DB::table('tasks')->insertGetId([
@@ -134,6 +146,8 @@ class TaskController extends BaseApiController
                 'priority'   => $priority,
                 'status'     => 'open',
                 'extra'      => 0,
+                'bb_sub_id'  => $bbSubId,
+                'device_id'  => $deviceId,
                 'created_at' => $now,
             ]);
             $ids[] = $taskId;
