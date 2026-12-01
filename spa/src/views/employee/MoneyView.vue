@@ -2,27 +2,47 @@
   <div class="page">
     <div class="page-hd">
       <h2>الرواتب والعهدة</h2>
-      <button class="btn primary sm" @click="showAdd=true"><span v-html="icon('plus',16)" /> طلب عهدة</button>
+      <button class="btn primary sm" @click="openAdd">
+        <span v-html="icon('plus', 16)" /> طلب عهدة
+      </button>
     </div>
 
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
     <template v-else>
       <div class="kpi-grid" style="--cols:1;margin-bottom:16px">
-        <div class="kpi-card"><div class="kpi-label">عهدة معلّقة</div><div class="kpi-val">₪{{ fMoney(data.advances||0) }}</div></div>
+        <div class="kpi-card">
+          <div class="kpi-label">عهدة معلّقة</div>
+          <div class="kpi-val">₪{{ fMoney(data.advances || 0) }}</div>
+        </div>
       </div>
 
       <h3 style="margin:16px 0 8px">طلبات العهدة</h3>
       <div v-if="!requests.length" class="empty-state" style="min-height:80px">لا توجد طلبات</div>
-      <div v-else class="list">
-        <div v-for="r in requests" :key="r.id" class="list-row">
-          <div class="list-info"><b>₪{{ fMoney(r.amount) }}</b><small>{{ r.reason }}</small></div>
-          <span class="badge" :class="r.status==='approved'?'green':r.status==='rejected'?'red':'amber'">
-            {{ r.status==='approved'?'مقبول':r.status==='rejected'?'مرفوض':'معلّق' }}
-          </span>
+      <div v-else class="req-list">
+        <div v-for="r in requests" :key="r.id" class="req-card">
+          <div class="req-top">
+            <div>
+              <div class="req-reason">{{ r.reason }}</div>
+              <div v-if="r.category || r.paid_to" class="req-sub">
+                <span v-if="r.category">{{ r.category }}</span>
+                <span v-if="r.paid_to && r.category"> · </span>
+                <span v-if="r.paid_to">{{ r.paid_to }}</span>
+              </div>
+            </div>
+            <div class="req-right">
+              <span class="req-amount">₪{{ fMoney(r.amount) }}</span>
+              <span v-if="r.day" class="req-date">{{ r.day }}</span>
+            </div>
+          </div>
+          <div class="req-foot">
+            <span class="badge" :class="r.status==='approved'?'green':r.status==='rejected'?'red':'yellow'">
+              {{ r.status==='approved' ? 'مسوّى' : r.status==='rejected' ? 'مرفوض' : 'معلّق' }}
+            </span>
+          </div>
         </div>
       </div>
 
-      <h3 style="margin:16px 0 8px">الرواتب</h3>
+      <h3 style="margin:20px 0 8px">الرواتب</h3>
       <div v-if="!salaries.length" class="empty-state" style="min-height:80px">لا توجد رواتب</div>
       <div v-else class="list">
         <div v-for="s in salaries" :key="s.id" class="list-row">
@@ -32,20 +52,52 @@
       </div>
     </template>
 
-    <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
-      <div class="modal">
-        <header><h3>طلب عهدة</h3><button class="icon-btn" @click="showAdd=false" v-html="icon('close',22)" /></header>
-        <div class="modal-body">
-          <div class="form">
-            <label>المبلغ (₪)<input v-model.number="form.amount" type="number" min="1" /></label>
-            <label>السبب<input v-model="form.reason" /></label>
+    <!-- Add request modal -->
+    <Teleport to="body">
+      <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
+        <div class="modal">
+          <header>
+            <h3>طلب عهدة</h3>
+            <button class="icon-btn" @click="showAdd=false" v-html="icon('close', 22)" />
+          </header>
+          <div class="modal-body">
+            <div class="form">
+              <label>الوصف <span class="req-star">*</span>
+                <input v-model="form.reason" placeholder="وصف العهدة أو سببها" />
+              </label>
+              <div class="cols">
+                <label>المبلغ (₪) <span class="req-star">*</span>
+                  <input v-model.number="form.amount" type="number" min="1" />
+                </label>
+                <label>التاريخ <span class="req-star">*</span>
+                  <input v-model="form.day" type="date" />
+                </label>
+              </div>
+              <div class="cols">
+                <label>الفئة
+                  <select v-model="form.category">
+                    <option v-for="c in CATEGORIES" :key="c" :value="c">{{ c }}</option>
+                  </select>
+                </label>
+                <label>الجهة المستفيدة
+                  <input v-model="form.paid_to" placeholder="المورد أو الجهة" />
+                </label>
+              </div>
+            </div>
           </div>
+          <footer>
+            <button class="btn" @click="showAdd=false">إلغاء</button>
+            <button class="btn primary" @click="add"
+              :disabled="saving || !form.reason || !form.amount || !form.day">
+              {{ saving ? 'جاري…' : 'إرسال الطلب' }}
+            </button>
+          </footer>
         </div>
-        <footer><button class="btn primary" @click="add" :disabled="saving">{{ saving?'جاري…':'إرسال' }}</button></footer>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
+
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
@@ -54,9 +106,25 @@ import { fMoney } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi()
-const loading = ref(true); const saving = ref(false)
-const data = ref({}); const requests = ref([]); const salaries = ref([])
-const showAdd = ref(false); const form = ref({ amount:'', reason:'' })
+const loading  = ref(true)
+const saving   = ref(false)
+const data     = ref({})
+const requests = ref([])
+const salaries = ref([])
+const showAdd  = ref(false)
+
+const CATEGORIES = ['مواصلات', 'مشتريات', 'خدمات', 'إيجار', 'رواتب', 'أدوات مكتبية', 'صيانة', 'أخرى']
+
+const emptyForm = () => ({
+  reason: '', amount: '', day: new Date().toISOString().slice(0, 10),
+  category: 'أخرى', paid_to: '',
+})
+const form = ref(emptyForm())
+
+function openAdd() {
+  form.value = emptyForm()
+  showAdd.value = true
+}
 
 async function load() {
   loading.value = true
@@ -65,10 +133,42 @@ async function load() {
     data.value = r; requests.value = r.requests || []; salaries.value = r.salaries || []
   } catch (e) { fail(e) } finally { loading.value = false }
 }
+
 async function add() {
+  if (!form.value.reason || !form.value.amount || !form.value.day) return
   saving.value = true
-  try { await api('/money', { method:'POST', data: form.value }); toast('تم الإرسال'); showAdd.value=false; load() }
-  catch (e) { fail(e) } finally { saving.value = false }
+  try {
+    await api('/money', { method: 'POST', data: form.value })
+    toast('تم إرسال الطلب')
+    showAdd.value = false
+    load()
+  } catch (e) { fail(e) } finally { saving.value = false }
 }
+
 onMounted(load)
 </script>
+
+<style scoped>
+.req-list { display: flex; flex-direction: column; gap: 8px; }
+.req-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+}
+.req-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.req-reason { font-size: 14px; font-weight: 600; color: var(--ink); }
+.req-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.req-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
+.req-amount { font-size: 16px; font-weight: 700; color: var(--primary); }
+.req-date { font-size: 11px; color: var(--muted); }
+.req-foot { display: flex; padding-top: 6px; border-top: 1px solid var(--line); }
+
+.req-star { color: var(--danger, #dc2626); }
+.form { display: flex; flex-direction: column; gap: 12px; }
+.form label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.form input, .form select {
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  background: var(--bg, #fff); color: var(--ink); font-size: 14px;
+  outline: none; transition: border-color .15s; font-family: inherit;
+}
+.form input:focus, .form select:focus { border-color: var(--primary); }
+</style>

@@ -28,24 +28,27 @@ class MoneyController extends BaseApiController
         ]);
     }
 
-    // POST /api/money
+    // POST /api/money  (employee submits request)
     public function store(Request $request)
     {
         $request->validate([
-            'amount' => 'required|numeric|min:1',
-            'reason' => 'required|string|max:300',
+            'amount'   => 'required|numeric|min:1',
+            'reason'   => 'required|string|max:500',
+            'day'      => 'required|string|max:10',
+            'category' => 'sometimes|string|max:100',
+            'paid_to'  => 'sometimes|string|max:200',
         ]);
 
-        $uid = $request->user()->id;
-        $now = D::now();
-
         $id = DB::table('money_requests')->insertGetId([
-            'user_id'    => $uid,
+            'user_id'    => $request->user()->id,
             'amount'     => $this->num($request->amount),
             'reason'     => $this->str($request->reason),
+            'day'        => $this->str($request->input('day', '')),
+            'category'   => $this->str($request->input('category', 'أخرى')),
+            'paid_to'    => $this->str($request->input('paid_to', '')),
             'status'     => 'pending',
             'repaid'     => 0,
-            'created_at' => $now,
+            'created_at' => D::now(),
         ]);
 
         return response()->json(['id' => $id]);
@@ -79,46 +82,67 @@ class MoneyController extends BaseApiController
         $this->requirePerm('finance', 'view');
         $q = DB::table('money_requests as m')
             ->join('users as u', 'u.id', '=', 'm.user_id')
-            ->select('m.*', 'u.name');
+            ->leftJoin('payment_accounts as pa', 'pa.id', '=', 'm.pay_account_id')
+            ->select(
+                'm.*',
+                'u.name',
+                'pa.name as account_name',
+                'pa.bank as account_bank',
+                'pa.type as account_type'
+            );
 
         $filter->apply($q, $request);
 
         return response()->json(['rows' => $q->orderByDesc('m.created_at')->get()]);
     }
 
-    // POST /api/admin/money/:id/decide
+    // POST /api/admin/money/:id/decide  (approve = settle)
     public function decide(Request $request, int $id)
     {
         $this->requirePerm('finance', 'edit');
         $request->validate(['status' => 'required|in:approved,rejected']);
 
-        DB::table('money_requests')->where('id', $id)->update([
-            'status'    => $request->status,
-            'admin_note'=> $this->str($request->note ?? ''),
-            'decided_at'=> D::now(),
-        ]);
+        $data = [
+            'status'     => $request->status,
+            'admin_note' => $this->str($request->input('note', '')),
+            'decided_at' => D::now(),
+        ];
+
+        if ($request->status === 'approved') {
+            $data['pay_account_id'] = $this->num($request->input('pay_account_id')) ?: null;
+        }
+
+        DB::table('money_requests')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
     }
 
-    // POST /api/admin/money (admin records advance directly)
+    // POST /api/admin/money  (admin records advance directly)
     public function storeAdmin(Request $request)
     {
         $this->requirePerm('finance', 'add');
         $request->validate([
-            'user_id' => 'required|integer',
-            'amount'  => 'required|numeric|min:1',
-            'reason'  => 'required|string|max:300',
+            'user_id'  => 'required|integer',
+            'amount'   => 'required|numeric|min:1',
+            'reason'   => 'required|string|max:500',
+            'day'      => 'required|string|max:10',
+            'category' => 'sometimes|string|max:100',
+            'paid_to'  => 'sometimes|string|max:200',
+            'pay_account_id' => 'nullable|integer',
         ]);
 
         $now = D::now();
         $id  = DB::table('money_requests')->insertGetId([
-            'user_id'    => (int)$request->user_id,
-            'amount'     => $this->num($request->amount),
-            'reason'     => $this->str($request->reason),
-            'status'     => 'approved',
-            'repaid'     => 0,
-            'created_at' => $now,
-            'decided_at' => $now,
+            'user_id'        => (int)$request->user_id,
+            'amount'         => $this->num($request->amount),
+            'reason'         => $this->str($request->reason),
+            'day'            => $this->str($request->input('day', '')),
+            'category'       => $this->str($request->input('category', 'أخرى')),
+            'paid_to'        => $this->str($request->input('paid_to', '')),
+            'pay_account_id' => $this->num($request->input('pay_account_id')) ?: null,
+            'status'         => 'approved',
+            'repaid'         => 0,
+            'created_at'     => $now,
+            'decided_at'     => $now,
         ]);
 
         return response()->json(['id' => $id]);
