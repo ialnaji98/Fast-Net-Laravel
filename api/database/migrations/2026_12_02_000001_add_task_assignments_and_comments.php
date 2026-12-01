@@ -30,10 +30,15 @@ return new class extends Migration {
         DB::statement('INSERT INTO task_assignments (task_id, user_id, created_at)
                        SELECT id, user_id, created_at FROM tasks WHERE user_id IS NOT NULL');
 
-        // 4. Make user_id nullable (drop FK first, then modify)
-        Schema::table('tasks', function (Blueprint $table) {
-            $table->dropForeign(['user_id']);
-        });
+        // 4. Make user_id nullable (drop FK if exists, then modify)
+        $hasFk = collect(DB::select("SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tasks'
+            AND CONSTRAINT_TYPE = 'FOREIGN KEY' AND CONSTRAINT_NAME = 'tasks_user_id_foreign'"))->isNotEmpty();
+        if ($hasFk) {
+            Schema::table('tasks', function (Blueprint $table) {
+                $table->dropForeign(['user_id']);
+            });
+        }
         DB::statement('ALTER TABLE tasks MODIFY user_id BIGINT UNSIGNED NULL');
     }
 
