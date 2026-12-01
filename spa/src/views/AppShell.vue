@@ -100,8 +100,11 @@
         <span>{{ item.label }}</span>
       </a>
       <a v-if="showMore" :class="{ on: showMoreSheet }" href="#" @click.prevent="showMoreSheet = true">
-        <span v-html="icon('settings', 24)" />
-        <span>المزيد</span>
+        <span style="position:relative;display:flex">
+          <span v-html="icon('more', 24)" />
+          <span v-if="notifs.unread" class="tab-notif-dot" />
+        </span>
+        <span>القائمة</span>
       </a>
     </nav>
 
@@ -140,16 +143,58 @@
       <div v-if="showMoreSheet" class="modal-wrap in" @click.self="showMoreSheet = false">
         <div class="modal">
           <header>
-            <h3>القوائم</h3>
+            <h3>التنقل</h3>
             <button class="icon-btn" @click="showMoreSheet = false" v-html="icon('close', 22)" />
           </header>
-          <div class="modal-body" style="padding:8px 10px 20px">
-            <div class="list">
-              <a v-for="item in flatNav" :key="item.key" class="list-row" href="#" @click.prevent="go(item.key); showMoreSheet = false">
-                <span v-html="icon(item.icon, 18)" style="color:var(--primary)" />
-                {{ item.label }}
-              </a>
+          <div class="modal-body" style="padding:12px 14px 24px">
+
+            <!-- Quick actions row -->
+            <div class="more-quick">
+              <button class="more-qbtn" @click="go('me'); showMoreSheet=false">
+                <img v-if="auth.user?.avatar" class="av" style="width:34px;height:34px" :src="auth.user.avatar" :alt="(auth.user?.name||'?')[0]" />
+                <div v-else class="av av-def" :class="avColor" style="width:34px;height:34px;font-size:14px;font-weight:700">{{ (auth.user?.name||'?')[0] }}</div>
+                <span class="more-qlabel">{{ auth.user?.name }}</span>
+              </button>
+              <button class="more-qbtn" @click="showMoreSheet=false; showNotifs=true">
+                <span class="more-bell-wrap">
+                  <span v-html="icon('bell', 26)" />
+                  <span v-if="notifs.unread" class="more-bell-badge">{{ notifs.unread > 9 ? '9+' : notifs.unread }}</span>
+                </span>
+                <span class="more-qlabel">الإشعارات</span>
+              </button>
+              <button class="more-qbtn" @click="theme.toggle()">
+                <span v-html="themeIcon" />
+                <span class="more-qlabel">{{ theme.mode === 'dark' ? 'فاتح' : 'داكن' }}</span>
+              </button>
             </div>
+
+            <!-- Admin: grouped navigation -->
+            <template v-if="auth.isAdmin">
+              <template v-for="group in groupedNav" :key="group.label">
+                <div class="more-grp">{{ group.label }}</div>
+                <div class="list" style="margin-bottom:10px">
+                  <a v-for="item in group.items" :key="item.key" class="list-row" href="#"
+                     :class="{ on: activeKey === item.key }"
+                     @click.prevent="go(item.key); showMoreSheet=false">
+                    <span v-html="icon(item.icon, 18)" style="color:var(--primary)" />
+                    {{ item.label }}
+                  </a>
+                </div>
+              </template>
+            </template>
+
+            <!-- Employee: flat navigation -->
+            <template v-else>
+              <div class="list">
+                <a v-for="item in flatNav" :key="item.key" class="list-row" href="#"
+                   :class="{ on: activeKey === item.key }"
+                   @click.prevent="go(item.key); showMoreSheet=false">
+                  <span v-html="icon(item.icon, 18)" style="color:var(--primary)" />
+                  {{ item.label }}
+                </a>
+              </div>
+            </template>
+
           </div>
         </div>
       </div>
@@ -397,4 +442,34 @@ function go(key) {
 .notif-sub   { font-size: 12px; color: var(--muted); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .notif-time  { font-size: 11px; color: var(--muted) }
 .notif-type-icon { flex-shrink: 0; color: var(--muted); margin-top: 2px }
+
+/* Tabbar notification dot */
+.tab-notif-dot {
+  position: absolute; top: -2px; left: -2px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--danger); border: 2px solid var(--surface);
+}
+
+/* More sheet */
+.more-quick { display: flex; gap: 8px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.more-qbtn {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 10px 6px 8px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface-2); cursor: pointer; min-width: 0; color: var(--ink);
+}
+.more-qbtn:hover { background: var(--surface); }
+.more-qlabel { font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.more-bell-wrap { position: relative; display: flex; }
+.more-bell-badge {
+  position: absolute; top: -5px; left: -5px;
+  background: var(--danger); color: #fff;
+  border-radius: 99px; font-size: 9px; font-weight: 700;
+  padding: 1px 4px; min-width: 14px; text-align: center; line-height: 14px;
+}
+.more-grp {
+  font-size: 11px; font-weight: 700; color: var(--muted);
+  letter-spacing: .05em; text-transform: uppercase;
+  padding: 10px 2px 5px;
+}
+.list-row.on { background: var(--primary-soft); color: var(--primary); }
 </style>
