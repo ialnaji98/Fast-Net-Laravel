@@ -20,7 +20,7 @@
       <div v-for="t in filtered" :key="t.id" class="list-row clickable" @click="viewTask(t)">
         <div class="list-info">
           <b>{{ t.title }}</b>
-          <small>{{ t.due_day ? fDay(t.due_day) : 'بدون موعد' }}</small>
+          <small>{{ t.due_day ? fDay(t.due_day) : 'بدون موعد' }}<span v-if="t.bb_sub_name||t.device_name" class="task-link"><span v-html="icon(t.bb_sub_name?'wifi':'network',11)" /> {{ t.bb_sub_name||t.device_name }}</span></small>
           <p v-if="t.details" class="task-body">{{ t.details }}</p>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0;align-items:center" @click.stop>
@@ -73,6 +73,37 @@
           <div v-if="detail.admin_note" class="task-detail-section">
             <div class="task-detail-sec-title">ملاحظة المدير</div>
             <p class="task-detail-body note-admin">{{ detail.admin_note }}</p>
+          </div>
+
+          <!-- Broadband subscriber data -->
+          <div v-if="detail.bb_sub_id" class="task-detail-section">
+            <div class="task-detail-sec-title">بيانات المشترك</div>
+            <div class="entity-card bb">
+              <div class="ec-row"><span>الاسم</span><span>{{ detail.bb_sub_name }}</span></div>
+              <div v-if="detail.bb_sub_phone"   class="ec-row"><span>الهاتف</span><span>{{ detail.bb_sub_phone }}</span></div>
+              <div v-if="detail.bb_sub_address" class="ec-row"><span>العنوان</span><span>{{ detail.bb_sub_address }}</span></div>
+              <div v-if="detail.bb_sub_package" class="ec-row"><span>الباقة</span><span>{{ detail.bb_sub_package }}</span></div>
+              <div v-if="detail.bb_sub_ip"      class="ec-row"><span>IP</span><span class="ltr">{{ detail.bb_sub_ip }}</span></div>
+              <div v-if="detail.bb_sub_router"  class="ec-row"><span>الراوتر</span><span>{{ detail.bb_sub_router }}</span></div>
+              <div v-if="detail.bb_sub_ssid"    class="ec-row"><span>WiFi SSID</span><span class="ltr">{{ detail.bb_sub_ssid }}</span></div>
+              <div v-if="detail.bb_sub_wifi_pass" class="ec-row"><span>WiFi Password</span><span class="ltr">{{ detail.bb_sub_wifi_pass }}</span></div>
+              <div v-if="detail.bb_sub_expires" class="ec-row"><span>ينتهي في</span><span>{{ fDay(detail.bb_sub_expires) }}</span></div>
+              <div v-if="detail.bb_sub_notes"   class="ec-row"><span>ملاحظات</span><span>{{ detail.bb_sub_notes }}</span></div>
+            </div>
+          </div>
+
+          <!-- Network device data -->
+          <div v-if="detail.device_id" class="task-detail-section">
+            <div class="task-detail-sec-title">بيانات الجهاز</div>
+            <div class="entity-card device">
+              <div class="ec-row"><span>الاسم</span><span>{{ detail.device_name }}</span></div>
+              <div v-if="detail.device_type"     class="ec-row"><span>النوع</span><span>{{ detail.device_type }}</span></div>
+              <div v-if="detail.device_brand||detail.device_model" class="ec-row"><span>الطراز</span><span>{{ [detail.device_brand, detail.device_model].filter(Boolean).join(' ') }}</span></div>
+              <div v-if="detail.device_ip"       class="ec-row"><span>IP</span><span class="ltr">{{ detail.device_ip }}</span></div>
+              <div v-if="detail.device_location" class="ec-row"><span>الموقع</span><span>{{ detail.device_location }}</span></div>
+              <div v-if="detail.device_status"   class="ec-row"><span>الحالة</span><span>{{ detail.device_status }}</span></div>
+              <div v-if="detail.device_notes"    class="ec-row"><span>ملاحظات</span><span>{{ detail.device_notes }}</span></div>
+            </div>
           </div>
         </div>
         <footer v-if="detail.status==='open' || detail.status==='submitted'" style="gap:8px">
@@ -192,4 +223,13 @@ onMounted(load)
 .task-detail-body     { margin: 0; font-size: 14px; white-space: pre-line; line-height: 1.6 }
 .note-submit          { color: var(--accent) }
 .note-admin           { color: var(--ok) }
+.task-link   { margin-right: 8px; color: var(--primary); font-size: 11px; display: inline-flex; align-items: center; gap: 2px }
+.entity-card { border-radius: 10px; overflow: hidden; border: 1px solid var(--line); margin-top: 4px }
+.entity-card.bb     { border-color: color-mix(in srgb, var(--primary) 35%, transparent) }
+.entity-card.device { border-color: color-mix(in srgb, var(--ok) 35%, transparent) }
+.ec-row      { display: flex; justify-content: space-between; align-items: flex-start; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: 13px; gap: 12px }
+.ec-row:last-child { border-bottom: none }
+.ec-row span:first-child { color: var(--muted); flex-shrink: 0; min-width: 90px }
+.ec-row span:last-child  { font-weight: 600; text-align: left; word-break: break-all }
+.ltr { direction: ltr; display: inline-block }
 </style>

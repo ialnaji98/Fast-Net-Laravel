@@ -13,7 +13,33 @@ class TaskController extends BaseApiController
     public function myTasks(Request $request)
     {
         $uid = $request->user()->id;
-        $rows = DB::table('tasks')->where('user_id', $uid)->orderByDesc('created_at')->get();
+        $rows = DB::table('tasks as t')
+            ->where('t.user_id', $uid)
+            ->leftJoin('bb_subscribers as bs', 'bs.id', '=', 't.bb_sub_id')
+            ->leftJoin('network_devices as nd', 'nd.id', '=', 't.device_id')
+            ->select(
+                't.*',
+                'bs.name as bb_sub_name',
+                'bs.phone as bb_sub_phone',
+                'bs.address as bb_sub_address',
+                'bs.package as bb_sub_package',
+                'bs.ip_address as bb_sub_ip',
+                'bs.router_name as bb_sub_router',
+                'bs.wifi_ssid as bb_sub_ssid',
+                'bs.wifi_password as bb_sub_wifi_pass',
+                'bs.expires_on as bb_sub_expires',
+                'bs.notes as bb_sub_notes',
+                'nd.name as device_name',
+                'nd.type as device_type',
+                'nd.brand as device_brand',
+                'nd.model as device_model',
+                'nd.ip_address as device_ip',
+                'nd.location as device_location',
+                'nd.status as device_status',
+                'nd.notes as device_notes'
+            )
+            ->orderByDesc('t.created_at')
+            ->get();
         return response()->json(['rows' => $rows]);
     }
 
