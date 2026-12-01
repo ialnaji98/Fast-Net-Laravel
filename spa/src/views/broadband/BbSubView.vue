@@ -161,6 +161,8 @@
               <div>{{ fDay(p.prev_expires) }}</div>
               <div style="color:var(--success)">→ {{ fDay(p.new_expires) }}</div>
             </div>
+            <a v-if="p.receipt_path" :href="p.receipt_path" target="_blank" rel="noopener"
+               class="icon-btn sm" title="عرض إشعار الدفع" v-html="icon('paperclip',14)" />
             <button class="icon-btn sm danger" @click="delPayment(p)" v-html="icon('trash',14)" />
           </div>
         </div>
@@ -245,6 +247,18 @@
               <label>الرقم المرجعي<input v-model="payForm.reference_no" placeholder="رقم الحوالة" dir="ltr" /></label>
             </template>
             <label class="span2">ملاحظة<input v-model="payForm.note" /></label>
+            <label class="span2 receipt-label">
+              إشعار الدفع (اختياري)
+              <div class="receipt-pick">
+                <label class="btn sm secondary" style="cursor:pointer;margin:0">
+                  <span v-html="icon('paperclip',14)" />
+                  {{ receiptFile ? receiptFile.name : 'اختر صورة أو PDF' }}
+                  <input type="file" accept="image/*,application/pdf" style="display:none"
+                    @change="receiptFile = $event.target.files[0] || null" />
+                </label>
+                <button v-if="receiptFile" class="icon-btn xs" @click="receiptFile=null" v-html="icon('close',13)" title="إزالة" />
+              </div>
+            </label>
           </div>
         </div>
         <footer>
@@ -308,6 +322,7 @@ const extendDays   = ref(3)
 const showPass     = ref({ bb: false, router: false, wifi: false })
 const editForm     = ref({})
 const payForm      = ref({ amount: 0, months: 1, paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '', sender_name: '', reference_no: '' })
+const receiptFile  = ref(null)
 
 const subId = computed(() => Number(route.params.id) || null)
 const today = new Date().toISOString().slice(0, 10)
@@ -374,6 +389,7 @@ async function doExtend() {
 
 function openPay() {
   payForm.value = { amount: sub.value?.price || 0, months: 1, paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
+  receiptFile.value = null
   showPayModal.value = true
 }
 
@@ -408,19 +424,36 @@ async function addPayment() {
   saving.value = true
   try {
     const sel = payForm.value.paySelector
-    const data = {
-      amount:         payForm.value.amount,
-      months:         payForm.value.months,
-      day:            payForm.value.day,
-      note:           payForm.value.note,
-      method:         sel === 'cash' ? 'cash' : 'transfer',
-      pay_account_id: sel === 'cash' ? null : sel,
-      sender_name:    sel === 'cash' ? '' : (payForm.value.sender_name || ''),
-      reference_no:   sel === 'cash' ? '' : (payForm.value.reference_no || ''),
+    let data
+    if (receiptFile.value) {
+      data = new FormData()
+      data.append('amount',         payForm.value.amount)
+      data.append('months',         payForm.value.months)
+      data.append('day',            payForm.value.day)
+      data.append('note',           payForm.value.note || '')
+      data.append('method',         sel === 'cash' ? 'cash' : 'transfer')
+      if (sel !== 'cash') {
+        data.append('pay_account_id', sel)
+        data.append('sender_name',    payForm.value.sender_name || '')
+        data.append('reference_no',   payForm.value.reference_no || '')
+      }
+      data.append('receipt', receiptFile.value)
+    } else {
+      data = {
+        amount:         payForm.value.amount,
+        months:         payForm.value.months,
+        day:            payForm.value.day,
+        note:           payForm.value.note,
+        method:         sel === 'cash' ? 'cash' : 'transfer',
+        pay_account_id: sel === 'cash' ? null : sel,
+        sender_name:    sel === 'cash' ? '' : (payForm.value.sender_name || ''),
+        reference_no:   sel === 'cash' ? '' : (payForm.value.reference_no || ''),
+      }
     }
     await api(`/admin/broadband/${subId.value}/payments`, { method:'POST', data })
     toast('تم تسجيل الدفعة')
     showPayModal.value = false
+    receiptFile.value = null
     load()
   } catch(e) { fail(e) } finally { saving.value = false }
 }
@@ -460,4 +493,6 @@ loadPayAccounts()
 .form-section    { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px }
 .form-section:first-child { padding-top: 0 }
 .transfer-meta { color: var(--primary); font-size: 11px }
+.receipt-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted) }
+.receipt-pick  { display: flex; align-items: center; gap: 6px }
 </style>

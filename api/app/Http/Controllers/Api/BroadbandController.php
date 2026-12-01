@@ -6,6 +6,7 @@ use App\Filters\BroadbandFilter;
 use App\Helpers\DateHelper as D;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class BroadbandController extends BaseApiController
 {
@@ -129,8 +130,18 @@ class BroadbandController extends BaseApiController
             'pay_account_id' => $request->pay_account_id ? (int)$request->pay_account_id : null,
             'sender_name'    => $this->str($request->sender_name ?? ''),
             'reference_no'   => $this->str($request->reference_no ?? ''),
+            'receipt_path'   => null,
             'created_at'     => D::now(),
         ]);
+
+        if ($request->hasFile('receipt')) {
+            $file = $request->file('receipt');
+            $ext  = $file->getClientOriginalExtension();
+            $name = 'bb-pay-' . $pid . '-' . time() . '.' . $ext;
+            $file->storeAs('public/uploads/bb-receipts', $name);
+            $url  = Storage::disk('public')->url('uploads/bb-receipts/' . $name);
+            DB::table('bb_payments')->where('id', $pid)->update(['receipt_path' => $url]);
+        }
 
         DB::table('bb_subscribers')->where('id', $id)->update(['expires_on' => $newExp]);
         return response()->json(['id' => $pid, 'expires_on' => $newExp]);
@@ -160,6 +171,10 @@ class BroadbandController extends BaseApiController
         $sub = DB::table('bb_subscribers')->where('id', $p->subscriber_id)->first();
         if ($sub && $sub->expires_on === $p->new_expires) {
             DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update(['expires_on' => $p->prev_expires]);
+        }
+
+        if ($p->receipt_path) {
+            Storage::disk('public')->delete('uploads/bb-receipts/' . basename($p->receipt_path));
         }
 
         DB::table('bb_payments')->where('id', $id)->delete();
