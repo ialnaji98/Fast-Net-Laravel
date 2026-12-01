@@ -129,14 +129,27 @@
                   <span class="comment-author">{{ c.user_name }}</span>
                   <span class="comment-time">{{ fDT(c.created_at) }}</span>
                 </div>
-                <p class="comment-body">{{ c.body }}</p>
+                <p v-if="c.body" class="comment-body">{{ c.body }}</p>
+                <img v-if="c.image" :src="c.image" class="comment-img" @click="lightbox=c.image" />
               </div>
             </div>
             <div class="comment-compose">
-              <textarea v-model="newComment" rows="2" placeholder="أضف تعليقاً…" class="comment-input" />
-              <button class="btn primary sm" @click="postComment" :disabled="!newComment.trim() || savingComment">
-                {{ savingComment ? '…' : 'إرسال' }}
-              </button>
+              <div class="comment-input-wrap">
+                <textarea v-model="newComment" rows="2" placeholder="أضف تعليقاً…" class="comment-input" />
+                <div v-if="commentImage" class="comment-img-preview">
+                  <img :src="commentImage" />
+                  <button class="img-remove" @click="commentImage=null" v-html="icon('close',12)" />
+                </div>
+              </div>
+              <div class="compose-actions">
+                <label class="btn sm compose-img-btn" title="إرفاق صورة">
+                  <span v-html="icon('image',16)" />
+                  <input type="file" accept="image/*" style="display:none" @change="pickImage" />
+                </label>
+                <button class="btn primary sm" @click="postComment" :disabled="(!newComment.trim()&&!commentImage) || savingComment">
+                  {{ savingComment ? '…' : 'إرسال' }}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -161,6 +174,11 @@
           </button>
         </footer>
       </div>
+    </div>
+
+    <!-- Image lightbox -->
+    <div v-if="lightbox" class="lightbox" @click="lightbox=null">
+      <img :src="lightbox" />
     </div>
 
     <!-- Add / Edit modal -->
@@ -255,7 +273,9 @@ const detailNote     = ref('')
 const detailComments = ref([])
 const commentsLoading = ref(false)
 const newComment     = ref('')
+const commentImage   = ref(null)
 const savingComment  = ref(false)
+const lightbox       = ref(null)
 const linkSearch     = ref('')
 const linkLoading    = ref(false)
 const editId         = ref(null)
@@ -328,6 +348,7 @@ async function viewTask(t) {
   detailNote.value = ''
   detailComments.value = []
   newComment.value = ''
+  commentImage.value = null
   commentsLoading.value = true
   try { detailComments.value = (await api(`/tasks/${t.id}/comments`)).comments || [] }
   catch (e) { /* silent */ }
@@ -426,12 +447,25 @@ async function save() {
   finally { saving.value = false }
 }
 
+function pickImage(e) {
+  const file = e.target.files?.[0]
+  if (!file) return
+  const reader = new FileReader()
+  reader.onload = ev => { commentImage.value = ev.target.result }
+  reader.readAsDataURL(file)
+  e.target.value = ''
+}
+
 async function postComment() {
-  if (!newComment.value.trim()) return
+  if (!newComment.value.trim() && !commentImage.value) return
   savingComment.value = true
   try {
-    await api(`/tasks/${detail.value.id}/comments`, { method: 'POST', data: { body: newComment.value } })
+    await api(`/tasks/${detail.value.id}/comments`, {
+      method: 'POST',
+      data: { body: newComment.value, image: commentImage.value || undefined }
+    })
     newComment.value = ''
+    commentImage.value = null
     detailComments.value = (await api(`/tasks/${detail.value.id}/comments`)).comments || []
   } catch (e) { fail(e) }
   finally { savingComment.value = false }
@@ -540,6 +574,15 @@ onMounted(load)
 .comment-time       { font-size:11px; color:var(--muted) }
 .comment-body       { margin:0; font-size:13px; white-space:pre-line; line-height:1.5 }
 .comment-compose    { display:flex; gap:8px; align-items:flex-end; margin-top:8px }
-.comment-input      { flex:1; border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; resize:vertical; outline:none; font-family:inherit }
+.comment-input-wrap { flex:1; display:flex; flex-direction:column; gap:6px }
+.comment-input      { width:100%; border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; resize:vertical; outline:none; font-family:inherit; box-sizing:border-box }
 .comment-input:focus { border-color:var(--primary) }
+.comment-img-preview{ position:relative; display:inline-block }
+.comment-img-preview img { max-height:80px; border-radius:6px; display:block }
+.img-remove         { position:absolute; top:-6px; left:-6px; background:var(--danger); border:none; border-radius:50%; width:18px; height:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#fff; padding:0 }
+.compose-actions    { display:flex; flex-direction:column; gap:6px; align-items:center; flex-shrink:0 }
+.compose-img-btn    { display:flex; align-items:center; justify-content:center; cursor:pointer; padding:6px 8px }
+.comment-img        { max-width:100%; max-height:260px; border-radius:8px; margin-top:6px; cursor:zoom-in; display:block }
+.lightbox           { position:fixed; inset:0; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center; z-index:9999; cursor:zoom-out; padding:16px; box-sizing:border-box }
+.lightbox img       { max-width:100%; max-height:100%; border-radius:8px; object-fit:contain }
 </style>

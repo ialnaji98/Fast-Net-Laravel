@@ -161,19 +161,37 @@ class TaskController extends BaseApiController
     // POST /api/tasks/:id/comments
     public function addComment(Request $request, int $id)
     {
-        $request->validate(['body' => 'required|string|max:2000']);
+        $request->validate([
+            'body'  => 'nullable|string|max:2000',
+            'image' => 'nullable|string',
+        ]);
         $user = $request->user();
         $task = DB::table('tasks')->where('id', $id)->first();
         if (!$task) return response()->json(['error' => 'غير موجود.'], 404);
 
-        $isAdmin   = in_array($user->role ?? '', ['admin', 'manager']);
+        $isAdmin   = \in_array($user->role ?? '', ['admin', 'manager']);
         $hasAccess = $isAdmin || $this->canAccessTask($id, $user->id);
         if (!$hasAccess) return response()->json(['error' => 'غير مصرح.'], 403);
+
+        $body = $this->str($request->input('body', ''));
+        if (!$body && !$request->input('image')) {
+            return response()->json(['error' => 'أضف نصاً أو صورة.'], 422);
+        }
+
+        $imageData = null;
+        if ($request->input('image')) {
+            if (!preg_match('#^data:image/(?:jpeg|png|gif|webp);base64,(.+)$#i', $request->input('image'), $m)) {
+                return response()->json(['error' => 'صيغة الصورة غير مدعومة.'], 422);
+            }
+            $imageData = $this->resizeImageWide($m[1]);
+            if (!$imageData) return response()->json(['error' => 'تعذّر معالجة الصورة أو حجمها كبير.'], 422);
+        }
 
         $commentId = DB::table('task_comments')->insertGetId([
             'task_id'    => $id,
             'user_id'    => $user->id,
-            'body'       => $this->str($request->body),
+            'body'       => $body,
+            'image'      => $imageData,
             'created_at' => D::now(),
         ]);
 
