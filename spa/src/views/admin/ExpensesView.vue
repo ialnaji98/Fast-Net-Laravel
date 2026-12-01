@@ -33,8 +33,8 @@
             <span v-if="e.paid_to" class="meta-chip">🏢 {{ e.paid_to }}</span>
             <span class="meta-chip muted">{{ fDay(e.day) }}</span>
             <span v-if="e.category && e.note" class="meta-chip muted">{{ e.category }}</span>
-            <span class="method-badge" :class="e.method">{{ methodLabel(e.method) }}</span>
-            <span v-if="e.account_name" class="meta-chip accent">{{ e.account_name }}</span>
+            <span v-if="!e.pay_account_id" class="method-badge cash">نقداً</span>
+            <span v-else class="method-badge" :class="e.account_type">{{ e.account_name }}</span>
             <span v-if="e.reference_no" class="meta-chip muted" dir="ltr">{{ e.reference_no }}</span>
             <a v-if="e.receipt_path" :href="'/' + e.receipt_path" target="_blank" class="receipt-link">
               <span v-html="icon('paperclip',13)" /> إشعار
@@ -81,26 +81,17 @@
               <input v-model="modal.paid_to" placeholder="اسم الجهة أو المورد" />
             </label>
 
-            <label>طريقة الدفع
-              <select v-model="modal.method">
-                <option value="cash">نقداً</option>
-                <option value="jawwal">جوال باي</option>
-                <option value="palpay">بال باي</option>
-                <option value="bank">تحويل بنكي</option>
+            <label class="full">طريقة الدفع / الحساب
+              <select v-model="modal.pay_account_id">
+                <option value="">نقداً</option>
+                <option v-for="a in accounts" :key="a.id" :value="a.id">
+                  {{ a.name }}{{ a.account_number ? ' — ' + a.account_number : '' }}
+                </option>
               </select>
             </label>
 
             <!-- Transfer fields (non-cash) -->
-            <template v-if="modal.method !== 'cash'">
-              <label class="full">الحساب المحوَّل منه
-                <select v-model="modal.pay_account_id">
-                  <option value="">— اختر حساباً —</option>
-                  <option v-for="a in accounts" :key="a.id" :value="a.id">
-                    {{ a.name }} ({{ a.account_number }})
-                  </option>
-                </select>
-              </label>
-
+            <template v-if="modal.pay_account_id">
               <label>اسم المُرسِل
                 <input v-model="modal.sender_name" placeholder="اسم صاحب الحساب" />
               </label>
@@ -150,7 +141,7 @@ const emptyModal = () => ({
   show: false, id: null,
   note: '', amount: '', day: new Date().toISOString().slice(0, 10),
   category: '', paid_to: '',
-  method: 'cash', pay_account_id: '', sender_name: '', reference_no: '',
+  pay_account_id: '', sender_name: '', reference_no: '',
   receipt_path: '', receiptFile: null,
 })
 const modal = ref(emptyModal())
@@ -190,7 +181,6 @@ function openEdit(e) {
     show: true, id: e.id,
     note: e.note || '', amount: e.amount, day: e.day,
     category: e.category || '', paid_to: e.paid_to || '',
-    method: e.method || 'cash',
     pay_account_id: e.pay_account_id || '',
     sender_name: e.sender_name || '',
     reference_no: e.reference_no || '',
@@ -217,7 +207,6 @@ async function save() {
       fd.append('day',            modal.value.day)
       fd.append('category',       modal.value.category)
       fd.append('paid_to',        modal.value.paid_to)
-      fd.append('method',         modal.value.method)
       fd.append('pay_account_id', modal.value.pay_account_id || '')
       fd.append('sender_name',    modal.value.sender_name)
       fd.append('reference_no',   modal.value.reference_no)
@@ -232,7 +221,7 @@ async function save() {
       const data = {
         note: modal.value.note, amount: modal.value.amount, day: modal.value.day,
         category: modal.value.category, paid_to: modal.value.paid_to,
-        method: modal.value.method, pay_account_id: modal.value.pay_account_id || null,
+        pay_account_id: modal.value.pay_account_id || null,
         sender_name: modal.value.sender_name, reference_no: modal.value.reference_no,
       }
       result = await api(

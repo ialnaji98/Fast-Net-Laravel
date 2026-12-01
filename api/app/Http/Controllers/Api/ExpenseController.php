@@ -32,8 +32,11 @@ class ExpenseController extends BaseApiController
         $this->requirePerm('expenses', 'add');
         $request->validate(['amount' => 'required|numeric', 'day' => 'required|string']);
 
-        $method      = $this->str($request->input('method', 'cash'));
-        $receiptPath = $this->handleReceipt($request);
+        $payAccountId = $this->num($request->input('pay_account_id')) ?: null;
+        $method       = $payAccountId
+            ? (DB::table('payment_accounts')->where('id', $payAccountId)->value('type') ?: 'transfer')
+            : 'cash';
+        $receiptPath  = $this->handleReceipt($request);
 
         $id = DB::table('expenses')->insertGetId([
             'note'          => $this->str($request->input('note', '')),
@@ -42,7 +45,7 @@ class ExpenseController extends BaseApiController
             'category'      => $this->str($request->input('category', 'أخرى')),
             'paid_to'       => $this->str($request->input('paid_to', '')),
             'method'        => $method,
-            'pay_account_id'=> $method !== 'cash' ? ($this->num($request->input('pay_account_id')) ?: null) : null,
+            'pay_account_id'=> $payAccountId,
             'sender_name'   => $this->str($request->input('sender_name', '')),
             'reference_no'  => $this->str($request->input('reference_no', '')),
             'receipt_path'  => $receiptPath,
@@ -59,12 +62,17 @@ class ExpenseController extends BaseApiController
         $row = DB::table('expenses')->where('id', $id)->first();
         if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
 
-        $method      = $request->has('method') ? $this->str($request->input('method')) : $row->method;
+        $payAccountId = $request->has('pay_account_id')
+            ? ($this->num($request->input('pay_account_id')) ?: null)
+            : ($row->pay_account_id ?? null);
+        $method      = $payAccountId
+            ? (DB::table('payment_accounts')->where('id', $payAccountId)->value('type') ?: 'transfer')
+            : 'cash';
         $receiptPath = $this->handleReceipt($request) ?: ($row->receipt_path ?? '');
 
         $data = [
             'method'         => $method,
-            'pay_account_id' => $method !== 'cash' ? ($this->num($request->input('pay_account_id')) ?: null) : null,
+            'pay_account_id' => $payAccountId,
             'sender_name'    => $this->str($request->input('sender_name', $row->sender_name ?? '')),
             'reference_no'   => $this->str($request->input('reference_no', $row->reference_no ?? '')),
             'receipt_path'   => $receiptPath,
