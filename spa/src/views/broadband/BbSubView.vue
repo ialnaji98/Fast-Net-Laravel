@@ -614,31 +614,35 @@ async function saveEditPay() {
     const sel  = f.paySelector
     let   data
 
+    const isCash = sel === 'cash'
     if (editPayFile.value) {
+      // PHP ignores multipart body on PUT — use POST + _method spoofing
       data = new FormData()
+      data.append('_method',        'PUT')
       data.append('amount',         f.amount)
       data.append('months',         f.months)
       data.append('day',            f.day)
       data.append('note',           f.note || '')
-      data.append('method',         sel === 'cash' ? 'cash' : 'transfer')
-      data.append('pay_account_id', sel === 'cash' ? '' : sel)
-      data.append('sender_name',    sel === 'cash' ? '' : (f.sender_name || ''))
-      data.append('reference_no',   sel === 'cash' ? '' : (f.reference_no || ''))
+      data.append('method',         isCash ? 'cash' : 'transfer')
+      data.append('pay_account_id', isCash ? '' : sel)
+      data.append('sender_name',    isCash ? '' : (f.sender_name || ''))
+      data.append('reference_no',   isCash ? '' : (f.reference_no || ''))
       data.append('receipt',        editPayFile.value)
+      await api(`/admin/broadband-payments/${editPayId.value}`, { method: 'POST', data })
     } else {
       data = {
         amount:         f.amount,
         months:         f.months,
         day:            f.day,
         note:           f.note,
-        method:         sel === 'cash' ? 'cash' : 'transfer',
-        pay_account_id: sel === 'cash' ? null : sel,
-        sender_name:    sel === 'cash' ? '' : (f.sender_name || ''),
-        reference_no:   sel === 'cash' ? '' : (f.reference_no || ''),
+        method:         isCash ? 'cash' : 'transfer',
+        pay_account_id: isCash ? null : sel,
+        sender_name:    isCash ? '' : (f.sender_name || ''),
+        reference_no:   isCash ? '' : (f.reference_no || ''),
         remove_receipt: f.remove_receipt ? 1 : 0,
       }
+      await api(`/admin/broadband-payments/${editPayId.value}`, { method: 'PUT', data })
     }
-    await api(`/admin/broadband-payments/${editPayId.value}`, { method: 'PUT', data })
     toast('تم التعديل')
     showEditPayModal.value = false
     load()

@@ -145,7 +145,7 @@ class BroadbandController extends BaseApiController
         $balanceDelta = $this->num($request->amount) - ($months * ($sub->price ?? 0));
         DB::table('bb_subscribers')->where('id', $id)->update([
             'expires_on' => $newExp,
-            'balance'    => DB::raw('balance + ' . $balanceDelta),
+            'balance'    => DB::raw('balance + ' . number_format($balanceDelta, 4, '.', '')),
         ]);
         $newBalance = DB::table('bb_subscribers')->where('id', $id)->value('balance');
         return response()->json(['id' => $pid, 'expires_on' => $newExp, 'balance' => $newBalance]);
@@ -191,14 +191,14 @@ class BroadbandController extends BaseApiController
             'amount'         => $newAmount,
             'months'         => $newMonths,
             'new_expires'    => $newExpires,
-            'day'            => $this->str($request->day ?? $p->day),
-            'note'           => $this->str($request->note ?? $p->note ?? ''),
-            'method'         => $this->str($request->method ?? $p->method),
-            'pay_account_id' => $request->has('pay_account_id')
-                                    ? ($request->pay_account_id ? (int)$request->pay_account_id : null)
+            'day'            => $this->str($request->input('day')    ?? $p->day),
+            'note'           => $this->str($request->input('note')   ?? $p->note   ?? ''),
+            'method'         => $this->str($request->input('method') ?? $p->method),
+            'pay_account_id' => $request->exists('pay_account_id')
+                                    ? ($request->input('pay_account_id') ? (int)$request->input('pay_account_id') : null)
                                     : $p->pay_account_id,
-            'sender_name'    => $this->str($request->sender_name ?? $p->sender_name ?? ''),
-            'reference_no'   => $this->str($request->reference_no ?? $p->reference_no ?? ''),
+            'sender_name'    => $this->str($request->input('sender_name') ?? $p->sender_name ?? ''),
+            'reference_no'   => $this->str($request->input('reference_no') ?? $p->reference_no ?? ''),
         ];
 
         // Handle receipt: new upload replaces old, or explicit removal
@@ -225,7 +225,7 @@ class BroadbandController extends BaseApiController
             $oldDelta  = $p->amount - ($p->months * ($sub->price ?? 0));
             $newDelta  = $newAmount - ($newMonths * ($sub->price ?? 0));
             $netDelta  = $newDelta - $oldDelta;
-            $subUpdate = ['balance' => DB::raw('balance + ' . $netDelta)];
+            $subUpdate = ['balance' => DB::raw('balance + ' . number_format($netDelta, 4, '.', ''))];
             if ($sub->expires_on === $p->new_expires) {
                 $subUpdate['expires_on'] = $newExpires;
             }
@@ -244,7 +244,7 @@ class BroadbandController extends BaseApiController
         $sub = DB::table('bb_subscribers')->where('id', $p->subscriber_id)->first();
         if ($sub) {
             $balanceDelta = $p->amount - ($p->months * ($sub->price ?? 0));
-            $updates = ['balance' => DB::raw('balance - ' . $balanceDelta)];
+            $updates = ['balance' => DB::raw('balance - ' . number_format($balanceDelta, 4, '.', ''))];
             if ($sub->expires_on === $p->new_expires) {
                 $updates['expires_on'] = $p->prev_expires;
             }
