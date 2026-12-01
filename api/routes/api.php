@@ -30,7 +30,6 @@ use App\Http\Controllers\Api\SmsController;
 use App\Http\Controllers\Api\StateController;
 use App\Http\Controllers\Api\SubscriberController;
 use App\Http\Controllers\Api\TaskController;
-use App\Http\Controllers\Api\TradeController;
 use Illuminate\Support\Facades\Route;
 
 // Public routes
@@ -241,15 +240,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/subscriber-devices/{id}',[NetworkDeviceController::class, 'destroySubDev']);
         Route::get('/network-topology',          [NetworkDeviceController::class, 'topology']);
         Route::post('/network-devices/ping',     [NetworkDeviceController::class, 'ping']);
-
-        // Trade
-        Route::get('/trade-report',              [TradeController::class, 'index']);
-        Route::post('/general-sales',            [TradeController::class, 'storeSale']);
-        Route::put('/general-sales/{id}',        [TradeController::class, 'updateSale']);
-        Route::delete('/general-sales/{id}',     [TradeController::class, 'destroySale']);
-        Route::post('/general-purchases',        [TradeController::class, 'storePurchase']);
-        Route::put('/general-purchases/{id}',    [TradeController::class, 'updatePurchase']);
-        Route::delete('/general-purchases/{id}', [TradeController::class, 'destroyPurchase']);
 
         // Funds (صناديق)
         Route::get('/funds',                              [FundController::class, 'index']);

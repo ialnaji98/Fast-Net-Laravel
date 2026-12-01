@@ -32,7 +32,6 @@ const routes = [
       { path: 'acats',        name: 'acats',        component: () => import('../views/admin/CardCatsView.vue') },
       { path: 'apay',         name: 'apay',         component: () => import('../views/admin/PayAccountsView.vue') },
       { path: 'afunds',       name: 'afunds',       component: () => import('../views/admin/FundsView.vue') },
-      { path: 'atrade',       name: 'atrade',       component: () => import('../views/admin/TradeReportView.vue') },
       { path: 'asals',        name: 'asals',        component: () => import('../views/admin/SalariesView.vue') },
       { path: 'aexp',         name: 'aexp',         component: () => import('../views/admin/ExpensesView.vue') },
       { path: 'asms',         name: 'asms',         component: () => import('../views/admin/SmsView.vue') },

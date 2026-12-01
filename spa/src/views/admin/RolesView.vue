@@ -133,7 +133,6 @@ const MODULES = [
   { key: 'devices',      label: 'الأجهزة والراوترات' },
   { key: 'cards',        label: 'بطاقات المزود' },
   { key: 'distributors', label: 'الموزعون' },
-  { key: 'trade',        label: 'المبيعات والمشتريات' },
   { key: 'expenses',     label: 'المصروفات' },
   { key: 'inventory',    label: 'المخزون' },
   { key: 'employees',    label: 'الموظفون' },

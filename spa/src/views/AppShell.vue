@@ -225,7 +225,6 @@ const ADMIN_NAV = [
   { key: 'acats',      label: 'أنواع البطاقات',       icon: 'card' },
   { key: 'apay',       label: 'حسابات الحوالات',      icon: 'wallet' },
   { key: 'afunds',     label: 'الصناديق',             icon: 'money' },
-  { key: 'atrade',     label: 'المبيعات والمشتريات',  icon: 'chart' },
   { key: 'asals',      label: 'الرواتب',              icon: 'wallet' },
   { key: 'aexp',       label: 'المصروفات',            icon: 'money' },
   { key: 'asms',       label: 'الرسائل SMS',          icon: 'phone' },
@@ -254,7 +253,6 @@ const empNav = computed(() => {
   if (auth.hasPerm('devices',     'view')) n.push({ key: 'adevices',   label: 'الأجهزة',         icon: 'wifi' })
   if (auth.hasPerm('cards',       'view')) n.push({ key: 'acards',     label: 'البطاقات',        icon: 'card' })
   if (auth.hasPerm('distributors','view')) n.push({ key: 'adist',      label: 'الموزعين',        icon: 'users' })
-  if (auth.hasPerm('trade',       'view')) n.push({ key: 'atrade',     label: 'المبيعات',        icon: 'chart' })
   if (auth.hasPerm('expenses',    'view')) n.push({ key: 'aexp',       label: 'المصروفات',       icon: 'money' })
   if (auth.hasPerm('leaves',      'view')) n.push({ key: 'aleave',     label: 'إجازات الموظفين', icon: 'calendar' })
   if (auth.hasPerm('subscribers', 'view')) n.push({ key: 'asubs',      label: 'المشتركون',       icon: 'wifi' })
