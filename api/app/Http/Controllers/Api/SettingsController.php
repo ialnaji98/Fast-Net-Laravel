@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Helpers\SettingsHelper;
+use App\Services\TelegramService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -24,6 +25,7 @@ class SettingsController extends BaseApiController
             'sheet_cards','sheet_card_price','sheet_price',
             'card_qr_prefix','card_per_row',
             'sms_username','sms_password','sms_sender',
+            'telegram_bot_token','telegram_chat_id',
         ];
 
         foreach ($allowed as $key) {
@@ -33,5 +35,35 @@ class SettingsController extends BaseApiController
         }
 
         return response()->json(['ok' => true]);
+    }
+
+    // POST /api/admin/settings/telegram/verify
+    public function telegramVerify(Request $request, TelegramService $tg)
+    {
+        $this->requireAdmin();
+        $token = trim($request->input('token', ''));
+        if (!$token) return response()->json(['ok' => false, 'error' => 'أدخل التوكن أولاً'], 422);
+        return response()->json($tg->verifyToken($token));
+    }
+
+    // POST /api/admin/settings/telegram/chat-id
+    public function telegramChatId(Request $request, TelegramService $tg)
+    {
+        $this->requireAdmin();
+        $token = trim($request->input('token', ''));
+        if (!$token) return response()->json(['ok' => false, 'error' => 'أدخل التوكن أولاً'], 422);
+        return response()->json($tg->detectChatId($token));
+    }
+
+    // POST /api/admin/settings/telegram/test
+    public function telegramTest(Request $request, TelegramService $tg)
+    {
+        $this->requireAdmin();
+        $token  = trim($request->input('token', ''));
+        $chatId = trim($request->input('chat_id', ''));
+        if (!$token || !$chatId) return response()->json(['ok' => false, 'error' => 'بيانات ناقصة'], 422);
+
+        $ok = $tg->send($token, $chatId, "✅ اختبار ناجح — تم ربط بوت تيليجرام بنجاح مع النظام");
+        return response()->json($ok ? ['ok' => true] : ['ok' => false, 'error' => 'فشل الإرسال — تحقق من التوكن وChat ID']);
     }
 }

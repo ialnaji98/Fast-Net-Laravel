@@ -18,6 +18,9 @@
         <button :class="{ on: tab === 'sms' }" @click="tab='sms'">
           <span v-html="icon('phone', 15)" /> SMS
         </button>
+        <button :class="{ on: tab === 'telegram' }" @click="tab='telegram'">
+          <span v-html="icon('bell', 15)" /> تيليجرام
+        </button>
       </div>
 
       <!-- General -->
@@ -134,6 +137,106 @@
           </button>
         </div>
       </div>
+      <!-- Telegram -->
+      <div v-if="tab === 'telegram'" class="set-section">
+
+        <!-- Configured banner -->
+        <div v-if="tg.configured" class="tg-banner ok">
+          <span v-html="icon('check', 16)" />
+          البوت مفعّل — {{ tg.botName || form.telegram_bot_token.slice(0,12) + '…' }}
+          <button class="btn sm" style="margin-right:auto" @click="tg.configured=false">تعديل</button>
+        </div>
+
+        <!-- Wizard -->
+        <template v-else>
+
+          <!-- Step 1: Token -->
+          <div class="tg-step" :class="{ done: tg.step > 1 }">
+            <div class="tg-step-hd">
+              <span class="tg-num">١</span>
+              <span>إنشاء البوت والحصول على التوكن</span>
+              <span v-if="tg.step > 1" class="tg-ok" v-html="icon('check', 14)" />
+            </div>
+            <template v-if="tg.step === 1">
+              <ol class="tg-instructions">
+                <li>افتح تيليجرام وابحث عن <strong>@BotFather</strong></li>
+                <li>أرسل الأمر <code>/newbot</code></li>
+                <li>اختر اسماً للبوت ثم username ينتهي بـ <code>bot</code></li>
+                <li>انسخ التوكن الذي يرسله BotFather وألصقه هنا:</li>
+              </ol>
+              <div class="tg-row">
+                <input v-model="form.telegram_bot_token" class="set-input" style="max-width:100%;flex:1"
+                  placeholder="123456789:AAF..." dir="ltr" />
+                <button class="btn primary" :disabled="tg.verifying || !form.telegram_bot_token"
+                  @click="verifyToken">
+                  {{ tg.verifying ? 'جاري التحقق…' : 'تحقق' }}
+                </button>
+              </div>
+              <p v-if="tg.tokenError" class="tg-error">{{ tg.tokenError }}</p>
+            </template>
+            <div v-else class="tg-done-label">{{ tg.botName }}</div>
+          </div>
+
+          <!-- Step 2: Chat ID -->
+          <div class="tg-step" :class="{ locked: tg.step < 2, done: tg.step > 2 }">
+            <div class="tg-step-hd">
+              <span class="tg-num">٢</span>
+              <span>تحديد مكان استقبال الإشعارات</span>
+              <span v-if="tg.step > 2" class="tg-ok" v-html="icon('check', 14)" />
+            </div>
+            <template v-if="tg.step === 2">
+              <ol class="tg-instructions">
+                <li>افتح تيليجرام وأرسل أي رسالة للبوت <strong>{{ tg.botName }}</strong></li>
+                <li>أو أضف البوت لمجموعة وأرسل رسالة فيها</li>
+                <li>ثم اضغط <strong>"جلب Chat ID تلقائياً"</strong></li>
+              </ol>
+              <div class="tg-row">
+                <input v-model="form.telegram_chat_id" class="set-input" style="max-width:200px"
+                  placeholder="-1001234567890" dir="ltr" />
+                <button class="btn" :disabled="tg.fetchingId" @click="fetchChatId">
+                  {{ tg.fetchingId ? 'جاري الجلب…' : 'جلب Chat ID تلقائياً' }}
+                </button>
+              </div>
+              <p v-if="tg.chatName" class="tg-hint">تم اكتشاف: {{ tg.chatName }}</p>
+              <p v-if="tg.chatError" class="tg-error">{{ tg.chatError }}</p>
+              <div class="tg-row" style="margin-top:8px">
+                <button class="btn primary" :disabled="!form.telegram_chat_id" @click="tg.step=3">
+                  التالي
+                </button>
+              </div>
+            </template>
+            <div v-else-if="tg.step > 2" class="tg-done-label">Chat ID: {{ form.telegram_chat_id }}</div>
+          </div>
+
+          <!-- Step 3: Test + Save -->
+          <div class="tg-step" :class="{ locked: tg.step < 3 }">
+            <div class="tg-step-hd">
+              <span class="tg-num">٣</span>
+              <span>اختبار الإرسال والحفظ</span>
+            </div>
+            <template v-if="tg.step >= 3">
+              <p class="tg-instructions" style="padding:0 4px">
+                اضغط لإرسال رسالة تجريبية للتأكد من أن الإعدادات صحيحة، ثم احفظ.
+              </p>
+              <div class="tg-row">
+                <button class="btn" :disabled="tg.testing" @click="testTelegram">
+                  {{ tg.testing ? 'جاري الإرسال…' : 'إرسال رسالة تجريبية' }}
+                </button>
+                <span v-if="tg.testOk" class="tg-ok" v-html="icon('check', 15)" />
+                <span v-if="tg.testOk" style="font-size:13px;color:var(--ok)">وصلت الرسالة ✓</span>
+              </div>
+              <p v-if="tg.testError" class="tg-error">{{ tg.testError }}</p>
+              <div class="set-footer" style="margin-top:16px">
+                <button class="btn primary" :disabled="tg.saving" @click="saveTelegram">
+                  {{ tg.saving ? 'جاري الحفظ…' : 'حفظ إعدادات تيليجرام' }}
+                </button>
+              </div>
+            </template>
+          </div>
+
+        </template>
+      </div>
+
     </template>
   </div>
 </template>
@@ -156,6 +259,14 @@ const form = ref({
   provider_share_pct: 40,
   sheet_cards: 60, sheet_card_price: 0, sheet_price: 0,
   sms_username: '', sms_password: '', sms_sender: '',
+  telegram_bot_token: '', telegram_chat_id: '',
+})
+
+const tg = ref({
+  step: 1, configured: false,
+  botName: '', chatName: '',
+  verifying: false, fetchingId: false, testing: false, saving: false,
+  tokenError: '', chatError: '', testError: '', testOk: false,
 })
 
 async function load() {
@@ -170,12 +281,77 @@ async function load() {
       sheet_cards:        +s.sheet_cards         || 60,
       sheet_card_price:   +s.sheet_card_price    || 0,
       sheet_price:        +s.sheet_price         || 0,
-      sms_username:       s.sms_username         || '',
-      sms_password:       s.sms_password         || '',
-      sms_sender:         s.sms_sender           || '',
+      sms_username:          s.sms_username            || '',
+      sms_password:          s.sms_password            || '',
+      sms_sender:            s.sms_sender              || '',
+      telegram_bot_token:    s.telegram_bot_token      || '',
+      telegram_chat_id:      s.telegram_chat_id        || '',
+    }
+    if (form.value.telegram_bot_token && form.value.telegram_chat_id) {
+      tg.value.configured = true
+      tg.value.botName    = form.value.telegram_bot_token.split(':')[0]
+    } else if (form.value.telegram_bot_token) {
+      tg.value.step = 2
     }
   } catch (e) { fail(e) }
   finally { loading.value = false }
+}
+
+async function verifyToken() {
+  tg.value.verifying = true; tg.value.tokenError = ''
+  try {
+    const r = await api('/admin/settings/telegram/verify', {
+      method: 'POST', data: { token: form.value.telegram_bot_token }
+    })
+    if (r.ok) { tg.value.botName = r.name; tg.value.step = 2 }
+    else tg.value.tokenError = r.error || 'خطأ'
+  } catch (e) { tg.value.tokenError = 'تعذّر الاتصال' }
+  finally { tg.value.verifying = false }
+}
+
+async function fetchChatId() {
+  tg.value.fetchingId = true; tg.value.chatError = ''; tg.value.chatName = ''
+  try {
+    const r = await api('/admin/settings/telegram/chat-id', {
+      method: 'POST', data: { token: form.value.telegram_bot_token }
+    })
+    if (r.ok) {
+      form.value.telegram_chat_id = r.chat_id
+      tg.value.chatName = r.chat_name || ''
+    } else {
+      tg.value.chatError = r.error || 'خطأ'
+    }
+  } catch (e) { tg.value.chatError = 'تعذّر الاتصال' }
+  finally { tg.value.fetchingId = false }
+}
+
+async function testTelegram() {
+  tg.value.testing = true; tg.value.testError = ''; tg.value.testOk = false
+  try {
+    const r = await api('/admin/settings/telegram/test', {
+      method: 'POST',
+      data: { token: form.value.telegram_bot_token, chat_id: form.value.telegram_chat_id }
+    })
+    if (r.ok) tg.value.testOk = true
+    else tg.value.testError = r.error || 'فشل الإرسال'
+  } catch (e) { tg.value.testError = 'تعذّر الاتصال' }
+  finally { tg.value.testing = false }
+}
+
+async function saveTelegram() {
+  tg.value.saving = true
+  try {
+    await api('/admin/settings', {
+      method: 'PUT',
+      data: {
+        telegram_bot_token: form.value.telegram_bot_token,
+        telegram_chat_id:   form.value.telegram_chat_id,
+      }
+    })
+    tg.value.configured = true
+    toast('تم حفظ إعدادات تيليجرام')
+  } catch (e) { fail(e) }
+  finally { tg.value.saving = false }
 }
 
 async function save() {
@@ -242,4 +418,58 @@ onMounted(load)
 
 /* Footer */
 .set-footer { display:flex; justify-content:flex-end }
+
+/* Telegram wizard */
+.tg-banner {
+  display:flex; align-items:center; gap:8px;
+  padding:12px 16px; border-radius:10px; font-size:13px;
+}
+.tg-banner.ok { background:color-mix(in srgb,var(--ok) 12%,transparent); color:var(--ok); border:1px solid color-mix(in srgb,var(--ok) 25%,transparent) }
+
+.tg-step {
+  background:var(--surface); border:1px solid var(--line);
+  border-radius:12px; overflow:hidden; transition:opacity .2s;
+}
+.tg-step.locked { opacity:.45; pointer-events:none }
+.tg-step.done { border-color:color-mix(in srgb,var(--ok) 35%,var(--line)) }
+
+.tg-step-hd {
+  display:flex; align-items:center; gap:10px;
+  padding:13px 20px; border-bottom:1px solid var(--line);
+  font-size:13px; font-weight:600;
+  background:color-mix(in srgb, var(--line) 30%, transparent);
+}
+.tg-step.done .tg-step-hd { background:color-mix(in srgb,var(--ok) 8%,transparent) }
+
+.tg-num {
+  width:24px; height:24px; border-radius:50%;
+  background:var(--primary); color:#fff;
+  display:flex; align-items:center; justify-content:center;
+  font-size:12px; font-weight:700; flex-shrink:0;
+}
+.tg-step.done .tg-num { background:var(--ok) }
+
+.tg-ok { color:var(--ok); display:flex; margin-right:auto }
+
+.tg-instructions {
+  margin:0; padding:14px 20px 10px 20px;
+  font-size:13px; color:var(--ink); line-height:1.8;
+}
+.tg-instructions li { margin-bottom:4px }
+.tg-instructions code {
+  background:color-mix(in srgb,var(--primary) 10%,transparent);
+  color:var(--primary); padding:1px 5px; border-radius:4px; font-size:12px;
+}
+
+.tg-row {
+  display:flex; align-items:center; gap:10px;
+  padding:0 20px 16px; flex-wrap:wrap;
+}
+
+.tg-done-label {
+  padding:10px 20px; font-size:13px; color:var(--ok); direction:ltr;
+}
+
+.tg-hint { padding:0 20px 8px; font-size:12px; color:var(--ok); margin:0 }
+.tg-error { padding:0 20px 10px; font-size:12px; color:var(--danger); margin:0 }
 </style>

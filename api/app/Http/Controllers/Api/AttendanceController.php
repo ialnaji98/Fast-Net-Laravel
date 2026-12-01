@@ -5,12 +5,17 @@ namespace App\Http\Controllers\Api;
 use App\Helpers\DateHelper as D;
 use App\Helpers\SettingsHelper;
 use App\Services\AttendanceService;
+use App\Services\TelegramService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AttendanceController extends BaseApiController
 {
-    public function __construct(private AttendanceService $attendance) {}
+    public function __construct(
+        private AttendanceService $attendance,
+        private TelegramService   $telegram,
+    ) {}
 
     // GET /api/me/home
     public function home(Request $request)
@@ -89,6 +94,8 @@ class AttendanceController extends BaseApiController
             'shift_end'   => $snap['shift_end'],
         ]);
 
+        $this->notifyTelegram('in', $request->user()->name, $now);
+
         return response()->json(['id' => $id, 'check_in' => $now]);
     }
 
@@ -107,6 +114,8 @@ class AttendanceController extends BaseApiController
             'check_out' => $now,
             'note'      => $this->str($request->note ?? ''),
         ]);
+
+        $this->notifyTelegram('out', $request->user()->name, $now);
 
         return response()->json(['ok' => true, 'check_out' => $now]);
     }
@@ -337,6 +346,24 @@ class AttendanceController extends BaseApiController
         $this->requirePerm('attendance', 'delete');
         DB::table('exits')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
+    }
+
+    private function notifyTelegram(string $event, string $employeeName, int $timestampMs): void
+    {
+        $s      = DB::table('settings')->pluck('value', 'key');
+        $token  = $s['telegram_bot_token'] ?? '';
+        $chatId = $s['telegram_chat_id']   ?? '';
+        if (!$token || !$chatId) return;
+
+        $time = Carbon::createFromTimestampMs($timestampMs)
+            ->setTimezone('Asia/Gaza')
+            ->format('H:i');
+
+        $text = $event === 'in'
+            ? "✅ حضور\n👤 {$employeeName}\n🕐 {$time}"
+            : "🔴 انصراف\n👤 {$employeeName}\n🕐 {$time}";
+
+        $this->telegram->send($token, $chatId, $text);
     }
 
     // Returns the employee's scheduled start/end times for the given day (Y-m-d).

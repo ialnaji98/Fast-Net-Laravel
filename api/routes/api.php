@@ -290,6 +290,9 @@ Route::middleware('auth:sanctum')->group(function () {
         // Settings
         Route::get('/settings', [SettingsController::class, 'index']);
         Route::put('/settings', [SettingsController::class, 'update']);
+        Route::post('/settings/telegram/verify',  [SettingsController::class, 'telegramVerify']);
+        Route::post('/settings/telegram/chat-id', [SettingsController::class, 'telegramChatId']);
+        Route::post('/settings/telegram/test',    [SettingsController::class, 'telegramTest']);
 
         // Backup
         Route::get('/backup/export',  [BackupController::class, 'export']);
