@@ -53,22 +53,9 @@ class BroadbandController extends BaseApiController
 
         $subIds = $subs->pluck('id')->toArray();
 
-        // A payment covers $month if either:
-        // 1. for_month range check: for_month <= $month <= endMonth(for_month, months)
-        //    (handles new data: single or multi-month payments with correct for_month)
-        // 2. new_expires falls in $month: LEFT(new_expires,7) = $month
-        //    (handles old backfilled data where for_month = payment date month, not covered month)
         $payments = DB::table('bb_payments')
             ->whereIn('subscriber_id', $subIds)
-            ->where(function ($q) use ($month) {
-                $q->where(function ($q2) use ($month) {
-                    $q2->where('for_month', '<=', $month)
-                       ->whereRaw(
-                           "DATE_FORMAT(DATE_ADD(STR_TO_DATE(CONCAT(for_month,'-01'),'%Y-%m-%d'), INTERVAL (months-1) MONTH),'%Y-%m') >= ?",
-                           [$month]
-                       );
-                })->orWhereRaw("LEFT(new_expires, 7) = ?", [$month]);
-            })
+            ->where('for_month', $month)
             ->select('subscriber_id', DB::raw('SUM(amount) as paid'))
             ->groupBy('subscriber_id')
             ->pluck('paid', 'subscriber_id');
