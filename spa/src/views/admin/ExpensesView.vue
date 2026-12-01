@@ -48,7 +48,7 @@
           <span v-if="!e.pay_account_id" class="pay-badge cash">نقداً</span>
           <span v-else class="pay-badge" :class="e.account_type">
             {{ e.account_name }}
-            <span class="pay-type-label">{{ typeLabel(e.account_type) }}</span>
+            <span class="pay-type-label">{{ accountSubLabel(e) }}</span>
           </span>
 
           <template v-if="e.pay_account_id">
@@ -109,7 +109,7 @@
               <select v-model="modal.pay_account_id">
                 <option value="">نقداً</option>
                 <option v-for="a in accounts" :key="a.id" :value="a.id">
-                  {{ a.name }} — {{ typeLabel(a.type) }}
+                  {{ accountLabel(a) }}
                 </option>
               </select>
             </label>
@@ -177,7 +177,17 @@ const categories = [
 ]
 
 const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 'بنكي', cash: 'نقداً' }
-const typeLabel = (t) => TYPE_LABELS[t] || t
+const typeLabel   = (t) => TYPE_LABELS[t] || t
+// Label for account selector: bank accounts show their bank name
+const accountLabel = (a) => {
+  if (a.type === 'bank') return `${a.name}${a.bank ? ' — ' + a.bank : ' — بنكي'}`
+  return `${a.name} — ${TYPE_LABELS[a.type] || a.type}`
+}
+// Sub-label for expense list badge
+const accountSubLabel = (e) => {
+  if (e.account_type === 'bank') return e.account_bank || 'بنكي'
+  return typeLabel(e.account_type)
+}
 
 async function load() {
   loading.value = true

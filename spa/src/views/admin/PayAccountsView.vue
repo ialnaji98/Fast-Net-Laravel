@@ -17,6 +17,7 @@
             <span v-if="a.holder_name" class="pay-holder">{{ a.holder_name }}</span>
           </div>
           <div class="pay-card-badges">
+            <span class="badge" :class="a.type">{{ TYPE_LABELS[a.type] || a.type }}</span>
             <span v-if="a.account_type" class="badge blue">{{ a.account_type }}</span>
             <span class="badge" :class="a.active ? 'green' : 'red'">{{ a.active ? 'نشط' : 'موقوف' }}</span>
           </div>
@@ -59,17 +60,29 @@
               <label>الاسم <span class="req">*</span>
                 <input v-model="form.name" required placeholder="اسم الحساب" />
               </label>
-              <label>البنك
-                <input v-model="form.bank" placeholder="مثال: البنك الإسلامي الفلسطيني" />
-              </label>
-              <label>نوع الحساب
-                <select v-model="form.account_type">
-                  <option value="">— اختر —</option>
-                  <option value="جاري">جاري</option>
-                  <option value="توفير">توفير</option>
-                  <option value="تاجر">تاجر</option>
+
+              <label>نوع الخدمة <span class="req">*</span>
+                <select v-model="form.type">
+                  <option value="jawwal">جوال باي</option>
+                  <option value="palpay">بال باي</option>
+                  <option value="bank">بنك / تحويل بنكي</option>
                 </select>
               </label>
+
+              <template v-if="form.type === 'bank'">
+                <label>البنك
+                  <input v-model="form.bank" placeholder="مثال: البنك الإسلامي الفلسطيني" />
+                </label>
+                <label>نوع الحساب
+                  <select v-model="form.account_type">
+                    <option value="">— اختر —</option>
+                    <option value="جاري">جاري</option>
+                    <option value="توفير">توفير</option>
+                    <option value="تاجر">تاجر</option>
+                  </select>
+                </label>
+              </template>
+
               <label>رقم الحساب
                 <input v-model="form.account_number" inputmode="tel" dir="ltr" placeholder="IBAN أو رقم الحساب" />
               </label>
@@ -106,7 +119,9 @@ const rows    = ref([])
 const showForm = ref(false)
 const editId   = ref(null)
 
-const emptyForm = () => ({ name: '', account_number: '', holder_name: '', bank: '', account_type: '', notes: '' })
+const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 'بنكي' }
+
+const emptyForm = () => ({ name: '', type: 'jawwal', account_number: '', holder_name: '', bank: '', account_type: '', notes: '' })
 const form = ref(emptyForm())
 
 function openAdd() {
@@ -118,6 +133,7 @@ function openAdd() {
 function openEdit(a) {
   form.value = {
     name:           a.name           || '',
+    type:           a.type           || 'jawwal',
     account_number: a.account_number || '',
     holder_name:    a.holder_name    || '',
     bank:           a.bank           || '',
@@ -185,6 +201,10 @@ onMounted(load)
 .pay-card-actions { display:flex; gap:8px; padding-top:4px; border-top:1px solid var(--line) }
 
 .req { color:var(--danger,#dc2626) }
+
+.badge.jawwal { background:color-mix(in srgb,#f59e0b 15%,transparent); color:#b45309 }
+.badge.palpay { background:color-mix(in srgb,#8b5cf6 15%,transparent); color:#6d28d9 }
+.badge.bank   { background:color-mix(in srgb,var(--primary) 12%,transparent); color:var(--primary) }
 
 /* form */
 .form { display:flex; flex-direction:column; gap:12px }

@@ -30,6 +30,7 @@ class PaymentAccountController extends BaseApiController
         $request->validate(['name' => 'required|string|max:200']);
         $id = DB::table('payment_accounts')->insertGetId([
             'name'           => $this->str($request->name),
+            'type'           => in_array($request->type, ['jawwal','palpay','bank']) ? $request->type : 'jawwal',
             'account_number' => $this->str($request->account_number ?? ''),
             'holder_name'    => $this->str($request->holder_name ?? ''),
             'bank'           => $this->str($request->bank ?? ''),
@@ -45,7 +46,10 @@ class PaymentAccountController extends BaseApiController
         $this->requirePerm('finance', 'edit');
         $data = [];
         foreach (['name','account_number','holder_name','bank','account_type','notes'] as $f) {
-            if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
+            if ($request->has($f)) $data[$f] = $this->str($request->input($f, ''));
+        }
+        if ($request->has('type') && in_array($request->input('type'), ['jawwal','palpay','bank'])) {
+            $data['type'] = $request->input('type');
         }
         DB::table('payment_accounts')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);

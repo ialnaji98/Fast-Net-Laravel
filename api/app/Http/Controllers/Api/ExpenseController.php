@@ -18,7 +18,8 @@ class ExpenseController extends BaseApiController
             ->select(
                 'e.*',
                 'pa.name as account_name',
-                'pa.type as account_type'
+                'pa.type as account_type',
+                'pa.bank as account_bank'
             );
 
         $filter->apply($q, $request);
