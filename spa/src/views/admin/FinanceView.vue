@@ -45,6 +45,9 @@
           <span v-else class="badge yellow">معلّق</span>
 
           <div v-if="r.status === 'pending'" class="req-actions">
+            <button class="btn sm" @click="openEdit(r)">
+              <span v-html="icon('edit', 13)" /> تعديل
+            </button>
             <button class="btn sm success" @click="openSettle(r)">
               <span v-html="icon('check', 13)" /> تسوية
             </button>
@@ -60,7 +63,7 @@
       <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
         <div class="modal">
           <header>
-            <h3>طلب عهدة جديد</h3>
+            <h3>{{ editId ? 'تعديل العهدة' : 'طلب عهدة جديد' }}</h3>
             <button class="icon-btn" @click="showAdd=false" v-html="icon('close', 22)" />
           </header>
           <div class="modal-body">
@@ -92,7 +95,7 @@
                   <input v-model="form.paid_to" placeholder="المورد أو الجهة" />
                 </label>
               </div>
-              <label>طريقة الدفع
+              <label v-if="!editId">طريقة الدفع
                 <select v-model="form.pay_account_id">
                   <option value="">نقداً</option>
                   <option v-for="a in accounts" :key="a.id" :value="a.id">
@@ -104,9 +107,9 @@
           </div>
           <footer>
             <button class="btn" @click="showAdd=false">إلغاء</button>
-            <button class="btn primary" @click="addDirect"
+            <button class="btn primary" @click="save"
               :disabled="saving || !form.user_id || !form.reason || !form.amount || !form.day">
-              {{ saving ? 'جاري…' : 'حفظ مباشرة' }}
+              {{ saving ? 'جاري…' : editId ? 'حفظ التعديل' : 'حفظ مباشرة' }}
             </button>
           </footer>
         </div>
@@ -184,13 +187,29 @@ const emptyForm = () => ({
   user_id: '', reason: '', amount: '', day: new Date().toISOString().slice(0, 10),
   category: 'أخرى', paid_to: '', pay_account_id: '',
 })
-const form = ref(emptyForm())
+const form    = ref(emptyForm())
 const showAdd = ref(false)
+const editId  = ref(null)
 
 const settleModal = ref({ show: false, row: null, pay_account_id: '', note: '' })
 
 function openAdd() {
-  form.value = emptyForm()
+  editId.value  = null
+  form.value    = emptyForm()
+  showAdd.value = true
+}
+
+function openEdit(r) {
+  editId.value = r.id
+  form.value = {
+    user_id:        r.user_id,
+    reason:         r.reason         || '',
+    amount:         r.amount         || '',
+    day:            r.day            || new Date().toISOString().slice(0, 10),
+    category:       r.category       || 'أخرى',
+    paid_to:        r.paid_to        || '',
+    pay_account_id: '',
+  }
   showAdd.value = true
 }
 
@@ -212,13 +231,19 @@ async function load() {
   } catch (e) { fail(e) } finally { loading.value = false }
 }
 
-async function addDirect() {
+async function save() {
   if (!form.value.user_id || !form.value.reason || !form.value.amount || !form.value.day) return
   saving.value = true
   try {
-    await api('/admin/money', { method: 'POST', data: form.value })
-    toast('تمت الإضافة')
+    if (editId.value) {
+      await api(`/admin/money/${editId.value}`, { method: 'PUT', data: form.value })
+      toast('تم التعديل')
+    } else {
+      await api('/admin/money', { method: 'POST', data: form.value })
+      toast('تمت الإضافة')
+    }
     showAdd.value = false
+    editId.value  = null
     load()
   } catch (e) { fail(e) } finally { saving.value = false }
 }

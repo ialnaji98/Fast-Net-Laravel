@@ -54,6 +54,33 @@ class MoneyController extends BaseApiController
         return response()->json(['id' => $id]);
     }
 
+    // PUT /api/money/:id  (employee edits their own pending request)
+    public function update(Request $request, int $id)
+    {
+        $uid = $request->user()->id;
+        $row = DB::table('money_requests')->where('id', $id)->where('user_id', $uid)->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+        if ($row->status !== 'pending') return response()->json(['error' => 'لا يمكن تعديل طلب محسوم.'], 422);
+
+        $request->validate([
+            'amount'   => 'required|numeric|min:1',
+            'reason'   => 'required|string|max:500',
+            'day'      => 'required|string|max:10',
+            'category' => 'sometimes|string|max:100',
+            'paid_to'  => 'sometimes|string|max:200',
+        ]);
+
+        DB::table('money_requests')->where('id', $id)->update([
+            'amount'   => $this->num($request->amount),
+            'reason'   => $this->str($request->reason),
+            'day'      => $this->str($request->input('day', '')),
+            'category' => $this->str($request->input('category', 'أخرى')),
+            'paid_to'  => $this->str($request->input('paid_to', '')),
+        ]);
+
+        return response()->json(['ok' => true]);
+    }
+
     // DELETE /api/money/:id
     public function destroy(Request $request, int $id)
     {
@@ -110,6 +137,38 @@ class MoneyController extends BaseApiController
 
         if ($request->status === 'approved') {
             $data['pay_account_id'] = $this->num($request->input('pay_account_id')) ?: null;
+        }
+
+        DB::table('money_requests')->where('id', $id)->update($data);
+        return response()->json(['ok' => true]);
+    }
+
+    // PUT /api/admin/money/:id  (admin edits any pending request)
+    public function updateAdmin(Request $request, int $id)
+    {
+        $this->requirePerm('finance', 'edit');
+        $row = DB::table('money_requests')->where('id', $id)->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+        if ($row->status !== 'pending') return response()->json(['error' => 'لا يمكن تعديل طلب محسوم.'], 422);
+
+        $request->validate([
+            'user_id'  => 'sometimes|integer',
+            'amount'   => 'required|numeric|min:1',
+            'reason'   => 'required|string|max:500',
+            'day'      => 'required|string|max:10',
+            'category' => 'sometimes|string|max:100',
+            'paid_to'  => 'sometimes|string|max:200',
+        ]);
+
+        $data = [
+            'amount'   => $this->num($request->amount),
+            'reason'   => $this->str($request->reason),
+            'day'      => $this->str($request->input('day', '')),
+            'category' => $this->str($request->input('category', 'أخرى')),
+            'paid_to'  => $this->str($request->input('paid_to', '')),
+        ];
+        if ($request->has('user_id')) {
+            $data['user_id'] = (int)$request->input('user_id');
         }
 
         DB::table('money_requests')->where('id', $id)->update($data);

@@ -82,6 +82,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Money (employee)
     Route::get('/me/money',               [MoneyController::class, 'myMoney']);
     Route::post('/money',                 [MoneyController::class, 'store']);
+    Route::put('/money/{id}',             [MoneyController::class, 'update']);
     Route::delete('/money/{id}',          [MoneyController::class, 'destroy']);
     Route::post('/salaries/{id}/received',[MoneyController::class, 'markReceived']);
 
@@ -151,6 +152,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Money & salaries (admin)
         Route::get('/money',                 [MoneyController::class, 'index']);
         Route::post('/money',                [MoneyController::class, 'storeAdmin']);
+        Route::put('/money/{id}',            [MoneyController::class, 'updateAdmin']);
         Route::post('/money/{id}/decide',    [MoneyController::class, 'decide']);
         Route::get('/salaries',              [SalaryController::class, 'index']);
         Route::get('/salaries/suggest',      [SalaryController::class, 'suggest']);

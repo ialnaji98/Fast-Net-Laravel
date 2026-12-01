@@ -38,6 +38,9 @@
             <span class="badge" :class="r.status==='approved'?'green':r.status==='rejected'?'red':'yellow'">
               {{ r.status==='approved' ? 'مسوّى' : r.status==='rejected' ? 'مرفوض' : 'معلّق' }}
             </span>
+            <button v-if="r.status === 'pending'" class="btn sm" @click="openEdit(r)">
+              <span v-html="icon('edit', 13)" /> تعديل
+            </button>
           </div>
         </div>
       </div>
@@ -57,7 +60,7 @@
       <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
         <div class="modal">
           <header>
-            <h3>طلب عهدة</h3>
+            <h3>{{ editId ? 'تعديل الطلب' : 'طلب عهدة' }}</h3>
             <button class="icon-btn" @click="showAdd=false" v-html="icon('close', 22)" />
           </header>
           <div class="modal-body">
@@ -89,7 +92,7 @@
             <button class="btn" @click="showAdd=false">إلغاء</button>
             <button class="btn primary" @click="add"
               :disabled="saving || !form.reason || !form.amount || !form.day">
-              {{ saving ? 'جاري…' : 'إرسال الطلب' }}
+              {{ saving ? 'جاري…' : editId ? 'حفظ التعديل' : 'إرسال الطلب' }}
             </button>
           </footer>
         </div>
@@ -112,6 +115,7 @@ const data     = ref({})
 const requests = ref([])
 const salaries = ref([])
 const showAdd  = ref(false)
+const editId   = ref(null)
 
 const CATEGORIES = ['مواصلات', 'مشتريات', 'خدمات', 'إيجار', 'رواتب', 'أدوات مكتبية', 'صيانة', 'أخرى']
 
@@ -122,7 +126,20 @@ const emptyForm = () => ({
 const form = ref(emptyForm())
 
 function openAdd() {
-  form.value = emptyForm()
+  editId.value  = null
+  form.value    = emptyForm()
+  showAdd.value = true
+}
+
+function openEdit(r) {
+  editId.value = r.id
+  form.value = {
+    reason:   r.reason   || '',
+    amount:   r.amount   || '',
+    day:      r.day      || new Date().toISOString().slice(0, 10),
+    category: r.category || 'أخرى',
+    paid_to:  r.paid_to  || '',
+  }
   showAdd.value = true
 }
 
@@ -138,9 +155,15 @@ async function add() {
   if (!form.value.reason || !form.value.amount || !form.value.day) return
   saving.value = true
   try {
-    await api('/money', { method: 'POST', data: form.value })
-    toast('تم إرسال الطلب')
+    if (editId.value) {
+      await api(`/money/${editId.value}`, { method: 'PUT', data: form.value })
+      toast('تم التعديل')
+    } else {
+      await api('/money', { method: 'POST', data: form.value })
+      toast('تم إرسال الطلب')
+    }
     showAdd.value = false
+    editId.value  = null
     load()
   } catch (e) { fail(e) } finally { saving.value = false }
 }
@@ -160,7 +183,7 @@ onMounted(load)
 .req-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
 .req-amount { font-size: 16px; font-weight: 700; color: var(--primary); }
 .req-date { font-size: 11px; color: var(--muted); }
-.req-foot { display: flex; padding-top: 6px; border-top: 1px solid var(--line); }
+.req-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--line); }
 
 .req-star { color: var(--danger, #dc2626); }
 .form { display: flex; flex-direction: column; gap: 12px; }
