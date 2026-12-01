@@ -34,7 +34,7 @@
             <span class="meta-chip muted">{{ fDay(e.day) }}</span>
             <span v-if="e.category && e.note" class="meta-chip muted">{{ e.category }}</span>
             <span v-if="!e.pay_account_id" class="method-badge cash">نقداً</span>
-            <span v-else class="method-badge" :class="e.account_type">{{ e.account_name }}</span>
+            <span v-else class="method-badge" :class="e.account_type">{{ e.account_name }} — {{ typeLabel(e.account_type) }}</span>
             <span v-if="e.reference_no" class="meta-chip muted" dir="ltr">{{ e.reference_no }}</span>
             <a v-if="e.receipt_path" :href="'/' + e.receipt_path" target="_blank" class="receipt-link">
               <span v-html="icon('paperclip',13)" /> إشعار
@@ -85,7 +85,7 @@
               <select v-model="modal.pay_account_id">
                 <option value="">نقداً</option>
                 <option v-for="a in accounts" :key="a.id" :value="a.id">
-                  {{ a.name }}{{ a.account_number ? ' — ' + a.account_number : '' }}
+                  {{ a.name }} — {{ typeLabel(a.type) }}
                 </option>
               </select>
             </label>
@@ -152,8 +152,8 @@ const categories = [
   'رواتب', 'صيانة', 'إيجار', 'كهرباء وماء', 'اتصالات', 'قرطاسية', 'تجهيزات', 'وقود', 'أخرى',
 ]
 
-const METHOD_LABELS = { cash: 'نقداً', jawwal: 'جوال باي', palpay: 'بال باي', bank: 'تحويل بنكي' }
-const methodLabel = (m) => METHOD_LABELS[m] || m
+const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 'بنكي', cash: 'نقداً' }
+const typeLabel = (t) => TYPE_LABELS[t] || t
 
 async function load() {
   loading.value = true
