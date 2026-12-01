@@ -169,6 +169,7 @@
             </div>
             <a v-if="p.receipt_path" :href="p.receipt_path" target="_blank" rel="noopener"
                class="icon-btn sm" title="عرض إشعار الدفع" v-html="icon('paperclip',14)" />
+            <button class="icon-btn sm" @click="openEditPay(p)" v-html="icon('edit',14)" title="تعديل" />
             <button class="icon-btn sm danger" @click="delPayment(p)" v-html="icon('trash',14)" />
           </div>
         </div>
@@ -284,6 +285,59 @@
         </footer>
       </div>
     </div>
+    <!-- Edit Payment modal -->
+    <div v-if="showEditPayModal" class="modal-wrap in" @click.self="showEditPayModal=false">
+      <div class="modal" style="max-width:420px">
+        <header>
+          <h3>تعديل الدفعة</h3>
+          <button class="icon-btn" @click="showEditPayModal=false" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <div class="form cols">
+            <label>المبلغ (₪)<input v-model.number="editPayForm.amount" type="number" min="0.01" step="0.01" /></label>
+            <label>عدد الأشهر<input v-model.number="editPayForm.months" type="number" min="1" max="24" /></label>
+            <label>طريقة الدفع
+              <select v-model="editPayForm.paySelector">
+                <option value="cash">نقداً</option>
+                <option v-for="a in payAccounts" :key="a.id" :value="a.id">
+                  {{ a.name }}{{ a.bank ? ' - ' + a.bank : '' }}
+                </option>
+              </select>
+            </label>
+            <label>تاريخ الدفعة<input v-model="editPayForm.day" type="date" /></label>
+            <template v-if="editPayForm.paySelector !== 'cash'">
+              <label>اسم المحوِّل<input v-model="editPayForm.sender_name" /></label>
+              <label>الرقم المرجعي<input v-model="editPayForm.reference_no" dir="ltr" /></label>
+            </template>
+            <label class="span2">ملاحظة<input v-model="editPayForm.note" /></label>
+            <label class="span2 receipt-label">
+              إشعار الدفع
+              <div class="receipt-pick">
+                <a v-if="editPayForm.receipt_path && !editPayFile" :href="editPayForm.receipt_path"
+                   target="_blank" class="btn sm secondary" style="display:inline-flex;align-items:center;gap:5px">
+                  <span v-html="icon('paperclip',13)" /> عرض الإشعار الحالي
+                </a>
+                <button v-if="editPayForm.receipt_path && !editPayFile" type="button"
+                   class="icon-btn xs danger" @click="editPayForm.receipt_path=null;editPayForm.remove_receipt=true"
+                   title="حذف الإشعار" v-html="icon('trash',13)" />
+                <label class="btn sm secondary" style="cursor:pointer;margin:0">
+                  <span v-html="icon('upload',13)" />
+                  {{ editPayFile ? editPayFile.name : (editPayForm.receipt_path ? 'استبدال' : 'رفع إشعار') }}
+                  <input type="file" accept="image/*,application/pdf" style="display:none"
+                    @change="editPayFile=$event.target.files[0]||null; editPayForm.remove_receipt=false" />
+                </label>
+                <button v-if="editPayFile" class="icon-btn xs" @click="editPayFile=null" v-html="icon('close',13)" />
+              </div>
+            </label>
+          </div>
+        </div>
+        <footer>
+          <button class="btn" @click="showEditPayModal=false">إلغاء</button>
+          <button class="btn primary" @click="saveEditPay" :disabled="saving">{{ saving?'جاري…':'حفظ التعديل' }}</button>
+        </footer>
+      </div>
+    </div>
+
     <!-- Adjust Balance modal -->
     <div v-if="showAdjustBalance" class="modal-wrap in" @click.self="showAdjustBalance=false">
       <div class="modal" style="max-width:320px">
@@ -366,6 +420,10 @@ const showExtend         = ref(false)
 const extendDays         = ref(3)
 const showAdjustBalance  = ref(false)
 const adjustBalanceVal   = ref(0)
+const showEditPayModal   = ref(false)
+const editPayForm        = ref({})
+const editPayFile        = ref(null)
+const editPayId          = ref(null)
 const showPass     = ref({ bb: false, router: false, wifi: false })
 const editForm     = ref({})
 const payForm      = ref({ amount: 0, months: 1, paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '', sender_name: '', reference_no: '' })
@@ -527,6 +585,62 @@ async function addPayment() {
     toast('تم تسجيل الدفعة')
     showPayModal.value = false
     receiptFile.value = null
+    load()
+  } catch(e) { fail(e) } finally { saving.value = false }
+}
+
+function openEditPay(p) {
+  editPayId.value   = p.id
+  editPayFile.value = null
+  editPayForm.value = {
+    amount:         p.amount,
+    months:         p.months,
+    day:            p.day,
+    note:           p.note || '',
+    sender_name:    p.sender_name || '',
+    reference_no:   p.reference_no || '',
+    receipt_path:   p.receipt_path || null,
+    remove_receipt: false,
+    paySelector:    p.pay_account_id ? p.pay_account_id : 'cash',
+  }
+  showEditPayModal.value = true
+}
+
+async function saveEditPay() {
+  if (!editPayForm.value.amount) return
+  saving.value = true
+  try {
+    const f    = editPayForm.value
+    const sel  = f.paySelector
+    let   data
+
+    if (editPayFile.value) {
+      data = new FormData()
+      data.append('amount',         f.amount)
+      data.append('months',         f.months)
+      data.append('day',            f.day)
+      data.append('note',           f.note || '')
+      data.append('method',         sel === 'cash' ? 'cash' : 'transfer')
+      data.append('pay_account_id', sel === 'cash' ? '' : sel)
+      data.append('sender_name',    sel === 'cash' ? '' : (f.sender_name || ''))
+      data.append('reference_no',   sel === 'cash' ? '' : (f.reference_no || ''))
+      data.append('receipt',        editPayFile.value)
+    } else {
+      data = {
+        amount:         f.amount,
+        months:         f.months,
+        day:            f.day,
+        note:           f.note,
+        method:         sel === 'cash' ? 'cash' : 'transfer',
+        pay_account_id: sel === 'cash' ? null : sel,
+        sender_name:    sel === 'cash' ? '' : (f.sender_name || ''),
+        reference_no:   sel === 'cash' ? '' : (f.reference_no || ''),
+        remove_receipt: f.remove_receipt ? 1 : 0,
+      }
+    }
+    await api(`/admin/broadband-payments/${editPayId.value}`, { method: 'PUT', data })
+    toast('تم التعديل')
+    showEditPayModal.value = false
     load()
   } catch(e) { fail(e) } finally { saving.value = false }
 }

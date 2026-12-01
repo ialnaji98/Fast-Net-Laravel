@@ -177,6 +177,65 @@ class BroadbandController extends BaseApiController
         return response()->json(['ok' => true, 'balance' => $balance]);
     }
 
+    public function updatePayment(Request $request, int $id)
+    {
+        $this->requirePerm('broadband', 'edit');
+        $p = DB::table('bb_payments')->where('id', $id)->first();
+        if (!$p) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $sub        = DB::table('bb_subscribers')->where('id', $p->subscriber_id)->first();
+        $newAmount  = $this->num($request->amount ?? $p->amount);
+        $newMonths  = max(1, (int)($request->months ?? $p->months));
+        $newExpires = D::addMonths($p->prev_expires ?: D::today(), $newMonths);
+
+        $data = [
+            'amount'         => $newAmount,
+            'months'         => $newMonths,
+            'new_expires'    => $newExpires,
+            'day'            => $this->str($request->day ?? $p->day),
+            'note'           => $this->str($request->note ?? $p->note ?? ''),
+            'method'         => $this->str($request->method ?? $p->method),
+            'pay_account_id' => $request->has('pay_account_id')
+                                    ? ($request->pay_account_id ? (int)$request->pay_account_id : null)
+                                    : $p->pay_account_id,
+            'sender_name'    => $this->str($request->sender_name ?? $p->sender_name ?? ''),
+            'reference_no'   => $this->str($request->reference_no ?? $p->reference_no ?? ''),
+        ];
+
+        // Handle receipt: new upload replaces old, or explicit removal
+        if ($request->hasFile('receipt')) {
+            if ($p->receipt_path) {
+                Storage::disk('public')->delete('uploads/bb-receipts/' . basename($p->receipt_path));
+            }
+            $file = $request->file('receipt');
+            $ext  = $file->getClientOriginalExtension();
+            $name = 'bb-pay-' . $id . '-' . time() . '.' . $ext;
+            $file->storeAs('public/uploads/bb-receipts', $name);
+            $data['receipt_path'] = Storage::disk('public')->url('uploads/bb-receipts/' . $name);
+        } elseif ($request->input('remove_receipt')) {
+            if ($p->receipt_path) {
+                Storage::disk('public')->delete('uploads/bb-receipts/' . basename($p->receipt_path));
+            }
+            $data['receipt_path'] = null;
+        }
+
+        DB::table('bb_payments')->where('id', $id)->update($data);
+
+        // Adjust subscriber balance and expires_on
+        if ($sub) {
+            $oldDelta  = $p->amount - ($p->months * ($sub->price ?? 0));
+            $newDelta  = $newAmount - ($newMonths * ($sub->price ?? 0));
+            $netDelta  = $newDelta - $oldDelta;
+            $subUpdate = ['balance' => DB::raw('balance + ' . $netDelta)];
+            if ($sub->expires_on === $p->new_expires) {
+                $subUpdate['expires_on'] = $newExpires;
+            }
+            DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update($subUpdate);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
     public function destroyPayment(int $id)
     {
         $this->requirePerm('broadband', 'delete');
