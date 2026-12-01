@@ -139,6 +139,8 @@ class AttendanceController extends BaseApiController
         $shift = $this->attendance->openShift($uid);
         $now   = D::now();
 
+        $kindLabel = $request->kind === 'work' ? 'مهمة عمل' : 'خروج شخصي';
+
         $id = DB::table('exits')->insertGetId([
             'user_id'       => $uid,
             'attendance_id' => $shift->id,
@@ -151,6 +153,8 @@ class AttendanceController extends BaseApiController
             'status'        => 'pending',
             'created_at'    => $now,
         ]);
+
+        $this->notifyTelegram('exit_out', $request->user()->name, $now, $kindLabel);
 
         return response()->json(['id' => $id]);
     }
@@ -165,7 +169,11 @@ class AttendanceController extends BaseApiController
             return response()->json(['error' => 'ما في خروج مفتوح.'], 422);
         }
 
-        DB::table('exits')->where('id', $exit->id)->update(['back_at' => D::now()]);
+        $now = D::now();
+        DB::table('exits')->where('id', $exit->id)->update(['back_at' => $now]);
+
+        $this->notifyTelegram('exit_back', $request->user()->name, $now);
+
         return response()->json(['ok' => true]);
     }
 
@@ -348,7 +356,7 @@ class AttendanceController extends BaseApiController
         return response()->json(['ok' => true]);
     }
 
-    private function notifyTelegram(string $event, string $employeeName, int $timestampMs): void
+    private function notifyTelegram(string $event, string $employeeName, int $timestampMs, string $extra = ''): void
     {
         $s      = DB::table('settings')->pluck('value', 'key');
         $token  = $s['telegram_bot_token'] ?? '';
@@ -359,11 +367,15 @@ class AttendanceController extends BaseApiController
             ->setTimezone('Asia/Gaza')
             ->format('H:i');
 
-        $text = $event === 'in'
-            ? "✅ حضور\n👤 {$employeeName}\n🕐 {$time}"
-            : "🔴 انصراف\n👤 {$employeeName}\n🕐 {$time}";
+        $text = match ($event) {
+            'in'       => "✅ حضور\n👤 {$employeeName}\n🕐 {$time}",
+            'out'      => "🔴 انصراف\n👤 {$employeeName}\n🕐 {$time}",
+            'exit_out' => "🚶 خروج مؤقت ({$extra})\n👤 {$employeeName}\n🕐 {$time}",
+            'exit_back'=> "↩️ عودة\n👤 {$employeeName}\n🕐 {$time}",
+            default    => '',
+        };
 
-        $this->telegram->send($token, $chatId, $text);
+        if ($text) $this->telegram->send($token, $chatId, $text);
     }
 
     // Returns the employee's scheduled start/end times for the given day (Y-m-d).
