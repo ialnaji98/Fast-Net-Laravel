@@ -251,9 +251,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/general-purchases/{id}', [TradeController::class, 'destroyPurchase']);
 
         // Expenses
-        Route::get('/expenses',      [ExpenseController::class, 'index']);
-        Route::post('/expenses',     [ExpenseController::class, 'store']);
-        Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
+        Route::get('/expenses',       [ExpenseController::class, 'index']);
+        Route::post('/expenses',      [ExpenseController::class, 'store']);
+        Route::put('/expenses/{id}',  [ExpenseController::class, 'update']);
+        Route::post('/expenses/{id}', [ExpenseController::class, 'update']); // _method=PUT spoofing for file uploads
         Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
 
         // Leaves (admin)
