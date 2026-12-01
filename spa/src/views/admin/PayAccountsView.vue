@@ -61,27 +61,18 @@
                 <input v-model="form.name" required placeholder="اسم الحساب" />
               </label>
 
-              <label>نوع الخدمة <span class="req">*</span>
-                <select v-model="form.type">
-                  <option value="jawwal">جوال باي</option>
-                  <option value="palpay">بال باي</option>
-                  <option value="bank">بنك / تحويل بنكي</option>
-                </select>
+              <label>البنك
+                <input v-model="form.bank" placeholder="مثال: البنك الإسلامي الفلسطيني / جوال باي" />
               </label>
 
-              <template v-if="form.type === 'bank'">
-                <label>البنك
-                  <input v-model="form.bank" placeholder="مثال: البنك الإسلامي الفلسطيني" />
-                </label>
-                <label>نوع الحساب
-                  <select v-model="form.account_type">
-                    <option value="">— اختر —</option>
-                    <option value="جاري">جاري</option>
-                    <option value="توفير">توفير</option>
-                    <option value="تاجر">تاجر</option>
-                  </select>
-                </label>
-              </template>
+              <label v-if="form.bank">نوع الحساب
+                <select v-model="form.account_type">
+                  <option value="">— اختر —</option>
+                  <option value="جاري">جاري</option>
+                  <option value="توفير">توفير</option>
+                  <option value="تاجر">تاجر</option>
+                </select>
+              </label>
 
               <label>رقم الحساب
                 <input v-model="form.account_number" inputmode="tel" dir="ltr" placeholder="IBAN أو رقم الحساب" />
@@ -121,7 +112,7 @@ const editId   = ref(null)
 
 const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 'بنكي' }
 
-const emptyForm = () => ({ name: '', type: 'jawwal', account_number: '', holder_name: '', bank: '', account_type: '', notes: '' })
+const emptyForm = () => ({ name: '', account_number: '', holder_name: '', bank: '', account_type: '', notes: '' })
 const form = ref(emptyForm())
 
 function openAdd() {
@@ -133,7 +124,6 @@ function openAdd() {
 function openEdit(a) {
   form.value = {
     name:           a.name           || '',
-    type:           a.type           || 'jawwal',
     account_number: a.account_number || '',
     holder_name:    a.holder_name    || '',
     bank:           a.bank           || '',

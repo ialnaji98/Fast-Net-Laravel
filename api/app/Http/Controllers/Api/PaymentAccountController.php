@@ -28,14 +28,15 @@ class PaymentAccountController extends BaseApiController
     {
         $this->requirePerm('finance', 'add');
         $request->validate(['name' => 'required|string|max:200']);
-        $id = DB::table('payment_accounts')->insertGetId([
+        $bank = $this->str($request->input('bank', ''));
+        $id   = DB::table('payment_accounts')->insertGetId([
             'name'           => $this->str($request->name),
-            'type'           => in_array($request->type, ['jawwal','palpay','bank']) ? $request->type : 'jawwal',
-            'account_number' => $this->str($request->account_number ?? ''),
-            'holder_name'    => $this->str($request->holder_name ?? ''),
-            'bank'           => $this->str($request->bank ?? ''),
-            'account_type'   => $this->str($request->account_type ?? ''),
-            'notes'          => $this->str($request->notes ?? ''),
+            'type'           => $bank ? 'bank' : 'jawwal',
+            'account_number' => $this->str($request->input('account_number', '')),
+            'holder_name'    => $this->str($request->input('holder_name', '')),
+            'bank'           => $bank,
+            'account_type'   => $this->str($request->input('account_type', '')),
+            'notes'          => $this->str($request->input('notes', '')),
             'created_at'     => D::now(),
         ]);
         return response()->json(['id' => $id]);
@@ -48,8 +49,9 @@ class PaymentAccountController extends BaseApiController
         foreach (['name','account_number','holder_name','bank','account_type','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->input($f, ''));
         }
-        if ($request->has('type') && in_array($request->input('type'), ['jawwal','palpay','bank'])) {
-            $data['type'] = $request->input('type');
+        // Auto-derive type from bank field when bank is being updated
+        if ($request->has('bank')) {
+            $data['type'] = $this->str($request->input('bank', '')) ? 'bank' : 'jawwal';
         }
         DB::table('payment_accounts')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
