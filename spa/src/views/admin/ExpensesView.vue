@@ -26,12 +26,14 @@
       <div
         v-for="e in rows" :key="e.id"
         class="exp-card"
-        :class="e.pay_account_id ? (e.account_type || 'transfer') : 'cash'"
+        :class="[e.amount < 0 ? 'reversal' : (e.pay_account_id ? (e.account_type || 'transfer') : 'cash')]"
       >
         <!-- Row 1: description + amount -->
         <div class="exp-top">
           <span class="exp-desc">{{ e.note || e.category }}</span>
-          <span class="exp-amount">{{ fMoney(e.amount) }}</span>
+          <span class="exp-amount" :class="e.amount < 0 ? 'negative' : ''">
+            {{ e.amount < 0 ? '−' : '' }}{{ fMoney(Math.abs(e.amount)) }}
+          </span>
         </div>
 
         <!-- Row 2: date · category · paid-to -->
@@ -65,6 +67,9 @@
           </a>
 
           <div class="exp-actions">
+            <button v-if="e.amount > 0" class="icon-btn sm warn" @click="reverse(e)"
+              :title="'قيد عكسي لـ ' + (e.note || e.category)"
+              v-html="icon('reverse',15)" />
             <button class="icon-btn sm" @click="openEdit(e)" v-html="icon('edit',15)" />
             <button class="icon-btn sm danger" @click="del(e)" v-html="icon('trash',15)" />
           </div>
@@ -265,6 +270,15 @@ async function save() {
   finally { saving.value = false }
 }
 
+async function reverse(e) {
+  if (!confirm(`إنشاء قيد عكسي لـ "${e.note || e.category}" بمبلغ ${e.amount}₪ ؟`)) return
+  try {
+    await api(`/admin/expenses/${e.id}/reverse`, { method: 'POST' })
+    toast('تم إنشاء القيد العكسي')
+    load()
+  } catch (err) { fail(err) }
+}
+
 async function del(e) {
   if (!confirm(`حذف "${e.note || e.category}" بمبلغ ${e.amount}₪ ؟`)) return
   try {
@@ -300,11 +314,16 @@ onMounted(() => { load(); loadAccounts() })
   padding:13px 14px; display:flex; flex-direction:column; gap:7px;
   border-right:3px solid var(--line);
 }
-.exp-card.cash   { border-right-color: var(--ok) }
-.exp-card.jawwal { border-right-color: #f59e0b }
-.exp-card.palpay { border-right-color: #8b5cf6 }
-.exp-card.bank   { border-right-color: var(--primary) }
+.exp-card.cash     { border-right-color: var(--ok) }
+.exp-card.jawwal   { border-right-color: #f59e0b }
+.exp-card.palpay   { border-right-color: #8b5cf6 }
+.exp-card.bank     { border-right-color: var(--primary) }
 .exp-card.transfer { border-right-color: var(--primary) }
+.exp-card.reversal {
+  border-right-color: var(--danger, #dc2626);
+  background: color-mix(in srgb, var(--danger, #dc2626) 4%, var(--surface));
+  opacity: 0.85;
+}
 
 /* Row 1 */
 .exp-top    { display:flex; justify-content:space-between; align-items:baseline; gap:10px }
@@ -360,6 +379,8 @@ onMounted(() => { load(); loadAccounts() })
 .exp-actions { display:flex; gap:4px; margin-right:auto }
 .icon-btn.sm { padding:4px; width:28px; height:28px }
 .icon-btn.sm.danger:hover { color:var(--danger) }
+.icon-btn.sm.warn:hover { color:#d97706 }
+.exp-amount.negative { color: var(--danger, #dc2626) }
 
 /* Modal */
 .modal.wide { max-width:600px }

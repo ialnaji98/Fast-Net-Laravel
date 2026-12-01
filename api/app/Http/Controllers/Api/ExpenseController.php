@@ -87,6 +87,32 @@ class ExpenseController extends BaseApiController
         return response()->json(['ok' => true]);
     }
 
+    // POST /api/admin/expenses/{id}/reverse
+    public function reverse(Request $request, int $id)
+    {
+        $this->requirePerm('expenses', 'delete');
+        $row = DB::table('expenses')->where('id', $id)->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+        if ($row->amount < 0) return response()->json(['error' => 'هذا القيد عكسي بالفعل.'], 422);
+
+        $newId = DB::table('expenses')->insertGetId([
+            'day'            => $row->day,
+            'category'       => $row->category,
+            'amount'         => -$row->amount,
+            'method'         => $row->method,
+            'pay_account_id' => $row->pay_account_id,
+            'paid_to'        => $row->paid_to,
+            'note'           => 'قيد عكسي: ' . $row->note,
+            'user_id'        => $row->user_id,
+            'sender_name'    => '',
+            'reference_no'   => '',
+            'receipt_path'   => '',
+            'created_at'     => D::now(),
+        ]);
+
+        return response()->json(['id' => $newId]);
+    }
+
     // DELETE /api/admin/expenses/{id}
     public function destroy(int $id)
     {
