@@ -143,8 +143,13 @@ class BroadbandController extends BaseApiController
             DB::table('bb_payments')->where('id', $pid)->update(['receipt_path' => $url]);
         }
 
-        DB::table('bb_subscribers')->where('id', $id)->update(['expires_on' => $newExp]);
-        return response()->json(['id' => $pid, 'expires_on' => $newExp]);
+        $balanceDelta = $this->num($request->amount) - ($months * ($sub->price ?? 0));
+        DB::table('bb_subscribers')->where('id', $id)->update([
+            'expires_on' => $newExp,
+            'balance'    => DB::raw('balance + ' . $balanceDelta),
+        ]);
+        $newBalance = DB::table('bb_subscribers')->where('id', $id)->value('balance');
+        return response()->json(['id' => $pid, 'expires_on' => $newExp, 'balance' => $newBalance]);
     }
 
     public function extend(Request $request, int $id)
@@ -162,6 +167,16 @@ class BroadbandController extends BaseApiController
         return response()->json(['expires_on' => $newExp]);
     }
 
+    public function adjustBalance(Request $request, int $id)
+    {
+        $this->requirePerm('broadband', 'edit');
+        $sub = DB::table('bb_subscribers')->where('id', $id)->first();
+        if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
+        $balance = $this->num($request->balance ?? 0);
+        DB::table('bb_subscribers')->where('id', $id)->update(['balance' => $balance]);
+        return response()->json(['ok' => true, 'balance' => $balance]);
+    }
+
     public function destroyPayment(int $id)
     {
         $this->requirePerm('broadband', 'delete');
@@ -169,8 +184,13 @@ class BroadbandController extends BaseApiController
         if (!$p) return response()->json(['error' => 'غير موجود.'], 404);
 
         $sub = DB::table('bb_subscribers')->where('id', $p->subscriber_id)->first();
-        if ($sub && $sub->expires_on === $p->new_expires) {
-            DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update(['expires_on' => $p->prev_expires]);
+        if ($sub) {
+            $balanceDelta = $p->amount - ($p->months * ($sub->price ?? 0));
+            $updates = ['balance' => DB::raw('balance - ' . $balanceDelta)];
+            if ($sub->expires_on === $p->new_expires) {
+                $updates['expires_on'] = $p->prev_expires;
+            }
+            DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update($updates);
         }
 
         if ($p->receipt_path) {

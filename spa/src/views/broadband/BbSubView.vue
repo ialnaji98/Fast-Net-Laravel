@@ -34,6 +34,12 @@
           <span class="status-lbl">الرسوم</span>
           <span class="status-val">{{ fMoney(sub.price) }}/شهر</span>
         </div>
+        <div class="status-item" style="cursor:pointer" @click="openAdjustBalance" title="ضبط الرصيد">
+          <span class="status-lbl">الرصيد</span>
+          <span class="badge" :class="sub.balance > 0 ? 'green' : sub.balance < 0 ? 'red' : 'gray'">
+            {{ sub.balance > 0 ? '+' : '' }}{{ fMoney(sub.balance) }}
+          </span>
+        </div>
         <div class="status-item" v-if="sub.package">
           <span class="status-lbl">الباقة</span>
           <span class="status-val">{{ sub.package }}</span>
@@ -230,8 +236,20 @@
           <button class="icon-btn" @click="showPayModal=false" v-html="icon('close',22)" />
         </header>
         <div class="modal-body">
+          <div v-if="sub?.balance !== 0" class="balance-hint" :class="sub.balance > 0 ? 'credit' : 'debt'">
+            <span v-html="icon(sub.balance > 0 ? 'check' : 'warn', 13)" />
+            {{ sub.balance > 0
+              ? `رصيد دائن: ${fMoney(sub.balance)} — المبلغ المقترح أقل من السعر الشهري`
+              : `مديونية: ${fMoney(Math.abs(sub.balance))} — المبلغ المقترح يشمل المديونية` }}
+          </div>
           <div class="form cols">
-            <label>المبلغ (₪)<input v-model.number="payForm.amount" type="number" min="0.01" step="0.01" /></label>
+            <label>المبلغ (₪)
+              <input v-model.number="payForm.amount" type="number" min="0.01" step="0.01" />
+              <small v-if="suggestedAmount !== null" class="field-hint">
+                مقترح: {{ fMoney(suggestedAmount) }}
+                <button type="button" class="link-btn" @click="payForm.amount = suggestedAmount">تطبيق</button>
+              </small>
+            </label>
             <label>عدد الأشهر<input v-model.number="payForm.months" type="number" min="1" max="24" /></label>
             <label>طريقة الدفع
               <select v-model="payForm.paySelector">
@@ -266,6 +284,33 @@
         </footer>
       </div>
     </div>
+    <!-- Adjust Balance modal -->
+    <div v-if="showAdjustBalance" class="modal-wrap in" @click.self="showAdjustBalance=false">
+      <div class="modal" style="max-width:320px">
+        <header>
+          <h3>ضبط الرصيد</h3>
+          <button class="icon-btn" @click="showAdjustBalance=false" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <p style="margin:0 0 14px;font-size:13px;color:var(--muted)">
+            موجب (+) = رصيد دائن للمشترك &nbsp;·&nbsp; سالب (-) = مديونية
+          </p>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">
+            الرصيد (₪)
+            <input v-model.number="adjustBalanceVal" type="number" step="0.01"
+              style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg,#fff);color:var(--ink);font-size:16px;outline:none;width:100%;box-sizing:border-box"
+              @focus="$event.target.select()" />
+          </label>
+        </div>
+        <footer>
+          <button class="btn" @click="showAdjustBalance=false">إلغاء</button>
+          <button class="btn primary" @click="doAdjustBalance" :disabled="saving">
+            {{ saving ? 'جاري…' : 'حفظ' }}
+          </button>
+        </footer>
+      </div>
+    </div>
+
     <!-- Extend modal -->
     <div v-if="showExtend" class="modal-wrap in" @click.self="showExtend=false">
       <div class="modal" style="max-width:340px">
@@ -317,8 +362,10 @@ const payAccounts  = ref([])
 const tab          = ref('info')
 const showEdit     = ref(false)
 const showPayModal = ref(false)
-const showExtend   = ref(false)
-const extendDays   = ref(3)
+const showExtend         = ref(false)
+const extendDays         = ref(3)
+const showAdjustBalance  = ref(false)
+const adjustBalanceVal   = ref(0)
 const showPass     = ref({ bb: false, router: false, wifi: false })
 const editForm     = ref({})
 const payForm      = ref({ amount: 0, months: 1, paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '', sender_name: '', reference_no: '' })
@@ -333,6 +380,12 @@ const expiryClass = computed(() => {
   if (diff < 0) return 'red'
   if (diff <= 7) return 'amber'
   return 'green'
+})
+
+const suggestedAmount = computed(() => {
+  if (!sub.value?.price) return null
+  const due = (payForm.value.months || 1) * sub.value.price - (sub.value.balance || 0)
+  return Math.max(0, Math.round(due * 100) / 100)
 })
 
 function paymentLabel(p) {
@@ -387,8 +440,27 @@ async function doExtend() {
   } catch(e) { fail(e) } finally { saving.value = false }
 }
 
+function openAdjustBalance() {
+  adjustBalanceVal.value = sub.value?.balance ?? 0
+  showAdjustBalance.value = true
+}
+
+async function doAdjustBalance() {
+  saving.value = true
+  try {
+    const r = await api(`/admin/broadband/${subId.value}/balance`, { method: 'PUT', data: { balance: adjustBalanceVal.value } })
+    sub.value.balance = r.balance
+    toast('تم تحديث الرصيد')
+    showAdjustBalance.value = false
+  } catch(e) { fail(e) } finally { saving.value = false }
+}
+
 function openPay() {
-  payForm.value = { amount: sub.value?.price || 0, months: 1, paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
+  const months = 1
+  const price  = sub.value?.price || 0
+  const bal    = sub.value?.balance || 0
+  const suggested = Math.max(0, Math.round((months * price - bal) * 100) / 100)
+  payForm.value = { amount: suggested || price, months, paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
   receiptFile.value = null
   showPayModal.value = true
 }
@@ -450,7 +522,8 @@ async function addPayment() {
         reference_no:   sel === 'cash' ? '' : (payForm.value.reference_no || ''),
       }
     }
-    await api(`/admin/broadband/${subId.value}/payments`, { method:'POST', data })
+    const r = await api(`/admin/broadband/${subId.value}/payments`, { method:'POST', data })
+    if (sub.value && r.balance !== undefined) sub.value.balance = r.balance
     toast('تم تسجيل الدفعة')
     showPayModal.value = false
     receiptFile.value = null
@@ -495,4 +568,10 @@ loadPayAccounts()
 .transfer-meta { color: var(--primary); font-size: 11px }
 .receipt-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted) }
 .receipt-pick  { display: flex; align-items: center; gap: 6px }
+.balance-hint  { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 10px }
+.balance-hint.credit { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok) }
+.balance-hint.debt   { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger) }
+.field-hint    { font-size: 11px; color: var(--muted); margin-top: 3px; display: flex; align-items: center; gap: 4px }
+.link-btn      { background: none; border: none; padding: 0; color: var(--primary); cursor: pointer; font-size: 11px; text-decoration: underline }
+.badge.gray    { background: var(--surface); color: var(--muted); border: 1px solid var(--line) }
 </style>
