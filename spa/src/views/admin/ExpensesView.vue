@@ -167,7 +167,7 @@ async function load() {
 }
 
 async function loadAccounts() {
-  try { accounts.value = (await api('/admin/payment-accounts')).rows || [] }
+  try { accounts.value = (await api('/admin/pay-accounts')).rows || [] }
   catch {}
 }
 
