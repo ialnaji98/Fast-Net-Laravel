@@ -127,6 +127,8 @@ class BroadbandController extends BaseApiController
             'day'            => $this->str($request->day ?? $nowDay),
             'note'           => $this->str($request->note ?? ''),
             'pay_account_id' => $request->pay_account_id ? (int)$request->pay_account_id : null,
+            'sender_name'    => $this->str($request->sender_name ?? ''),
+            'reference_no'   => $this->str($request->reference_no ?? ''),
             'created_at'     => D::now(),
         ]);
 

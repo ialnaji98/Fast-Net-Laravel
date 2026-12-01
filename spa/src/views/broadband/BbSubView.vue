@@ -154,6 +154,8 @@
             <div class="list-info">
               <b>{{ fMoney(p.amount) }}</b>
               <small>{{ fDay(p.day) }} · {{ p.months }} شهر · {{ paymentLabel(p) }}</small>
+              <small v-if="p.sender_name" class="transfer-meta">من: {{ p.sender_name }}</small>
+              <small v-if="p.reference_no" class="transfer-meta">مرجع: {{ p.reference_no }}</small>
             </div>
             <div style="text-align:left;font-size:12px;color:var(--muted)">
               <div>{{ fDay(p.prev_expires) }}</div>
@@ -238,6 +240,10 @@
               </select>
             </label>
             <label>تاريخ الدفعة<input v-model="payForm.day" type="date" /></label>
+            <template v-if="payForm.paySelector !== 'cash'">
+              <label>اسم المحوِّل<input v-model="payForm.sender_name" placeholder="اسم صاحب الحساب المرسِل" /></label>
+              <label>الرقم المرجعي<input v-model="payForm.reference_no" placeholder="رقم الحوالة" dir="ltr" /></label>
+            </template>
             <label class="span2">ملاحظة<input v-model="payForm.note" /></label>
           </div>
         </div>
@@ -301,7 +307,7 @@ const showExtend   = ref(false)
 const extendDays   = ref(3)
 const showPass     = ref({ bb: false, router: false, wifi: false })
 const editForm     = ref({})
-const payForm      = ref({ amount: 0, months: 1, paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '' })
+const payForm      = ref({ amount: 0, months: 1, paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '', sender_name: '', reference_no: '' })
 
 const subId = computed(() => Number(route.params.id) || null)
 const today = new Date().toISOString().slice(0, 10)
@@ -367,7 +373,7 @@ async function doExtend() {
 }
 
 function openPay() {
-  payForm.value = { amount: sub.value?.price || 0, months: 1, paySelector: 'cash', day: today, note: '' }
+  payForm.value = { amount: sub.value?.price || 0, months: 1, paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
   showPayModal.value = true
 }
 
@@ -409,6 +415,8 @@ async function addPayment() {
       note:           payForm.value.note,
       method:         sel === 'cash' ? 'cash' : 'transfer',
       pay_account_id: sel === 'cash' ? null : sel,
+      sender_name:    sel === 'cash' ? '' : (payForm.value.sender_name || ''),
+      reference_no:   sel === 'cash' ? '' : (payForm.value.reference_no || ''),
     }
     await api(`/admin/broadband/${subId.value}/payments`, { method:'POST', data })
     toast('تم تسجيل الدفعة')
@@ -451,4 +459,5 @@ loadPayAccounts()
 .badge.sm        { font-size: 11px; padding: 2px 7px }
 .form-section    { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px }
 .form-section:first-child { padding-top: 0 }
+.transfer-meta { color: var(--primary); font-size: 11px }
 </style>
