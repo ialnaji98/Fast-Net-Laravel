@@ -159,7 +159,10 @@
           <div v-for="p in payments" :key="p.id" class="list-row">
             <div class="list-info">
               <b>{{ fMoney(p.amount) }}</b>
-              <small>{{ fDay(p.day) }} · {{ p.months }} شهر · {{ paymentLabel(p) }}</small>
+              <small>
+                <span v-if="p.for_month" class="for-month-badge">{{ fMonth(p.for_month) }}</span>
+                {{ fDay(p.day) }} · {{ p.months }} شهر · {{ paymentLabel(p) }}
+              </small>
               <small v-if="p.sender_name" class="transfer-meta">من: {{ p.sender_name }}</small>
               <small v-if="p.reference_no" class="transfer-meta">مرجع: {{ p.reference_no }}</small>
             </div>
@@ -252,6 +255,9 @@
               </small>
             </label>
             <label>عدد الأشهر<input v-model.number="payForm.months" type="number" min="1" max="24" /></label>
+            <label>الشهر المُسدَّد عنه
+              <input v-model="payForm.for_month" type="month" />
+            </label>
             <label>طريقة الدفع
               <select v-model="payForm.paySelector">
                 <option value="cash">نقداً</option>
@@ -296,6 +302,9 @@
           <div class="form cols">
             <label>المبلغ (₪)<input v-model.number="editPayForm.amount" type="number" min="0.01" step="0.01" /></label>
             <label>عدد الأشهر<input v-model.number="editPayForm.months" type="number" min="1" max="24" /></label>
+            <label>الشهر المُسدَّد عنه
+              <input v-model="editPayForm.for_month" type="month" />
+            </label>
             <label>طريقة الدفع
               <select v-model="editPayForm.paySelector">
                 <option value="cash">نقداً</option>
@@ -400,7 +409,7 @@ import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
-import { fMoney, fDay, fExpiry } from '../../composables/format'
+import { fMoney, fDay, fExpiry, fMonth } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const route  = useRoute()
@@ -426,7 +435,7 @@ const editPayFile        = ref(null)
 const editPayId          = ref(null)
 const showPass     = ref({ bb: false, router: false, wifi: false })
 const editForm     = ref({})
-const payForm      = ref({ amount: 0, months: 1, paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '', sender_name: '', reference_no: '' })
+const payForm      = ref({ amount: 0, months: 1, for_month: '', paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '', sender_name: '', reference_no: '' })
 const receiptFile  = ref(null)
 
 const subId = computed(() => Number(route.params.id) || null)
@@ -513,12 +522,25 @@ async function doAdjustBalance() {
   } catch(e) { fail(e) } finally { saving.value = false }
 }
 
+function defaultForMonth() {
+  const exp = sub.value?.expires_on
+  if (!exp) return new Date().toISOString().slice(0, 7)
+  const expDate = exp.slice(0, 10)
+  if (expDate >= today) {
+    // Not expired: next month after expiry
+    const d = new Date(expDate.slice(0, 7) + '-01')
+    d.setMonth(d.getMonth() + 1)
+    return d.toISOString().slice(0, 7)
+  }
+  return new Date().toISOString().slice(0, 7)
+}
+
 function openPay() {
   const months = 1
   const price  = sub.value?.price || 0
   const bal    = sub.value?.balance || 0
   const suggested = Math.max(0, Math.round((months * price - bal) * 100) / 100)
-  payForm.value = { amount: suggested || price, months, paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
+  payForm.value = { amount: suggested || price, months, for_month: defaultForMonth(), paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
   receiptFile.value = null
   showPayModal.value = true
 }
@@ -559,6 +581,7 @@ async function addPayment() {
       data = new FormData()
       data.append('amount',         payForm.value.amount)
       data.append('months',         payForm.value.months)
+      data.append('for_month',      payForm.value.for_month || '')
       data.append('day',            payForm.value.day)
       data.append('note',           payForm.value.note || '')
       data.append('method',         sel === 'cash' ? 'cash' : 'transfer')
@@ -572,6 +595,7 @@ async function addPayment() {
       data = {
         amount:         payForm.value.amount,
         months:         payForm.value.months,
+        for_month:      payForm.value.for_month || '',
         day:            payForm.value.day,
         note:           payForm.value.note,
         method:         sel === 'cash' ? 'cash' : 'transfer',
@@ -595,6 +619,7 @@ function openEditPay(p) {
   editPayForm.value = {
     amount:         p.amount,
     months:         p.months,
+    for_month:      p.for_month || '',
     day:            p.day,
     note:           p.note || '',
     sender_name:    p.sender_name || '',
@@ -621,6 +646,7 @@ async function saveEditPay() {
       data.append('_method',        'PUT')
       data.append('amount',         f.amount)
       data.append('months',         f.months)
+      data.append('for_month',      f.for_month || '')
       data.append('day',            f.day)
       data.append('note',           f.note || '')
       data.append('method',         isCash ? 'cash' : 'transfer')
@@ -633,6 +659,7 @@ async function saveEditPay() {
       data = {
         amount:         f.amount,
         months:         f.months,
+        for_month:      f.for_month || '',
         day:            f.day,
         note:           f.note,
         method:         isCash ? 'cash' : 'transfer',
@@ -683,7 +710,8 @@ loadPayAccounts()
 .badge.sm        { font-size: 11px; padding: 2px 7px }
 .form-section    { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px }
 .form-section:first-child { padding-top: 0 }
-.transfer-meta { color: var(--primary); font-size: 11px }
+.transfer-meta   { color: var(--primary); font-size: 11px }
+.for-month-badge { display:inline-block; background:color-mix(in srgb,var(--primary) 12%,transparent); color:var(--primary); border-radius:4px; padding:1px 6px; font-size:11px; font-weight:600; margin-left:4px }
 .receipt-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted) }
 .receipt-pick  { display: flex; align-items: center; gap: 6px }
 .balance-hint  { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 10px }

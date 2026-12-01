@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Filters\BroadbandFilter;
 use App\Helpers\DateHelper as D;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -20,6 +21,18 @@ class BroadbandController extends BaseApiController
     private function expDate(string $exp): string
     {
         return substr($exp, 0, 10);
+    }
+
+    /**
+     * Calculate new expiry: last day of the last month covered.
+     * for_month = 'YYYY-MM', months = number of months paid.
+     */
+    private function calcExpiry(string $forMonth, int $months): string
+    {
+        return Carbon::parse($forMonth . '-01')
+            ->addMonths(max(1, $months) - 1)
+            ->endOfMonth()
+            ->format('Y-m-d');
     }
 
     // GET /api/admin/broadband/monthly-report?month=YYYY-MM
@@ -42,7 +55,7 @@ class BroadbandController extends BaseApiController
 
         $payments = DB::table('bb_payments')
             ->whereIn('subscriber_id', $subIds)
-            ->where('day', 'like', $month . '%')
+            ->where('for_month', $month)
             ->select('subscriber_id', DB::raw('SUM(amount) as paid'))
             ->groupBy('subscriber_id')
             ->pluck('paid', 'subscriber_id');
@@ -207,9 +220,15 @@ class BroadbandController extends BaseApiController
         $months     = max(1, (int)($request->months ?? 1));
         $nowDay     = D::today();
         $curExpDate = $this->expDate($sub->expires_on ?? '');
-        $baseDate   = $curExpDate && $curExpDate >= $nowDay ? $curExpDate : $nowDay;
-        $prevExp    = $this->withEOD($baseDate);
-        $newExp     = $this->withEOD(D::addMonths($baseDate, $months));
+        $prevExpDate = $curExpDate ?: $nowDay;
+        $prevExp    = $this->withEOD($prevExpDate);
+
+        // Determine which month this payment is for (default: next month if not expired, else current month)
+        $defaultForMonth = ($curExpDate && $curExpDate >= $nowDay)
+            ? Carbon::parse($curExpDate)->addMonth()->format('Y-m')
+            : date('Y-m');
+        $forMonth   = $this->str($request->input('for_month') ?: $defaultForMonth);
+        $newExp     = $this->withEOD($this->calcExpiry($forMonth, $months));
 
         $pid = DB::table('bb_payments')->insertGetId([
             'subscriber_id'  => $id,
@@ -220,6 +239,7 @@ class BroadbandController extends BaseApiController
             'prev_expires'   => $prevExp,
             'new_expires'    => $newExp,
             'day'            => $this->str($request->day ?? $nowDay),
+            'for_month'      => $forMonth,
             'note'           => $this->str($request->note ?? ''),
             'pay_account_id' => $request->pay_account_id ? (int)$request->pay_account_id : null,
             'sender_name'    => $this->str($request->sender_name ?? ''),
@@ -279,10 +299,10 @@ class BroadbandController extends BaseApiController
         if (!$p) return response()->json(['error' => 'غير موجود.'], 404);
 
         $sub        = DB::table('bb_subscribers')->where('id', $p->subscriber_id)->first();
-        $newAmount    = $this->num($request->amount ?? $p->amount);
-        $newMonths    = max(1, (int)($request->months ?? $p->months));
-        $prevExpDate  = $this->expDate($p->prev_expires ?: D::today());
-        $newExpires   = $this->withEOD(D::addMonths($prevExpDate, $newMonths));
+        $newAmount  = $this->num($request->amount ?? $p->amount);
+        $newMonths  = max(1, (int)($request->months ?? $p->months));
+        $newForMonth = $this->str($request->input('for_month') ?? $p->for_month ?? date('Y-m'));
+        $newExpires = $this->withEOD($this->calcExpiry($newForMonth, $newMonths));
 
         $data = [
             'amount'         => $newAmount,
@@ -296,6 +316,7 @@ class BroadbandController extends BaseApiController
                                     : $p->pay_account_id,
             'sender_name'    => $this->str($request->input('sender_name') ?? $p->sender_name ?? ''),
             'reference_no'   => $this->str($request->input('reference_no') ?? $p->reference_no ?? ''),
+            'for_month'      => $newForMonth,
         ];
 
         // Handle receipt: new upload replaces old, or explicit removal
