@@ -196,6 +196,9 @@ class TaskController extends BaseApiController
                           FROM task_assignments ta2
                           JOIN users u2 ON u2.id = ta2.user_id
                           WHERE ta2.task_id = t.id) as assigned_names"),
+                DB::raw("(SELECT GROUP_CONCAT(ta3.user_id ORDER BY ta3.user_id SEPARATOR ',')
+                          FROM task_assignments ta3
+                          WHERE ta3.task_id = t.id) as assigned_user_ids"),
                 'bs.name as bb_sub_name',
                 'bs.phone as bb_sub_phone',
                 'nd.name as device_name',
@@ -279,6 +282,25 @@ class TaskController extends BaseApiController
         }
 
         DB::table('tasks')->where('id', $id)->update($data);
+
+        // Update assignments if user_ids sent
+        if ($request->has('user_ids') || $request->input('all_users')) {
+            $now = D::now();
+            if ($request->input('all_users')) {
+                $userIds = DB::table('users')->where('active', 1)->where('role', '!=', 'admin')->pluck('id')->toArray();
+            } else {
+                $userIds = array_map('intval', (array)$request->input('user_ids', []));
+            }
+            DB::table('task_assignments')->where('task_id', $id)->delete();
+            foreach ($userIds as $uid) {
+                DB::table('task_assignments')->insertOrIgnore([
+                    'task_id'    => $id,
+                    'user_id'    => $uid,
+                    'created_at' => $now,
+                ]);
+            }
+        }
+
         return response()->json(['ok' => true]);
     }
 

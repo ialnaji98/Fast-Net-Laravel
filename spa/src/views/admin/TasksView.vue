@@ -174,18 +174,11 @@
           <div class="form">
             <label>العنوان<input v-model="form.title" required /></label>
 
-            <!-- Edit mode: single employee select -->
-            <label v-if="editId">الموظف
-              <select v-model="form.singleUserId">
-                <option v-for="e in emps" :key="e.id" :value="e.id">{{ e.name }}</option>
-              </select>
-            </label>
-
-            <!-- Add mode: multi-employee checkboxes -->
-            <div v-else class="form-field">
+            <!-- Multi-employee checkboxes (add & edit) -->
+            <div class="form-field">
               <div class="form-label">الموظفون</div>
               <div class="emp-selector">
-                <label class="check-opt">
+                <label v-if="!editId" class="check-opt">
                   <input type="checkbox" v-model="form.allUsers" @change="form.selectedUsers=[]" />
                   <span>كل الموظفين</span>
                 </label>
@@ -274,7 +267,13 @@ const weekEnd  = (() => { const d = new Date(); d.setDate(d.getDate() + 7); retu
 const byTab = computed(() => rows.value.filter(t => t.status === tab.value))
 const filtered = computed(() => {
   let list = byTab.value
-  if (filterUser.value)     list = list.filter(t => t.user_id == filterUser.value)
+  if (filterUser.value) {
+    const uid = String(filterUser.value)
+    list = list.filter(t =>
+      String(t.user_id) === uid ||
+      (t.assigned_user_ids || '').split(',').includes(uid)
+    )
+  }
   if (filterPriority.value) list = list.filter(t => t.priority === filterPriority.value)
   if (filterDue.value) {
     list = list.filter(t => {
@@ -345,14 +344,18 @@ async function openAdd() {
 
 async function openEdit(t) {
   editId.value = t.id
+  const assignedIds = t.assigned_user_ids
+    ? t.assigned_user_ids.split(',').map(Number).filter(Boolean)
+    : (t.user_id ? [t.user_id] : [])
   form.value = {
-    title:        t.title || '',
-    details:      t.details || '',
-    due_day:      t.due_day || new Date().toISOString().slice(0,10),
-    priority:     t.priority || 'normal',
-    adminNote:    t.admin_note || '',
-    singleUserId: t.user_id || '',
-    selectedUsers: [], allUsers: false,
+    title:         t.title || '',
+    details:       t.details || '',
+    due_day:       t.due_day || new Date().toISOString().slice(0,10),
+    priority:      t.priority || 'normal',
+    adminNote:     t.admin_note || '',
+    singleUserId:  '',
+    selectedUsers: assignedIds,
+    allUsers:      false,
     linkType: t.bb_sub_id ? 'bb' : (t.device_id ? 'device' : ''),
     bbSubId:  t.bb_sub_id  || null,
     deviceId: t.device_id  || null,
@@ -387,13 +390,14 @@ async function save() {
   saving.value = true
   try {
     if (editId.value) {
+      if (!form.value.selectedUsers.length) { toast('يرجى اختيار موظف واحد على الأقل'); saving.value = false; return }
       const payload = {
         title:      form.value.title,
         details:    form.value.details,
         due_day:    form.value.due_day,
         priority:   form.value.priority,
         admin_note: form.value.adminNote,
-        user_id:    form.value.singleUserId || undefined,
+        user_ids:   form.value.selectedUsers,
         bb_sub_id:  form.value.linkType === 'bb'     ? (form.value.bbSubId  || null) : null,
         device_id:  form.value.linkType === 'device' ? (form.value.deviceId || null) : null,
       }
