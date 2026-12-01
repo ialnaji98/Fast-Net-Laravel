@@ -375,8 +375,8 @@ class TaskController extends BaseApiController
     private function sendTelegramTaskAlert(string $event, string $empName, string $taskTitle, int $taskId): void
     {
         $s      = DB::table('settings')->pluck('value', 'key');
-        $token  = $s['telegram_bot_token'] ?? '';
-        $chatId = $s['telegram_chat_id']   ?? '';
+        $token  = $s['telegram_bot_token']       ?? '';
+        $chatId = $s['telegram_tasks_chat_id']   ?? $s['telegram_chat_id'] ?? '';
         if (!$token || !$chatId) return;
 
         $url  = rtrim(config('app.url'), '/') . '/#/atasks';
