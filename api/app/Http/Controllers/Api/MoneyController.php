@@ -218,19 +218,48 @@ class MoneyController extends BaseApiController
             'pay_account_id' => 'nullable|integer',
         ]);
 
-        $now = D::now();
-        $id  = DB::table('money_requests')->insertGetId([
-            'user_id'        => (int)$request->user_id,
-            'amount'         => $this->num($request->amount),
-            'reason'         => $this->str($request->reason),
-            'day'            => $this->str($request->input('day', '')),
-            'category'       => $this->str($request->input('category', 'أخرى')),
-            'paid_to'        => $this->str($request->input('paid_to', '')),
-            'pay_account_id' => $this->num($request->input('pay_account_id')) ?: null,
+        $now          = D::now();
+        $payAccountId = $this->num($request->input('pay_account_id')) ?: null;
+        $amount       = $this->num($request->amount);
+        $day          = $this->str($request->input('day', ''));
+        $category     = $this->str($request->input('category', 'أخرى'));
+        $paidTo       = $this->str($request->input('paid_to', ''));
+        $reason       = $this->str($request->reason);
+        $userId       = (int)$request->user_id;
+
+        $id = DB::table('money_requests')->insertGetId([
+            'user_id'        => $userId,
+            'amount'         => $amount,
+            'reason'         => $reason,
+            'day'            => $day,
+            'category'       => $category,
+            'paid_to'        => $paidTo,
+            'pay_account_id' => $payAccountId,
             'status'         => 'approved',
             'repaid'         => 0,
             'created_at'     => $now,
             'decided_at'     => $now,
+        ]);
+
+        $method = 'cash';
+        if ($payAccountId) {
+            $acc    = DB::table('payment_accounts')->where('id', $payAccountId)->value('type');
+            $method = $acc ?: 'bank';
+        }
+
+        DB::table('expenses')->insert([
+            'day'            => $day ?: date('Y-m-d'),
+            'category'       => $category,
+            'amount'         => $amount,
+            'method'         => $method,
+            'pay_account_id' => $payAccountId,
+            'paid_to'        => $paidTo,
+            'note'           => $reason,
+            'user_id'        => $userId,
+            'sender_name'    => '',
+            'reference_no'   => '',
+            'receipt_path'   => '',
+            'created_at'     => $now,
         ]);
 
         return response()->json(['id' => $id]);
