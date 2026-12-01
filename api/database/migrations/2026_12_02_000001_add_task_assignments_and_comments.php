@@ -7,28 +7,31 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void {
         // 1. Many-to-many assignments (one task → many employees)
-        Schema::create('task_assignments', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('task_id');
-            $table->unsignedBigInteger('user_id');
-            $table->bigInteger('created_at');
-            $table->unique(['task_id', 'user_id']);
-            $table->index('task_id');
-        });
+        if (!Schema::hasTable('task_assignments')) {
+            Schema::create('task_assignments', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('task_id');
+                $table->unsignedBigInteger('user_id');
+                $table->bigInteger('created_at');
+                $table->unique(['task_id', 'user_id']);
+                $table->index('task_id');
+            });
+            // Migrate existing tasks into assignments table (only once, when table is new)
+            DB::statement('INSERT INTO task_assignments (task_id, user_id, created_at)
+                           SELECT id, user_id, created_at FROM tasks WHERE user_id IS NOT NULL');
+        }
 
         // 2. Comments/replies on tasks
-        Schema::create('task_comments', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('task_id');
-            $table->unsignedBigInteger('user_id');
-            $table->text('body');
-            $table->bigInteger('created_at');
-            $table->index('task_id');
-        });
-
-        // 3. Migrate existing tasks into assignments table
-        DB::statement('INSERT INTO task_assignments (task_id, user_id, created_at)
-                       SELECT id, user_id, created_at FROM tasks WHERE user_id IS NOT NULL');
+        if (!Schema::hasTable('task_comments')) {
+            Schema::create('task_comments', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('task_id');
+                $table->unsignedBigInteger('user_id');
+                $table->text('body');
+                $table->bigInteger('created_at');
+                $table->index('task_id');
+            });
+        }
 
         // 4. Make user_id nullable (drop FK if exists, then modify)
         $hasFk = collect(DB::select("SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS
