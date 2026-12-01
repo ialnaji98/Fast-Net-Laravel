@@ -14,11 +14,23 @@ class TaskController extends BaseApiController
     {
         $uid = $request->user()->id;
         $rows = DB::table('tasks as t')
-            ->where('t.user_id', $uid)
+            ->where(function ($q) use ($uid) {
+                $q->where('t.user_id', $uid)
+                  ->orWhereExists(function ($sub) use ($uid) {
+                      $sub->select(DB::raw(1))
+                          ->from('task_assignments as ta')
+                          ->where('ta.user_id', $uid)
+                          ->whereColumn('ta.task_id', 't.id');
+                  });
+            })
             ->leftJoin('bb_subscribers as bs', 'bs.id', '=', 't.bb_sub_id')
             ->leftJoin('network_devices as nd', 'nd.id', '=', 't.device_id')
             ->select(
                 't.*',
+                DB::raw("(SELECT GROUP_CONCAT(u2.name ORDER BY u2.name SEPARATOR '، ')
+                          FROM task_assignments ta2
+                          JOIN users u2 ON u2.id = ta2.user_id
+                          WHERE ta2.task_id = t.id) as assigned_names"),
                 'bs.name as bb_sub_name',
                 'bs.phone as bb_sub_phone',
                 'bs.address as bb_sub_address',
@@ -61,7 +73,12 @@ class TaskController extends BaseApiController
             'created_at' => $now,
         ]);
 
-        // Notify admins about the extra task
+        DB::table('task_assignments')->insertOrIgnore([
+            'task_id'    => $id,
+            'user_id'    => $uid,
+            'created_at' => $now,
+        ]);
+
         $task = DB::table('tasks')->where('id', $id)->first();
         $emp  = DB::table('users')->where('id', $uid)->first();
         $this->notifyAdmins('task_submitted',
@@ -76,12 +93,11 @@ class TaskController extends BaseApiController
     // POST /api/tasks/:id/submit
     public function submit(Request $request, int $id)
     {
-        $uid = $request->user()->id;
-        $row = DB::table('tasks')->where('id', $id)->where('user_id', $uid)->first();
-        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
-        if (!in_array($row->status, ['open'])) {
-            return response()->json(['error' => 'لا يمكن تسليم المهمة.'], 422);
-        }
+        $uid  = $request->user()->id;
+        $task = DB::table('tasks')->where('id', $id)->first();
+        if (!$task) return response()->json(['error' => 'غير موجود.'], 404);
+        if (!$this->canAccessTask($id, $uid)) return response()->json(['error' => 'غير موجود.'], 404);
+        if ($task->status !== 'open') return response()->json(['error' => 'لا يمكن تسليم المهمة.'], 422);
 
         DB::table('tasks')->where('id', $id)->update([
             'status'       => 'submitted',
@@ -89,11 +105,10 @@ class TaskController extends BaseApiController
             'submitted_at' => D::now(),
         ]);
 
-        // Notify admins
         $emp = DB::table('users')->where('id', $uid)->first();
         $this->notifyAdmins('task_submitted',
             'تم تسليم مهمة',
-            ($emp->name ?? '') . ': ' . $row->title,
+            ($emp->name ?? '') . ': ' . $task->title,
             $id
         );
 
@@ -103,12 +118,11 @@ class TaskController extends BaseApiController
     // POST /api/tasks/:id/unsubmit
     public function unsubmit(Request $request, int $id)
     {
-        $uid = $request->user()->id;
-        $row = DB::table('tasks')->where('id', $id)->where('user_id', $uid)->first();
-        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
-        if ($row->status !== 'submitted') {
-            return response()->json(['error' => 'المهمة غير مسلّمة.'], 422);
-        }
+        $uid  = $request->user()->id;
+        $task = DB::table('tasks')->where('id', $id)->first();
+        if (!$task) return response()->json(['error' => 'غير موجود.'], 404);
+        if (!$this->canAccessTask($id, $uid)) return response()->json(['error' => 'غير موجود.'], 404);
+        if ($task->status !== 'submitted') return response()->json(['error' => 'المهمة غير مسلّمة.'], 422);
 
         DB::table('tasks')->where('id', $id)->update([
             'status'       => 'open',
@@ -118,18 +132,65 @@ class TaskController extends BaseApiController
         return response()->json(['ok' => true]);
     }
 
+    // GET /api/tasks/:id/comments
+    public function comments(Request $request, int $id)
+    {
+        $user = $request->user();
+        $task = DB::table('tasks')->where('id', $id)->first();
+        if (!$task) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $isAdmin   = in_array($user->role ?? '', ['admin', 'manager']);
+        $hasAccess = $isAdmin || $this->canAccessTask($id, $user->id);
+        if (!$hasAccess) return response()->json(['error' => 'غير مصرح.'], 403);
+
+        $rows = DB::table('task_comments as c')
+            ->join('users as u', 'u.id', '=', 'c.user_id')
+            ->where('c.task_id', $id)
+            ->select('c.*', 'u.name as user_name')
+            ->orderBy('c.created_at')
+            ->get();
+
+        return response()->json(['comments' => $rows]);
+    }
+
+    // POST /api/tasks/:id/comments
+    public function addComment(Request $request, int $id)
+    {
+        $request->validate(['body' => 'required|string|max:2000']);
+        $user = $request->user();
+        $task = DB::table('tasks')->where('id', $id)->first();
+        if (!$task) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $isAdmin   = in_array($user->role ?? '', ['admin', 'manager']);
+        $hasAccess = $isAdmin || $this->canAccessTask($id, $user->id);
+        if (!$hasAccess) return response()->json(['error' => 'غير مصرح.'], 403);
+
+        $commentId = DB::table('task_comments')->insertGetId([
+            'task_id'    => $id,
+            'user_id'    => $user->id,
+            'body'       => $this->str($request->body),
+            'created_at' => D::now(),
+        ]);
+
+        return response()->json(['id' => $commentId]);
+    }
+
     // GET /api/admin/tasks?status=&user=&extra=
     public function index(Request $request, TaskFilter $filter)
     {
         $this->requirePerm('tasks', 'view');
         $q = DB::table('tasks as t')
-            ->join('users as u', 'u.id', '=', 't.user_id')
+            ->leftJoin('users as u', 'u.id', '=', 't.user_id')
             ->leftJoin('bb_subscribers as bs', 'bs.id', '=', 't.bb_sub_id')
             ->leftJoin('network_devices as nd', 'nd.id', '=', 't.device_id')
             ->select(
                 't.*',
                 'u.name',
                 'u.job_title',
+                DB::raw("(SELECT GROUP_CONCAT(u2.name ORDER BY u2.name SEPARATOR '، ')
+                          FROM task_assignments ta2
+                          JOIN users u2 ON u2.id = ta2.user_id
+                          WHERE ta2.task_id = t.id) as assigned_names"),
                 'bs.name as bb_sub_name',
                 'bs.phone as bb_sub_phone',
                 'nd.name as device_name',
@@ -161,28 +222,31 @@ class TaskController extends BaseApiController
         $priority = $this->str($request->priority ?? 'normal');
         $bbSubId  = $request->input('bb_sub_id') ? (int)$request->input('bb_sub_id') : null;
         $deviceId = $request->input('device_id')  ? (int)$request->input('device_id')  : null;
-        $ids      = [];
+
+        // ONE shared task
+        $taskId = DB::table('tasks')->insertGetId([
+            'user_id'    => null,
+            'title'      => $title,
+            'details'    => $details,
+            'due_day'    => $dueDay,
+            'priority'   => $priority,
+            'status'     => 'open',
+            'extra'      => 0,
+            'bb_sub_id'  => $bbSubId,
+            'device_id'  => $deviceId,
+            'created_at' => $now,
+        ]);
 
         foreach ($userIds as $uid) {
-            $taskId = DB::table('tasks')->insertGetId([
+            DB::table('task_assignments')->insertOrIgnore([
+                'task_id'    => $taskId,
                 'user_id'    => (int)$uid,
-                'title'      => $title,
-                'details'    => $details,
-                'due_day'    => $dueDay,
-                'priority'   => $priority,
-                'status'     => 'open',
-                'extra'      => 0,
-                'bb_sub_id'  => $bbSubId,
-                'device_id'  => $deviceId,
                 'created_at' => $now,
             ]);
-            $ids[] = $taskId;
-
-            // Notify the employee
             $this->notify((int)$uid, 'task_assigned', 'مهمة جديدة', $title, $taskId);
         }
 
-        return response()->json(['ids' => $ids]);
+        return response()->json(['id' => $taskId]);
     }
 
     // PUT /api/admin/tasks/:id
@@ -202,9 +266,6 @@ class TaskController extends BaseApiController
             'admin_note' => $this->str($request->input('admin_note', $task->admin_note ?? '')),
         ];
 
-        if ($request->has('user_id') && $request->input('user_id')) {
-            $data['user_id'] = (int)$request->input('user_id');
-        }
         if ($request->has('bb_sub_id')) {
             $data['bb_sub_id'] = $request->input('bb_sub_id') ? (int)$request->input('bb_sub_id') : null;
         }
@@ -223,12 +284,13 @@ class TaskController extends BaseApiController
         $q = DB::table('tasks')->where('status', 'submitted');
         if ($request->query('user_id')) $q->where('user_id', (int)$request->query('user_id'));
 
-        // Collect tasks before closing to notify employees
         $tasks = (clone $q)->get();
         $q->update(['status' => 'closed', 'closed_at' => D::now()]);
 
         foreach ($tasks as $t) {
-            $this->notify($t->user_id, 'task_closed', 'تم قبول المهمة', $t->title, $t->id);
+            foreach ($this->getAssignedUserIds($t->id, $t->user_id) as $uid) {
+                $this->notify($uid, 'task_closed', 'تم قبول المهمة', $t->title, $t->id);
+            }
         }
 
         return response()->json(['ok' => true]);
@@ -246,7 +308,9 @@ class TaskController extends BaseApiController
         ]);
 
         if ($task) {
-            $this->notify($task->user_id, 'task_closed', 'تم قبول المهمة', $task->title, $id);
+            foreach ($this->getAssignedUserIds($id, $task->user_id) as $uid) {
+                $this->notify($uid, 'task_closed', 'تم قبول المهمة', $task->title, $id);
+            }
         }
 
         return response()->json(['ok' => true]);
@@ -265,7 +329,9 @@ class TaskController extends BaseApiController
         ]);
 
         if ($task) {
-            $this->notify($task->user_id, 'task_reopened', 'تم إعادة فتح مهمة', $task->title, $id);
+            foreach ($this->getAssignedUserIds($id, $task->user_id) as $uid) {
+                $this->notify($uid, 'task_reopened', 'تم إعادة فتح مهمة', $task->title, $id);
+            }
         }
 
         return response()->json(['ok' => true]);
@@ -275,11 +341,31 @@ class TaskController extends BaseApiController
     public function destroy(int $id)
     {
         $this->requirePerm('tasks', 'delete');
+        DB::table('task_assignments')->where('task_id', $id)->delete();
+        DB::table('task_comments')->where('task_id', $id)->delete();
         DB::table('tasks')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
 
     // --- Helpers ---
+
+    private function canAccessTask(int $taskId, int $userId): bool
+    {
+        $task = DB::table('tasks')->where('id', $taskId)->first();
+        if (!$task) return false;
+        if ($task->user_id == $userId) return true;
+        return DB::table('task_assignments')
+            ->where('task_id', $taskId)
+            ->where('user_id', $userId)
+            ->exists();
+    }
+
+    private function getAssignedUserIds(int $taskId, $directUserId = null): array
+    {
+        $ids = DB::table('task_assignments')->where('task_id', $taskId)->pluck('user_id')->toArray();
+        if (empty($ids) && $directUserId) $ids = [$directUserId];
+        return array_unique($ids);
+    }
 
     private function notify(int $userId, string $type, string $title, string $body = '', ?int $taskId = null): void
     {

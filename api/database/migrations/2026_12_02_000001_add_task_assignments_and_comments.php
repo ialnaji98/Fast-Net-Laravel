@@ -1,0 +1,44 @@
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration {
+    public function up(): void {
+        // 1. Many-to-many assignments (one task → many employees)
+        Schema::create('task_assignments', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('task_id');
+            $table->unsignedBigInteger('user_id');
+            $table->bigInteger('created_at');
+            $table->unique(['task_id', 'user_id']);
+            $table->index('task_id');
+        });
+
+        // 2. Comments/replies on tasks
+        Schema::create('task_comments', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('task_id');
+            $table->unsignedBigInteger('user_id');
+            $table->text('body');
+            $table->bigInteger('created_at');
+            $table->index('task_id');
+        });
+
+        // 3. Migrate existing tasks into assignments table
+        DB::statement('INSERT INTO task_assignments (task_id, user_id, created_at)
+                       SELECT id, user_id, created_at FROM tasks WHERE user_id IS NOT NULL');
+
+        // 4. Make user_id nullable (drop FK first, then modify)
+        Schema::table('tasks', function (Blueprint $table) {
+            $table->dropForeign(['user_id']);
+        });
+        DB::statement('ALTER TABLE tasks MODIFY user_id BIGINT UNSIGNED NULL');
+    }
+
+    public function down(): void {
+        Schema::dropIfExists('task_comments');
+        Schema::dropIfExists('task_assignments');
+    }
+};

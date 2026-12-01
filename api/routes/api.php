@@ -74,10 +74,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/me/notifications/{id}/read',[NotificationController::class, 'readOne']);
 
     // Tasks (employee)
-    Route::get('/me/tasks',          [TaskController::class, 'myTasks']);
-    Route::post('/tasks/extra',      [TaskController::class, 'storeExtra']);
-    Route::post('/tasks/{id}/submit',[TaskController::class, 'submit']);
-    Route::post('/tasks/{id}/unsubmit',[TaskController::class, 'unsubmit']);
+    Route::get('/me/tasks',               [TaskController::class, 'myTasks']);
+    Route::post('/tasks/extra',           [TaskController::class, 'storeExtra']);
+    Route::post('/tasks/{id}/submit',     [TaskController::class, 'submit']);
+    Route::post('/tasks/{id}/unsubmit',   [TaskController::class, 'unsubmit']);
+    Route::get('/tasks/{id}/comments',    [TaskController::class, 'comments']);
+    Route::post('/tasks/{id}/comments',   [TaskController::class, 'addComment']);
 
     // Money (employee)
     Route::get('/me/money',               [MoneyController::class, 'myMoney']);

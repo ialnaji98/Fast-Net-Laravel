@@ -20,7 +20,7 @@
       <div v-for="t in filtered" :key="t.id" class="list-row clickable" @click="viewTask(t)">
         <div class="list-info">
           <b>{{ t.title }}</b>
-          <small>{{ t.due_day ? fDay(t.due_day) : 'بدون موعد' }}<span v-if="t.bb_sub_name||t.device_name" class="task-link"><span v-html="icon(t.bb_sub_name?'wifi':'network',11)" /> {{ t.bb_sub_name||t.device_name }}</span></small>
+          <small>{{ t.due_day ? fDay(t.due_day) : 'بدون موعد' }}<span v-if="t.assigned_names" class="task-link"><span v-html="icon('users',11)" /> {{ t.assigned_names }}</span><span v-if="t.bb_sub_name||t.device_name" class="task-link"><span v-html="icon(t.bb_sub_name?'wifi':'network',11)" /> {{ t.bb_sub_name||t.device_name }}</span></small>
           <p v-if="t.details" class="task-body">{{ t.details }}</p>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0;align-items:center" @click.stop>
@@ -105,6 +105,28 @@
               <div v-if="detail.device_notes"    class="ec-row"><span>ملاحظات</span><span>{{ detail.device_notes }}</span></div>
             </div>
           </div>
+
+          <!-- Comments -->
+          <div class="task-detail-section">
+            <div class="task-detail-sec-title">التعليقات</div>
+            <div v-if="commentsLoading" class="comments-loading">جاري التحميل…</div>
+            <div v-else>
+              <div v-if="!comments.length" class="comments-empty">لا توجد تعليقات</div>
+              <div v-for="c in comments" :key="c.id" class="comment-item">
+                <div class="comment-header">
+                  <span class="comment-author">{{ c.user_name }}</span>
+                  <span class="comment-time">{{ fDT(c.created_at) }}</span>
+                </div>
+                <p class="comment-body">{{ c.body }}</p>
+              </div>
+            </div>
+            <div class="comment-compose">
+              <textarea v-model="newComment" rows="2" placeholder="أضف تعليقاً…" class="comment-input" />
+              <button class="btn primary sm" @click="postComment" :disabled="!newComment.trim() || savingComment">
+                {{ savingComment ? '…' : 'إرسال' }}
+              </button>
+            </div>
+          </div>
         </div>
         <footer v-if="detail.status==='open' || detail.status==='submitted'" style="gap:8px">
           <button v-if="detail.status==='open'" class="btn primary" @click="() => { const t = detail; detail = null; openSubmit(t) }">
@@ -146,13 +168,17 @@ import { fDay, fDT } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi()
-const loading      = ref(true)
-const saving       = ref(false)
-const tab          = ref('open')
-const rows         = ref([])
-const submitTarget = ref(null)
-const submitNote   = ref('')
-const detail       = ref(null)
+const loading       = ref(true)
+const saving        = ref(false)
+const tab           = ref('open')
+const rows          = ref([])
+const submitTarget  = ref(null)
+const submitNote    = ref('')
+const detail        = ref(null)
+const comments      = ref([])
+const commentsLoading = ref(false)
+const newComment    = ref('')
+const savingComment = ref(false)
 
 const filtered = computed(() => rows.value.filter(t => t.status === tab.value))
 const count    = (s) => rows.value.filter(t => t.status === s).length
@@ -162,7 +188,15 @@ function priorityLabel(p) { return { high: 'أولوية عالية', normal: '�
 function statusClass(s)   { return { open: 'blue', submitted: 'amber', closed: 'green' }[s] || '' }
 function statusLabel(s)   { return { open: 'مفتوحة', submitted: 'بانتظار المراجعة', closed: 'مغلقة' }[s] || s }
 
-function viewTask(t) { detail.value = t }
+async function viewTask(t) {
+  detail.value = t
+  comments.value = []
+  newComment.value = ''
+  commentsLoading.value = true
+  try { comments.value = (await api(`/tasks/${t.id}/comments`)).comments || [] }
+  catch (e) { /* silent */ }
+  finally { commentsLoading.value = false }
+}
 
 function openSubmit(t) {
   submitTarget.value = t
@@ -193,6 +227,17 @@ async function unsubmit(t) {
     toast('تم إلغاء التسليم')
     load()
   } catch (e) { fail(e) }
+}
+
+async function postComment() {
+  if (!newComment.value.trim()) return
+  savingComment.value = true
+  try {
+    await api(`/tasks/${detail.value.id}/comments`, { method: 'POST', data: { body: newComment.value } })
+    newComment.value = ''
+    comments.value = (await api(`/tasks/${detail.value.id}/comments`)).comments || []
+  } catch (e) { fail(e) }
+  finally { savingComment.value = false }
 }
 
 async function unsubmitFromDetail() {
@@ -232,4 +277,14 @@ onMounted(load)
 .ec-row span:first-child { color: var(--muted); flex-shrink: 0; min-width: 90px }
 .ec-row span:last-child  { font-weight: 600; text-align: left; word-break: break-all }
 .ltr { direction: ltr; display: inline-block }
+.comments-loading   { font-size:13px; color:var(--muted); padding:4px 0 }
+.comments-empty     { font-size:13px; color:var(--muted); padding:4px 0 }
+.comment-item       { background:var(--surface-2); border-radius:8px; padding:8px 10px; margin-bottom:8px }
+.comment-header     { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px }
+.comment-author     { font-size:12px; font-weight:700; color:var(--primary) }
+.comment-time       { font-size:11px; color:var(--muted) }
+.comment-body       { margin:0; font-size:13px; white-space:pre-line; line-height:1.5 }
+.comment-compose    { display:flex; gap:8px; align-items:flex-end; margin-top:8px }
+.comment-input      { flex:1; border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; resize:vertical; outline:none; font-family:inherit }
+.comment-input:focus { border-color:var(--primary) }
 </style>

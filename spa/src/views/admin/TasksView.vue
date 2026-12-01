@@ -54,7 +54,7 @@
         <div v-for="t in filtered" :key="t.id" class="list-row clickable" @click="viewTask(t)">
           <div class="list-info">
             <b>{{ t.title }}</b>
-            <small>{{ t.name }} · {{ t.due_day ? fDay(t.due_day) : '—' }}<span v-if="t.bb_sub_name||t.device_name" class="task-link"><span v-html="icon(t.bb_sub_name?'wifi':'network',11)" /> {{ t.bb_sub_name||t.device_name }}</span></small>
+            <small>{{ t.assigned_names || t.name || '—' }} · {{ t.due_day ? fDay(t.due_day) : '—' }}<span v-if="t.bb_sub_name||t.device_name" class="task-link"><span v-html="icon(t.bb_sub_name?'wifi':'network',11)" /> {{ t.bb_sub_name||t.device_name }}</span></small>
             <p v-if="t.details" class="task-body">{{ t.details }}</p>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-shrink:0" @click.stop>
@@ -94,7 +94,7 @@
           </div>
 
           <div class="task-detail-rows">
-            <div class="tdr"><span>الموظف</span><span>{{ detail.name }}</span></div>
+            <div class="tdr"><span>الموظفون</span><span>{{ detail.assigned_names || detail.name || '—' }}</span></div>
             <div class="tdr"><span>الموعد</span><span>{{ detail.due_day ? fDay(detail.due_day) : '—' }}</span></div>
             <div v-if="detail.bb_sub_name" class="tdr"><span>مشترك برودباند</span><span>{{ detail.bb_sub_name }}{{ detail.bb_sub_phone ? ' — ' + detail.bb_sub_phone : '' }}</span></div>
             <div v-if="detail.device_name" class="tdr"><span>الجهاز</span><span>{{ detail.device_name }}<span v-if="detail.device_type" style="color:var(--muted);font-weight:400"> · {{ detail.device_type }}</span></span></div>
@@ -116,6 +116,28 @@
           <div v-if="detail.admin_note" class="task-detail-section">
             <div class="task-detail-sec-title">ملاحظة الإدارة</div>
             <p class="task-detail-body note-admin">{{ detail.admin_note }}</p>
+          </div>
+
+          <!-- Comments -->
+          <div class="task-detail-section">
+            <div class="task-detail-sec-title">التعليقات</div>
+            <div v-if="commentsLoading" class="comments-loading">جاري التحميل…</div>
+            <div v-else>
+              <div v-if="!detailComments.length" class="comments-empty">لا توجد تعليقات</div>
+              <div v-for="c in detailComments" :key="c.id" class="comment-item">
+                <div class="comment-header">
+                  <span class="comment-author">{{ c.user_name }}</span>
+                  <span class="comment-time">{{ fDT(c.created_at) }}</span>
+                </div>
+                <p class="comment-body">{{ c.body }}</p>
+              </div>
+            </div>
+            <div class="comment-compose">
+              <textarea v-model="newComment" rows="2" placeholder="أضف تعليقاً…" class="comment-input" />
+              <button class="btn primary sm" @click="postComment" :disabled="!newComment.trim() || savingComment">
+                {{ savingComment ? '…' : 'إرسال' }}
+              </button>
+            </div>
           </div>
 
           <!-- Note input for close/reopen -->
@@ -237,6 +259,10 @@ const filterDue      = ref('')
 const searchQ        = ref('')
 const detail         = ref(null)
 const detailNote     = ref('')
+const detailComments = ref([])
+const commentsLoading = ref(false)
+const newComment     = ref('')
+const savingComment  = ref(false)
 const linkSearch     = ref('')
 const linkLoading    = ref(false)
 const editId         = ref(null)
@@ -298,9 +324,15 @@ function priorityLabel(p) { return { high: 'عالية', normal: 'عادية', l
 function statusClass(s)   { return { open: 'blue', submitted: 'amber', closed: 'green' }[s] || '' }
 function statusLabel(s)   { return { open: 'مفتوحة', submitted: 'تم التسليم', closed: 'مغلقة' }[s] || s }
 
-function viewTask(t) {
+async function viewTask(t) {
   detail.value = t
   detailNote.value = ''
+  detailComments.value = []
+  newComment.value = ''
+  commentsLoading.value = true
+  try { detailComments.value = (await api(`/tasks/${t.id}/comments`)).comments || [] }
+  catch (e) { /* silent */ }
+  finally { commentsLoading.value = false }
 }
 
 async function openAdd() {
@@ -388,6 +420,17 @@ async function save() {
     load()
   } catch (e) { fail(e) }
   finally { saving.value = false }
+}
+
+async function postComment() {
+  if (!newComment.value.trim()) return
+  savingComment.value = true
+  try {
+    await api(`/tasks/${detail.value.id}/comments`, { method: 'POST', data: { body: newComment.value } })
+    newComment.value = ''
+    detailComments.value = (await api(`/tasks/${detail.value.id}/comments`)).comments || []
+  } catch (e) { fail(e) }
+  finally { savingComment.value = false }
 }
 
 async function close(t) {
@@ -485,4 +528,14 @@ onMounted(load)
 .link-opt-sub     { color: var(--muted); font-size: 11px; margin-right: 8px }
 .link-empty       { padding: 10px; color: var(--muted); font-size: 13px; text-align: center }
 .task-link        { margin-right: 8px; color: var(--primary); font-size: 11px; display: inline-flex; align-items: center; gap: 2px }
+.comments-loading   { font-size:13px; color:var(--muted); padding:4px 0 }
+.comments-empty     { font-size:13px; color:var(--muted); padding:4px 0 }
+.comment-item       { background:var(--surface-2); border-radius:8px; padding:8px 10px; margin-bottom:8px }
+.comment-header     { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px }
+.comment-author     { font-size:12px; font-weight:700; color:var(--primary) }
+.comment-time       { font-size:11px; color:var(--muted) }
+.comment-body       { margin:0; font-size:13px; white-space:pre-line; line-height:1.5 }
+.comment-compose    { display:flex; gap:8px; align-items:flex-end; margin-top:8px }
+.comment-input      { flex:1; border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; resize:vertical; outline:none; font-family:inherit }
+.comment-input:focus { border-color:var(--primary) }
 </style>
