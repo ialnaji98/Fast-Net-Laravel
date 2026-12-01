@@ -129,17 +129,46 @@ class MoneyController extends BaseApiController
         $this->requirePerm('finance', 'edit');
         $request->validate(['status' => 'required|in:approved,rejected']);
 
+        $row = DB::table('money_requests')->where('id', $id)->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $now          = D::now();
+        $payAccountId = $request->status === 'approved'
+            ? ($this->num($request->input('pay_account_id')) ?: null)
+            : null;
+
         $data = [
-            'status'     => $request->status,
-            'admin_note' => $this->str($request->input('note', '')),
-            'decided_at' => D::now(),
+            'status'         => $request->status,
+            'admin_note'     => $this->str($request->input('note', '')),
+            'decided_at'     => $now,
+            'pay_account_id' => $payAccountId,
         ];
 
+        DB::table('money_requests')->where('id', $id)->update($data);
+
         if ($request->status === 'approved') {
-            $data['pay_account_id'] = $this->num($request->input('pay_account_id')) ?: null;
+            $method = 'cash';
+            if ($payAccountId) {
+                $acc    = DB::table('payment_accounts')->where('id', $payAccountId)->value('type');
+                $method = $acc ?: 'bank';
+            }
+
+            DB::table('expenses')->insert([
+                'day'            => $row->day ?: date('Y-m-d'),
+                'category'       => $row->category ?: 'أخرى',
+                'amount'         => $row->amount,
+                'method'         => $method,
+                'pay_account_id' => $payAccountId,
+                'paid_to'        => $row->paid_to ?: '',
+                'note'           => $row->reason ?: '',
+                'user_id'        => $row->user_id,
+                'sender_name'    => '',
+                'reference_no'   => '',
+                'receipt_path'   => '',
+                'created_at'     => $now,
+            ]);
         }
 
-        DB::table('money_requests')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
     }
 
