@@ -162,6 +162,21 @@
               </table>
               <div v-else class="empty-state" style="padding:16px">لا توجد نتائج</div>
             </div>
+
+            <!-- Free subscribers section -->
+            <template v-if="report.free_subscribers?.length">
+              <div class="report-free-hd">اشتراكات مجانية ({{ report.free_subscribers.length }})</div>
+              <div class="report-table-wrap">
+                <table class="report-table">
+                  <tbody>
+                    <tr v-for="s in report.free_subscribers" :key="s.id" class="report-row" @click="goSub(s.id)">
+                      <td>{{ s.name }}</td>
+                      <td><span class="badge amber">مجاني</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
           </template>
         </div>
       </div>
@@ -183,6 +198,10 @@
               <input v-model="form.package" list="bb-packages-list" autocomplete="off" />
             </label>
             <label>الرسوم الشهرية (₪)<input v-model.number="form.price" type="number" min="0" /></label>
+            <label class="span2" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" v-model="form.is_free" style="width:auto" />
+              اشتراك مجاني (لا يُطلب منه تسديد)
+            </label>
             <label>تاريخ الانضمام<input v-model="form.start_date" type="date" @change="autoExpiry" /></label>
             <label>بداية الاشتراك<input v-model="form.sub_start" type="date" @change="autoExpiry" /></label>
             <label>نهاية الاشتراك<input v-model="form.expires_on" type="date" /></label>
@@ -310,7 +329,7 @@ function goSub(id) {
 
 const today = new Date().toISOString().slice(0, 10)
 const emptyForm = () => ({
-  name:'', phone:'', address:'', package:'', price:0,
+  name:'', phone:'', address:'', package:'', price:0, is_free:false,
   start_date: today, sub_start: today, expires_on:'',
   ip_address:'', username:'', password:'',
   router_name:'', router_username:'', router_password:'',
@@ -456,6 +475,7 @@ onMounted(() => { load(); loadDevices(); loadPackages() })
 .rtab.active    { background:var(--primary); color:#fff }
 .rtab:hover:not(.active) { background:var(--surface) }
 .report-table-wrap { max-height:380px; overflow-y:auto }
+.report-free-hd    { font-size:12px; font-weight:700; color:var(--muted); margin:14px 0 6px; padding-top:10px; border-top:1px solid var(--line) }
 .report-table   { width:100%; border-collapse:collapse; font-size:13px }
 .report-table th { text-align:right; padding:7px 10px; font-size:11px; color:var(--muted); font-weight:600; background:var(--surface); position:sticky; top:0; z-index:1; border-bottom:1px solid var(--line) }
 .report-table td { padding:8px 10px; border-bottom:1px solid var(--line) }

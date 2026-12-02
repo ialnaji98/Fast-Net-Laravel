@@ -44,28 +44,31 @@ class BroadbandController extends BaseApiController
 
         $subs = DB::table('bb_subscribers')
             ->where('active', 1)
-            ->select('id', 'name', 'price', 'balance')
+            ->select('id', 'name', 'price', 'balance', 'is_free')
             ->orderBy('name')
             ->get();
 
         if ($subs->isEmpty()) {
-            return response()->json(['total_due'=>0,'total_paid'=>0,'remaining'=>0,'subscribers'=>[]]);
+            return response()->json(['total_due'=>0,'total_paid'=>0,'remaining'=>0,'subscribers'=>[],'free_subscribers'=>[]]);
         }
 
-        $subIds = $subs->pluck('id')->toArray();
+        $payingSubs = $subs->filter(fn($s) => !$s->is_free)->values();
+        $freeSubs   = $subs->filter(fn($s) => $s->is_free)->values();
 
-        $payments = DB::table('bb_payments')
+        $subIds = $payingSubs->pluck('id')->toArray();
+
+        $payments = $subIds ? DB::table('bb_payments')
             ->whereIn('subscriber_id', $subIds)
             ->where('for_month', $month)
             ->select('subscriber_id', DB::raw('SUM(amount) as paid'))
             ->groupBy('subscriber_id')
-            ->pluck('paid', 'subscriber_id');
+            ->pluck('paid', 'subscriber_id') : collect();
 
         $rows     = [];
         $totalDue = 0;
         $totalPaid = 0;
 
-        foreach ($subs as $s) {
+        foreach ($payingSubs as $s) {
             $paid       = (float)($payments[$s->id] ?? 0);
             $price      = (float)$s->price;
             $totalDue  += $price;
@@ -83,11 +86,14 @@ class BroadbandController extends BaseApiController
         // Sort: unpaid first, then by name
         usort($rows, fn($a, $b) => $a['is_paid'] <=> $b['is_paid'] ?: strcmp($a['name'], $b['name']));
 
+        $freeRows = $freeSubs->map(fn($s) => ['id' => $s->id, 'name' => $s->name])->values()->toArray();
+
         return response()->json([
-            'total_due'   => $totalDue,
-            'total_paid'  => $totalPaid,
-            'remaining'   => max(0, $totalDue - $totalPaid),
-            'subscribers' => $rows,
+            'total_due'        => $totalDue,
+            'total_paid'       => $totalPaid,
+            'remaining'        => max(0, $totalDue - $totalPaid),
+            'subscribers'      => $rows,
+            'free_subscribers' => $freeRows,
         ]);
     }
 
@@ -179,6 +185,7 @@ class BroadbandController extends BaseApiController
             'notes'            => $this->str($request->notes ?? ''),
             'network_device_id'=> $request->network_device_id ? (int)$request->network_device_id : null,
             'active'           => 1,
+            'is_free'          => $request->is_free ? 1 : 0,
             'created_at'       => D::now(),
         ]);
         return response()->json(['id' => $id]);
@@ -199,6 +206,7 @@ class BroadbandController extends BaseApiController
         }
         if ($request->has('price'))             $data['price']             = $this->num($request->price);
         if ($request->has('active'))            $data['active']            = $request->active ? 1 : 0;
+        if ($request->has('is_free'))           $data['is_free']           = $request->is_free ? 1 : 0;
         if ($request->has('network_device_id')) $data['network_device_id'] = $request->network_device_id ? (int)$request->network_device_id : null;
         DB::table('bb_subscribers')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);

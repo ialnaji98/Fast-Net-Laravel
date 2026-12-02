@@ -36,7 +36,8 @@
         </div>
         <div class="status-item">
           <span class="status-lbl">الرسوم</span>
-          <span class="status-val">{{ fMoney(sub.price) }}/شهر</span>
+          <span v-if="sub.is_free" class="badge amber">مجاني</span>
+          <span v-else class="status-val">{{ fMoney(sub.price) }}/شهر</span>
         </div>
         <div class="status-item" style="cursor:pointer" @click="openAdjustBalance" title="ضبط الرصيد">
           <span class="status-lbl">الرصيد</span>
@@ -205,6 +206,10 @@
               <input v-model="editForm.package" list="bb-packages-list-edit" autocomplete="off" />
             </label>
             <label>الرسوم الشهرية (₪)<input v-model.number="editForm.price" type="number" min="0" /></label>
+            <label class="span2" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" v-model="editForm.is_free" style="width:auto" />
+              اشتراك مجاني (لا يُطلب منه تسديد)
+            </label>
             <label>تاريخ الانضمام<input v-model="editForm.start_date" type="date" /></label>
             <label>بداية فترة الاشتراك<input v-model="editForm.sub_start" type="date" /></label>
             <label>نهاية فترة الاشتراك<input v-model="editForm.expires_on" type="date" /></label>
