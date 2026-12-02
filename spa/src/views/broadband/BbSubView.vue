@@ -26,8 +26,12 @@
           <span class="status-lbl">الحالة</span>
           <span class="badge" :class="sub.active?'green':'red'">{{ sub.active?'نشط':'موقوف' }}</span>
         </div>
+        <div class="status-item" v-if="sub.sub_start">
+          <span class="status-lbl">بداية الفترة</span>
+          <span class="status-val" style="font-size:12px">{{ fDay(sub.sub_start) }}</span>
+        </div>
         <div class="status-item">
-          <span class="status-lbl">ينتهي</span>
+          <span class="status-lbl">نهاية الفترة</span>
           <span class="badge" :class="expiryClass">{{ sub.expires_on ? fExpiry(sub.expires_on) : 'غير محدد' }}</span>
         </div>
         <div class="status-item">
@@ -160,7 +164,8 @@
             <div class="list-info">
               <b>{{ fMoney(p.amount) }}</b>
               <small>
-                <span v-if="p.for_month" class="for-month-badge">{{ fMonth(p.for_month) }}</span>
+                <span v-if="p.period_start" class="period-badge">{{ fDay(p.period_start) }} ← → {{ fDay(p.new_expires ? p.new_expires.slice(0,10) : '') }}</span>
+                <span v-else-if="p.for_month" class="for-month-badge">{{ fMonth(p.for_month) }}</span>
                 {{ fDay(p.day) }} · {{ p.months }} شهر · {{ paymentLabel(p) }}
               </small>
               <small v-if="p.sender_name" class="transfer-meta">من: {{ p.sender_name }}</small>
@@ -200,8 +205,9 @@
               <input v-model="editForm.package" list="bb-packages-list-edit" autocomplete="off" />
             </label>
             <label>الرسوم الشهرية (₪)<input v-model.number="editForm.price" type="number" min="0" /></label>
-            <label>تاريخ الاشتراك<input v-model="editForm.start_date" type="date" /></label>
-            <label>تاريخ الانتهاء<input v-model="editForm.expires_on" type="date" /></label>
+            <label>تاريخ الانضمام<input v-model="editForm.start_date" type="date" /></label>
+            <label>بداية فترة الاشتراك<input v-model="editForm.sub_start" type="date" /></label>
+            <label>نهاية فترة الاشتراك<input v-model="editForm.expires_on" type="date" /></label>
             <label class="span2">العنوان<input v-model="editForm.address" /></label>
             <label>IP Address<input v-model="editForm.ip_address" dir="ltr" /></label>
             <div></div>
@@ -254,9 +260,12 @@
                 <button type="button" class="link-btn" @click="payForm.amount = suggestedAmount">تطبيق</button>
               </small>
             </label>
-            <label>عدد الأشهر<input v-model.number="payForm.months" type="number" min="1" max="24" /></label>
-            <label>الشهر المُسدَّد عنه
-              <input v-model="payForm.for_month" type="month" />
+            <label>بداية الفترة
+              <input v-model="payForm.period_start" type="date" />
+            </label>
+            <label>عدد الأشهر
+              <input v-model.number="payForm.months" type="number" min="1" max="24" />
+              <small v-if="payPeriodEnd" class="field-hint">تنتهي: {{ fDay(payPeriodEnd) }}</small>
             </label>
             <label>طريقة الدفع
               <select v-model="payForm.paySelector">
@@ -301,9 +310,12 @@
         <div class="modal-body">
           <div class="form cols">
             <label>المبلغ (₪)<input v-model.number="editPayForm.amount" type="number" min="0.01" step="0.01" /></label>
-            <label>عدد الأشهر<input v-model.number="editPayForm.months" type="number" min="1" max="24" /></label>
-            <label>الشهر المُسدَّد عنه
-              <input v-model="editPayForm.for_month" type="month" />
+            <label>بداية الفترة
+              <input v-model="editPayForm.period_start" type="date" />
+            </label>
+            <label>عدد الأشهر
+              <input v-model.number="editPayForm.months" type="number" min="1" max="24" />
+              <small v-if="editPayPeriodEnd" class="field-hint">تنتهي: {{ fDay(editPayPeriodEnd) }}</small>
             </label>
             <label>طريقة الدفع
               <select v-model="editPayForm.paySelector">
@@ -424,7 +436,26 @@ const packages     = ref([])
 const payAccounts  = ref([])
 const tab          = ref('info')
 const showEdit     = ref(false)
-const showPayModal = ref(false)
+const showPayModal   = ref(false)
+
+function calcPeriodEnd(start, months = 1) {
+  if (!start) return ''
+  const [y, m, d] = start.split('-').map(Number)
+  const em = m - 1 + parseInt(months)
+  const ey = y + Math.floor(em / 12)
+  const nm = em % 12
+  const lastDay = new Date(ey, nm + 1, 0).getDate()
+  const td = Math.min(d, lastDay)
+  const t = new Date(ey, nm, td)
+  t.setDate(t.getDate() - 1)
+  const ty = t.getFullYear()
+  const tm = String(t.getMonth() + 1).padStart(2, '0')
+  const tdd = String(t.getDate()).padStart(2, '0')
+  return `${ty}-${tm}-${tdd}`
+}
+
+const payPeriodEnd     = computed(() => calcPeriodEnd(payForm.value.period_start, payForm.value.months || 1))
+const editPayPeriodEnd = computed(() => calcPeriodEnd(editPayForm.value.period_start, editPayForm.value.months || 1))
 const showExtend         = ref(false)
 const extendDays         = ref(3)
 const showAdjustBalance  = ref(false)
@@ -435,7 +466,7 @@ const editPayFile        = ref(null)
 const editPayId          = ref(null)
 const showPass     = ref({ bb: false, router: false, wifi: false })
 const editForm     = ref({})
-const payForm      = ref({ amount: 0, months: 1, for_month: '', paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '', sender_name: '', reference_no: '' })
+const payForm      = ref({ amount: 0, months: 1, period_start: '', paySelector: 'cash', day: new Date().toISOString().slice(0,10), note: '', sender_name: '', reference_no: '' })
 const receiptFile  = ref(null)
 
 const subId = computed(() => Number(route.params.id) || null)
@@ -486,7 +517,8 @@ async function loadPayAccounts() {
 
 function openEdit() {
   editForm.value = { ...sub.value }
-  if (editForm.value.start_date?.length > 10) editForm.value.start_date = editForm.value.start_date.slice(0,10)
+  if (editForm.value.start_date?.length  > 10) editForm.value.start_date  = editForm.value.start_date.slice(0,10)
+  if (editForm.value.sub_start?.length   > 10) editForm.value.sub_start   = editForm.value.sub_start.slice(0,10)
   if (editForm.value.expires_on?.length  > 10) editForm.value.expires_on  = editForm.value.expires_on.slice(0,10)
   showEdit.value = true
 }
@@ -522,17 +554,18 @@ async function doAdjustBalance() {
   } catch(e) { fail(e) } finally { saving.value = false }
 }
 
-function defaultForMonth() {
+function defaultPeriodStart() {
   const exp = sub.value?.expires_on
-  if (!exp) return new Date().toISOString().slice(0, 7)
+  if (!exp) return new Date().toISOString().slice(0, 7) + '-01'
   const expDate = exp.slice(0, 10)
   if (expDate >= today) {
-    // Not expired: next month after expiry
-    const d = new Date(expDate.slice(0, 7) + '-01')
-    d.setMonth(d.getMonth() + 1)
-    return d.toISOString().slice(0, 7)
+    // Active: next period starts the day after current expiry
+    const d = new Date(expDate + 'T12:00:00Z')
+    d.setUTCDate(d.getUTCDate() + 1)
+    return d.toISOString().slice(0, 10)
   }
-  return new Date().toISOString().slice(0, 7)
+  // Expired: start from 1st of current month
+  return new Date().toISOString().slice(0, 7) + '-01'
 }
 
 function openPay() {
@@ -540,7 +573,7 @@ function openPay() {
   const price  = sub.value?.price || 0
   const bal    = sub.value?.balance || 0
   const suggested = Math.max(0, Math.round((months * price - bal) * 100) / 100)
-  payForm.value = { amount: suggested || price, months, for_month: defaultForMonth(), paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
+  payForm.value = { amount: suggested || price, months, period_start: defaultPeriodStart(), paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
   receiptFile.value = null
   showPayModal.value = true
 }
@@ -581,7 +614,7 @@ async function addPayment() {
       data = new FormData()
       data.append('amount',         payForm.value.amount)
       data.append('months',         payForm.value.months)
-      data.append('for_month',      payForm.value.for_month || '')
+      data.append('period_start',   payForm.value.period_start || '')
       data.append('day',            payForm.value.day)
       data.append('note',           payForm.value.note || '')
       data.append('method',         sel === 'cash' ? 'cash' : 'transfer')
@@ -595,7 +628,7 @@ async function addPayment() {
       data = {
         amount:         payForm.value.amount,
         months:         payForm.value.months,
-        for_month:      payForm.value.for_month || '',
+        period_start:   payForm.value.period_start || '',
         day:            payForm.value.day,
         note:           payForm.value.note,
         method:         sel === 'cash' ? 'cash' : 'transfer',
@@ -605,7 +638,10 @@ async function addPayment() {
       }
     }
     const r = await api(`/admin/broadband/${subId.value}/payments`, { method:'POST', data })
-    if (sub.value && r.balance !== undefined) sub.value.balance = r.balance
+    if (sub.value) {
+      if (r.balance !== undefined) sub.value.balance = r.balance
+      if (r.sub_start)             sub.value.sub_start = r.sub_start
+    }
     toast('تم تسجيل الدفعة')
     showPayModal.value = false
     receiptFile.value = null
@@ -619,7 +655,7 @@ function openEditPay(p) {
   editPayForm.value = {
     amount:         p.amount,
     months:         p.months,
-    for_month:      p.for_month || '',
+    period_start:   p.period_start || (p.for_month ? p.for_month + '-01' : ''),
     day:            p.day,
     note:           p.note || '',
     sender_name:    p.sender_name || '',
@@ -646,7 +682,7 @@ async function saveEditPay() {
       data.append('_method',        'PUT')
       data.append('amount',         f.amount)
       data.append('months',         f.months)
-      data.append('for_month',      f.for_month || '')
+      data.append('period_start',   f.period_start || '')
       data.append('day',            f.day)
       data.append('note',           f.note || '')
       data.append('method',         isCash ? 'cash' : 'transfer')
@@ -659,7 +695,7 @@ async function saveEditPay() {
       data = {
         amount:         f.amount,
         months:         f.months,
-        for_month:      f.for_month || '',
+        period_start:   f.period_start || '',
         day:            f.day,
         note:           f.note,
         method:         isCash ? 'cash' : 'transfer',
@@ -712,6 +748,7 @@ loadPayAccounts()
 .form-section:first-child { padding-top: 0 }
 .transfer-meta   { color: var(--primary); font-size: 11px }
 .for-month-badge { display:inline-block; background:color-mix(in srgb,var(--primary) 12%,transparent); color:var(--primary); border-radius:4px; padding:1px 6px; font-size:11px; font-weight:600; margin-left:4px }
+.period-badge    { display:inline-flex; align-items:center; gap:3px; background:color-mix(in srgb,var(--primary) 10%,transparent); color:var(--primary); border-radius:4px; padding:1px 7px; font-size:11px; font-weight:600; margin-left:4px }
 .receipt-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted) }
 .receipt-pick  { display: flex; align-items: center; gap: 6px }
 .balance-hint  { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 10px }

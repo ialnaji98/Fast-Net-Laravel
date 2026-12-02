@@ -24,14 +24,15 @@ class BroadbandController extends BaseApiController
     }
 
     /**
-     * Calculate new expiry: last day of the last month covered.
-     * for_month = 'YYYY-MM', months = number of months paid.
+     * Calculate period end date: period_start + N months - 1 day.
+     * e.g. 2026-12-01 + 1 month = 2026-12-31
+     *      2026-12-15 + 1 month = 2027-01-14
      */
-    private function calcExpiry(string $forMonth, int $months): string
+    private function calcPeriodEnd(string $periodStart, int $months = 1): string
     {
-        return Carbon::parse($forMonth . '-01')
-            ->addMonths(max(1, $months) - 1)
-            ->endOfMonth()
+        return Carbon::parse($periodStart)
+            ->addMonths(max(1, $months))
+            ->subDay()
             ->format('Y-m-d');
     }
 
@@ -167,6 +168,7 @@ class BroadbandController extends BaseApiController
             'kind'            => $this->str($request->kind ?? 'broadband'),
             'period'          => $this->str($request->period ?? 'month'),
             'start_date'      => $this->str($request->start_date ?? ''),
+            'sub_start'       => $this->str($request->sub_start ?? $request->start_date ?? ''),
             'expires_on'      => $this->withEOD($this->str($request->expires_on ?? '')),
             'ip_address'      => $this->str($request->ip_address ?? ''),
             'router_name'     => $this->str($request->router_name ?? ''),
@@ -187,7 +189,7 @@ class BroadbandController extends BaseApiController
         $this->requirePerm('broadband', 'edit');
         $data = [];
         $strFields = ['name','phone','address','username','password','package','kind','period',
-                      'start_date','ip_address','router_name',
+                      'start_date','sub_start','ip_address','router_name',
                       'router_username','router_password','wifi_ssid','wifi_password','notes'];
         foreach ($strFields as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
@@ -223,12 +225,21 @@ class BroadbandController extends BaseApiController
         $prevExpDate = $curExpDate ?: $nowDay;
         $prevExp    = $this->withEOD($prevExpDate);
 
-        // Determine which month this payment is for (default: next month if not expired, else current month)
-        $defaultForMonth = ($curExpDate && $curExpDate >= $nowDay)
-            ? Carbon::parse($curExpDate)->addMonth()->format('Y-m')
-            : date('Y-m');
-        $forMonth   = $this->str($request->input('for_month') ?: $defaultForMonth);
-        $newExp     = $this->withEOD($this->calcExpiry($forMonth, $months));
+        // Determine period_start: day after current expiry if still active, else 1st of current month
+        $defaultPeriodStart = ($curExpDate && $curExpDate >= $nowDay)
+            ? Carbon::parse($curExpDate)->addDay()->format('Y-m-d')
+            : date('Y-m-01');
+
+        if ($request->input('period_start')) {
+            $periodStart = $this->str($request->input('period_start'));
+        } elseif ($request->input('for_month')) {
+            $periodStart = $this->str($request->input('for_month')) . '-01';
+        } else {
+            $periodStart = $defaultPeriodStart;
+        }
+
+        $forMonth = substr($periodStart, 0, 7);
+        $newExp   = $this->withEOD($this->calcPeriodEnd($periodStart, $months));
 
         $pid = DB::table('bb_payments')->insertGetId([
             'subscriber_id'  => $id,
@@ -240,6 +251,7 @@ class BroadbandController extends BaseApiController
             'new_expires'    => $newExp,
             'day'            => $this->str($request->day ?? $nowDay),
             'for_month'      => $forMonth,
+            'period_start'   => $periodStart,
             'note'           => $this->str($request->note ?? ''),
             'pay_account_id' => $request->pay_account_id ? (int)$request->pay_account_id : null,
             'sender_name'    => $this->str($request->sender_name ?? ''),
@@ -259,11 +271,12 @@ class BroadbandController extends BaseApiController
 
         $balanceDelta = $this->num($request->amount) - ($months * ($sub->price ?? 0));
         DB::table('bb_subscribers')->where('id', $id)->update([
+            'sub_start'  => $periodStart,
             'expires_on' => $newExp,
             'balance'    => DB::raw('balance + ' . number_format($balanceDelta, 4, '.', '')),
         ]);
         $newBalance = DB::table('bb_subscribers')->where('id', $id)->value('balance');
-        return response()->json(['id' => $pid, 'expires_on' => $newExp, 'balance' => $newBalance]);
+        return response()->json(['id' => $pid, 'expires_on' => $newExp, 'sub_start' => $periodStart, 'balance' => $newBalance]);
     }
 
     public function extend(Request $request, int $id)
@@ -301,8 +314,17 @@ class BroadbandController extends BaseApiController
         $sub        = DB::table('bb_subscribers')->where('id', $p->subscriber_id)->first();
         $newAmount  = $this->num($request->amount ?? $p->amount);
         $newMonths  = max(1, (int)($request->months ?? $p->months));
-        $newForMonth = $this->str($request->input('for_month') ?? $p->for_month ?? date('Y-m'));
-        $newExpires = $this->withEOD($this->calcExpiry($newForMonth, $newMonths));
+
+        if ($request->input('period_start')) {
+            $newPeriodStart = $this->str($request->input('period_start'));
+        } elseif ($request->input('for_month')) {
+            $newPeriodStart = $this->str($request->input('for_month')) . '-01';
+        } else {
+            $newPeriodStart = $p->period_start ?: (($p->for_month ?: date('Y-m')) . '-01');
+        }
+
+        $newForMonth = substr($newPeriodStart, 0, 7);
+        $newExpires  = $this->withEOD($this->calcPeriodEnd($newPeriodStart, $newMonths));
 
         $data = [
             'amount'         => $newAmount,
@@ -317,6 +339,7 @@ class BroadbandController extends BaseApiController
             'sender_name'    => $this->str($request->input('sender_name') ?? $p->sender_name ?? ''),
             'reference_no'   => $this->str($request->input('reference_no') ?? $p->reference_no ?? ''),
             'for_month'      => $newForMonth,
+            'period_start'   => $newPeriodStart,
         ];
 
         // Handle receipt: new upload replaces old, or explicit removal
@@ -346,6 +369,7 @@ class BroadbandController extends BaseApiController
             $subUpdate = ['balance' => DB::raw('balance + ' . number_format($netDelta, 4, '.', ''))];
             if ($sub->expires_on === $p->new_expires) {
                 $subUpdate['expires_on'] = $newExpires;
+                $subUpdate['sub_start']  = $newPeriodStart;
             }
             DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update($subUpdate);
         }

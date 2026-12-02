@@ -183,8 +183,9 @@
               <input v-model="form.package" list="bb-packages-list" autocomplete="off" />
             </label>
             <label>الرسوم الشهرية (₪)<input v-model.number="form.price" type="number" min="0" /></label>
-            <label>تاريخ الاشتراك<input v-model="form.start_date" type="date" /></label>
-            <label>تاريخ الانتهاء<input v-model="form.expires_on" type="date" /></label>
+            <label>تاريخ الانضمام<input v-model="form.start_date" type="date" @change="autoExpiry" /></label>
+            <label>بداية الاشتراك<input v-model="form.sub_start" type="date" @change="autoExpiry" /></label>
+            <label>نهاية الاشتراك<input v-model="form.expires_on" type="date" /></label>
             <label class="span2">العنوان<input v-model="form.address" /></label>
           </div>
 
@@ -310,12 +311,31 @@ function goSub(id) {
 const today = new Date().toISOString().slice(0, 10)
 const emptyForm = () => ({
   name:'', phone:'', address:'', package:'', price:0,
-  start_date: today, expires_on:'',
+  start_date: today, sub_start: today, expires_on:'',
   ip_address:'', username:'', password:'',
   router_name:'', router_username:'', router_password:'',
   wifi_ssid:'', wifi_password:'', notes:'',
   network_device_id: null,
 })
+
+function autoExpiry() {
+  const base = form.value.sub_start || form.value.start_date
+  if (!base) return
+  if (!form.value.expires_on) {
+    const [y, m, d] = base.split('-').map(Number)
+    const em = m - 1 + 1
+    const ey = y + Math.floor(em / 12)
+    const nm = em % 12
+    const lastDay = new Date(ey, nm + 1, 0).getDate()
+    const td = Math.min(d, lastDay)
+    const t = new Date(ey, nm, td)
+    t.setDate(t.getDate() - 1)
+    const ty = t.getFullYear()
+    const tm = String(t.getMonth() + 1).padStart(2, '0')
+    const tdd = String(t.getDate()).padStart(2, '0')
+    form.value.expires_on = `${ty}-${tm}-${tdd}`
+  }
+}
 const form = ref(emptyForm())
 
 const hasFilters = computed(() => !!(q.value || kind.value || status.value || packageF.value || deviceId.value))
