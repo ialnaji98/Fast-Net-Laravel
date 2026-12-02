@@ -33,7 +33,7 @@
           <div v-else class="av av-def" style="width:36px;height:36px;background:var(--primary-soft);color:var(--primary)">{{ (r.name||'?')[0] }}</div>
           <div class="list-info">
             <b>{{ r.name }}</b>
-            <small>دخول {{ fTime(r.check_in) }}{{ r.check_out ? ' — خروج ' + fTime(r.check_out) : ' — لم يخرج بعد' }}</small>
+            <small>دخول {{ fTime(r.check_in) }}{{ r.check_out ? ' — خروج ' + fTime(r.check_out) : ' — لم يخرج بعد' }}<span class="worked-dur"> · {{ fDur(netWorkedMs(r)) }}</span></small>
             <small v-if="r.note" style="color:var(--muted)">{{ r.note }}</small>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
@@ -206,6 +206,16 @@ const emps    = ref([])
 
 function shiftDay(d) { day.value = sd(day.value, d); load() }
 
+function netWorkedMs(r) {
+  const now   = Date.now()
+  const end   = r.check_out || now
+  const gross = end - r.check_in
+  const exitMs = exits.value
+    .filter(e => e.user_id === r.user_id)
+    .reduce((sum, e) => sum + ((e.back_at || now) - e.out_at), 0)
+  return Math.max(0, gross - exitMs)
+}
+
 async function load() {
   loading.value = true
   try {
@@ -317,4 +327,5 @@ onMounted(load)
 <style scoped>
 .section-hd { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line) }
 .empty-state.sm { padding: 10px 0; font-size: 13px }
+.worked-dur { color: var(--ok); font-weight: 600 }
 </style>
