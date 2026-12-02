@@ -46,12 +46,26 @@ class AttendanceController extends BaseApiController
             ->whereIn('t.status', ['open', 'submitted'])
             ->count();
 
+        $todayDow     = (int)date('w'); // 0=Sun … 6=Sat
+        $empShift     = DB::table('employee_shifts')
+            ->where('user_id', $uid)
+            ->where('day', $todayDow)
+            ->first(['start_time', 'end_time']);
+
+        if ($empShift && $empShift->start_time && $empShift->end_time) {
+            [$sh, $sm] = explode(':', $empShift->start_time);
+            [$eh, $em] = explode(':', $empShift->end_time);
+            $shiftMs = max(0, ((int)$eh * 60 + (int)$em - ((int)$sh * 60 + (int)$sm)) * 60000);
+        } else {
+            $shiftMs = ($cfg['shift_hours'] ?? 8) * 3600000;
+        }
+
         return response()->json([
             'today'      => $today,
             'open_shift' => $shift,
             'open_exit'  => $exit,
             'worked_ms'  => $this->attendance->workedMs($todayRows),
-            'shift_ms'   => ($cfg['shift_hours'] ?? 8) * 3600000,
+            'shift_ms'   => $shiftMs,
             'open_tasks' => $openTasks,
         ]);
     }
