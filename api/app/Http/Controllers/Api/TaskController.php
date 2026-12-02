@@ -104,9 +104,10 @@ class TaskController extends BaseApiController
         if ($task->status !== 'open') return response()->json(['error' => 'لا يمكن تسليم المهمة.'], 422);
 
         DB::table('tasks')->where('id', $id)->update([
-            'status'       => 'submitted',
-            'submit_note'  => $this->str($request->note ?? ''),
-            'submitted_at' => D::now(),
+            'status'              => 'submitted',
+            'submit_note'         => $this->str($request->note ?? ''),
+            'submitted_at'        => D::now(),
+            'submitted_by_user_id' => $uid,
         ]);
 
         $emp = DB::table('users')->where('id', $uid)->first();
@@ -128,11 +129,15 @@ class TaskController extends BaseApiController
         if (!$task) return response()->json(['error' => 'غير موجود.'], 404);
         if (!$this->canAccessTask($id, $uid)) return response()->json(['error' => 'غير موجود.'], 404);
         if ($task->status !== 'submitted') return response()->json(['error' => 'المهمة غير مسلّمة.'], 422);
+        if ($task->submitted_by_user_id && $task->submitted_by_user_id != $uid) {
+            return response()->json(['error' => 'يمكن فقط للموظف الذي سلّم المهمة إلغاء تسليمها.'], 403);
+        }
 
         DB::table('tasks')->where('id', $id)->update([
-            'status'       => 'open',
-            'submit_note'  => '',
-            'submitted_at' => null,
+            'status'               => 'open',
+            'submit_note'          => '',
+            'submitted_at'         => null,
+            'submitted_by_user_id' => null,
         ]);
         return response()->json(['ok' => true]);
     }

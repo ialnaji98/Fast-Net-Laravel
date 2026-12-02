@@ -145,7 +145,7 @@
           <button v-if="detail.status==='open'" class="btn primary" @click="() => { const t = detail; detail = null; openSubmit(t) }">
             تسليم المهمة
           </button>
-          <button v-if="detail.status==='submitted'" class="btn" @click="unsubmitFromDetail" :disabled="saving">
+          <button v-if="detail.status==='submitted' && detail.submitted_by_user_id === auth.user?.id" class="btn" @click="unsubmitFromDetail" :disabled="saving">
             <span v-html="icon('refresh',15)" /> إلغاء التسليم
           </button>
         </footer>
@@ -184,8 +184,10 @@ import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { fDay, fDT } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
+import { useAuthStore } from '../../stores/auth'
 
 const { api } = useApi()
+const auth = useAuthStore()
 const loading       = ref(true)
 const saving        = ref(false)
 const tab           = ref('open')
