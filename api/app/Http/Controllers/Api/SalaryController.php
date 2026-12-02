@@ -62,6 +62,7 @@ class SalaryController extends BaseApiController
             ->where('user_id', $uid)
             ->where('status', 'approved')
             ->where('repaid', 0)
+            ->where('type', 'advance')
             ->get(['id', 'amount', 'reason', 'created_at']);
 
         $advancesTotal = $advances->sum('amount');

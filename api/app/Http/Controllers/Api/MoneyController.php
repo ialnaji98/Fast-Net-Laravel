@@ -31,6 +31,7 @@ class MoneyController extends BaseApiController
             ->where('user_id', $uid)
             ->where('status', 'approved')
             ->where('repaid', 0)
+            ->where('type', 'advance')
             ->sum('amount');
 
         return response()->json([

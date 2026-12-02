@@ -11,7 +11,7 @@
     <template v-else>
       <div class="kpi-grid" style="--cols:1;margin-bottom:16px">
         <div class="kpi-card">
-          <div class="kpi-label">عهدة معلّقة</div>
+          <div class="kpi-label">سلف شخصية مستحقة</div>
           <div class="kpi-val">₪{{ fMoney(data.advances || 0) }}</div>
         </div>
       </div>
