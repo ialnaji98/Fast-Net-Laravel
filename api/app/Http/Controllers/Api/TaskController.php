@@ -233,15 +233,23 @@ class TaskController extends BaseApiController
     {
         $this->requirePerm('tasks', 'view');
         $task = DB::table('tasks as t')
+            ->leftJoin('users as u', 'u.id', '=', 't.user_id')
             ->leftJoin('bb_subscribers as bs', 'bs.id', '=', 't.bb_sub_id')
             ->leftJoin('network_devices as nd', 'nd.id', '=', 't.device_id')
-            ->select('t.*',
+            ->select(
+                't.*',
+                'u.name',
+                'u.job_title',
                 DB::raw("(SELECT GROUP_CONCAT(u2.name ORDER BY u2.name SEPARATOR '، ')
                           FROM task_assignments ta2 JOIN users u2 ON u2.id = ta2.user_id
                           WHERE ta2.task_id = t.id) as assigned_names"),
                 DB::raw("(SELECT GROUP_CONCAT(ta3.user_id ORDER BY ta3.user_id SEPARATOR ',')
                           FROM task_assignments ta3 WHERE ta3.task_id = t.id) as assigned_user_ids"),
-                'bs.name as bb_sub_name', 'nd.name as device_name')
+                'bs.name as bb_sub_name',
+                'bs.phone as bb_sub_phone',
+                'nd.name as device_name',
+                'nd.type as device_type'
+            )
             ->where('t.id', $id)
             ->first();
         if (!$task) return response()->json(['error' => 'غير موجود.'], 404);
