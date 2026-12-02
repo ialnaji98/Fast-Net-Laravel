@@ -21,6 +21,9 @@
         <button :class="{ on: tab === 'telegram' }" @click="tab='telegram'">
           <span v-html="icon('bell', 15)" /> تيليجرام
         </button>
+        <button :class="{ on: tab === 'notifications' }" @click="tab='notifications'">
+          <span v-html="icon('bell', 15)" /> الإشعارات
+        </button>
       </div>
 
       <!-- General -->
@@ -261,45 +264,56 @@
         </template>
       </div>
 
-      <!-- Notifications toggles: visible once bot+chat are configured -->
-      <div v-if="form.telegram_bot_token && form.telegram_chat_id"
-           class="tg-step" style="margin-top:12px">
-        <div class="tg-step-hd">
-          <span v-html="icon('bell', 15)" style="color:var(--primary)" />
-          <span>تفعيل الإشعارات</span>
+      <!-- Notifications tab -->
+      <div v-if="tab === 'notifications'" class="set-section">
+
+        <div v-if="!form.telegram_bot_token || !form.telegram_chat_id" class="notif-unconfigured">
+          <span v-html="icon('bell', 20)" />
+          <div>
+            <div class="notif-unconfigured-title">تيليجرام غير مهيأ</div>
+            <div class="notif-unconfigured-desc">
+              لتفعيل الإشعارات يجب إعداد البوت أولاً من تاب <strong>تيليجرام</strong>
+            </div>
+          </div>
+          <button class="btn sm primary" @click="tab='telegram'">الذهاب لتيليجرام</button>
         </div>
-        <div class="tg-toggles">
-          <div class="tg-toggle-row">
-            <div>
-              <div class="tg-toggle-label">الحضور والانصراف</div>
-              <div class="tg-toggle-desc">تسجيل الحضور، الخروج، الخروجات المؤقتة</div>
+
+        <template v-else>
+          <div class="set-group">
+            <h3 class="set-group-title">تفعيل الإشعارات</h3>
+            <div class="set-row">
+              <div>
+                <div class="set-label">الحضور والانصراف</div>
+                <p class="set-desc">تسجيل الحضور، الانصراف، الخروجات المؤقتة</p>
+              </div>
+              <label class="sw">
+                <input type="checkbox" v-model="form.tg_attendance_enabled" @change="saveTgToggles" />
+                <span class="sw-track" />
+              </label>
             </div>
-            <label class="sw">
-              <input type="checkbox" v-model="form.tg_attendance_enabled" @change="saveTgToggles" />
-              <span class="sw-track" />
-            </label>
-          </div>
-          <div class="tg-toggle-row">
-            <div>
-              <div class="tg-toggle-label">المهام</div>
-              <div class="tg-toggle-desc">تسليم المهام والمهام الإضافية</div>
+            <div class="set-row">
+              <div>
+                <div class="set-label">المهام</div>
+                <p class="set-desc">تسليم المهام والمهام الإضافية</p>
+              </div>
+              <label class="sw">
+                <input type="checkbox" v-model="form.tg_tasks_enabled" @change="saveTgToggles" />
+                <span class="sw-track" />
+              </label>
             </div>
-            <label class="sw">
-              <input type="checkbox" v-model="form.tg_tasks_enabled" @change="saveTgToggles" />
-              <span class="sw-track" />
-            </label>
-          </div>
-          <div class="tg-toggle-row">
-            <div>
-              <div class="tg-toggle-label">المالية — السلف والرواتب</div>
-              <div class="tg-toggle-desc">طلبات السلف، الاعتماد والرفض، صرف الرواتب</div>
+            <div class="set-row">
+              <div>
+                <div class="set-label">المالية — السلف والرواتب</div>
+                <p class="set-desc">طلبات السلف، الاعتماد والرفض، صرف الرواتب</p>
+              </div>
+              <label class="sw">
+                <input type="checkbox" v-model="form.tg_finance_enabled" @change="saveTgToggles" />
+                <span class="sw-track" />
+              </label>
             </div>
-            <label class="sw">
-              <input type="checkbox" v-model="form.tg_finance_enabled" @change="saveTgToggles" />
-              <span class="sw-track" />
-            </label>
           </div>
-        </div>
+        </template>
+
       </div>
 
     </template>
@@ -600,4 +614,14 @@ onMounted(load)
 }
 .sw input:checked + .sw-track { background:var(--ok) }
 .sw input:checked + .sw-track::after { transform:translateX(18px) }
+
+/* Notifications unconfigured banner */
+.notif-unconfigured {
+  display:flex; align-items:center; gap:14px;
+  background:var(--surface); border:1px solid var(--line);
+  border-radius:12px; padding:16px 20px; color:var(--muted);
+}
+.notif-unconfigured-title { font-size:14px; font-weight:700; color:var(--ink); margin-bottom:3px }
+.notif-unconfigured-desc  { font-size:12px; color:var(--muted); line-height:1.5 }
+.notif-unconfigured > div { flex:1 }
 </style>
