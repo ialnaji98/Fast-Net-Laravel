@@ -209,93 +209,13 @@
       </div>
     </template>
 
-    <!-- Task detail modal -->
-    <Teleport to="body">
-      <div v-if="taskDetail" class="modal-wrap in" @click.self="taskDetail=null">
-        <div class="modal" style="max-width:480px">
-          <header>
-            <h3>تفاصيل المهمة</h3>
-            <button class="icon-btn" @click="taskDetail=null" v-html="icon('close',22)" />
-          </header>
-          <div class="modal-body">
-            <div class="task-detail-title">{{ taskDetail.title }}</div>
-            <div class="task-detail-meta">
-              <span class="badge" :class="statusCls(taskDetail.status)">{{ statusLabel(taskDetail.status) }}</span>
-              <span class="badge" :class="priorityCls(taskDetail.priority)">{{ priorityLabel(taskDetail.priority) }}</span>
-            </div>
-            <div class="task-detail-rows">
-              <div class="tdr"><span>الموظفون</span><span>{{ taskDetail.assigned_names || taskDetail.name || '—' }}</span></div>
-              <div class="tdr"><span>الموعد</span><span>{{ taskDetail.due_day ? fDay(taskDetail.due_day) : '—' }}</span></div>
-              <div v-if="taskDetail.bb_sub_name" class="tdr"><span>مشترك برودباند</span><span>{{ taskDetail.bb_sub_name }}</span></div>
-              <div v-if="taskDetail.device_name"  class="tdr"><span>الجهاز</span><span>{{ taskDetail.device_name }}</span></div>
-              <div v-if="taskDetail.created_at"   class="tdr"><span>تاريخ الإنشاء</span><span>{{ fDT(taskDetail.created_at) }}</span></div>
-              <div v-if="taskDetail.submitted_at" class="tdr"><span>تاريخ التسليم</span><span>{{ fDT(taskDetail.submitted_at) }}</span></div>
-              <div v-if="taskDetail.closed_at"    class="tdr"><span>تاريخ الإغلاق</span><span>{{ fDT(taskDetail.closed_at) }}</span></div>
-            </div>
-            <div v-if="taskDetail.details" class="task-detail-section">
-              <div class="task-detail-sec-title">التفاصيل</div>
-              <p class="task-detail-body">{{ taskDetail.details }}</p>
-            </div>
-            <div v-if="taskDetail.submit_note" class="task-detail-section">
-              <div class="task-detail-sec-title">ملاحظة التسليم</div>
-              <p class="task-detail-body note-submit">{{ taskDetail.submit_note }}</p>
-            </div>
-            <div v-if="taskDetail.admin_note" class="task-detail-section">
-              <div class="task-detail-sec-title">ملاحظة الإدارة</div>
-              <p class="task-detail-body note-admin">{{ taskDetail.admin_note }}</p>
-            </div>
-            <!-- Comments -->
-            <div class="task-detail-section">
-              <div class="task-detail-sec-title">التعليقات</div>
-              <div v-if="tdCommentsLoading" style="font-size:13px;color:var(--muted)">جاري التحميل…</div>
-              <template v-else>
-                <div v-if="!tdComments.length" style="font-size:13px;color:var(--muted);padding:4px 0">لا توجد تعليقات</div>
-                <div v-for="c in tdComments" :key="c.id" class="comment-item">
-                  <div class="comment-header">
-                    <span class="comment-author">{{ c.user_name }}</span>
-                    <span class="comment-time">{{ fDT(c.created_at) }}</span>
-                  </div>
-                  <p v-if="c.body" class="comment-body">{{ c.body }}</p>
-                  <img v-if="c.image" :src="c.image" class="comment-img" @click="tdLightbox=c.image" />
-                </div>
-              </template>
-              <div class="comment-compose">
-                <div class="comment-input-wrap">
-                  <textarea v-model="tdNewComment" rows="2" placeholder="أضف تعليقاً…" class="comment-input" />
-                  <div v-if="tdCommentImage" class="comment-img-preview">
-                    <img :src="tdCommentImage" />
-                    <button class="img-remove" @click="tdCommentImage=null" v-html="icon('close',12)" />
-                  </div>
-                </div>
-                <div class="compose-actions">
-                  <label class="btn sm compose-img-btn" title="إرفاق صورة">
-                    <span v-html="icon('image',16)" />
-                    <input type="file" accept="image/*" style="display:none" @change="pickTdImage" />
-                  </label>
-                  <button class="btn primary sm" @click="postTdComment"
-                    :disabled="(!tdNewComment.trim()&&!tdCommentImage) || tdSavingComment">
-                    {{ tdSavingComment ? '…' : 'إرسال' }}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-          <footer style="gap:8px">
-            <button v-if="taskDetail.status!=='closed'" class="btn primary" @click="closeTask" :disabled="tdSaving">
-              <span v-html="icon('check',16)" /> إغلاق
-            </button>
-            <button v-if="taskDetail.status==='closed'" class="btn" @click="reopenTask" :disabled="tdSaving">
-              <span v-html="icon('refresh',16)" /> إعادة فتح
-            </button>
-          </footer>
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- Task image lightbox -->
-    <div v-if="tdLightbox" class="lightbox" @click="tdLightbox=null">
-      <img :src="tdLightbox" />
-    </div>
+    <!-- Task detail -->
+    <TaskDetailModal
+      :task="taskDetail"
+      @close="taskDetail=null"
+      @reload="load"
+      @edit="router.push({ name: 'tasks', query: { task: $event.id } })"
+    />
 
     <!-- Edit modal -->
     <Teleport to="body">
@@ -391,7 +311,8 @@ import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
-import { fTime, fDay, fDur, fNum, fMoney, fMonth, fDT, PAYOUT } from '../../composables/format'
+import { fTime, fDay, fDur, fNum, fMoney, fMonth, PAYOUT } from '../../composables/format'
+import TaskDetailModal from '../../components/TaskDetailModal.vue'
 import { toast, fail } from '../../composables/toast'
 
 const route  = useRoute()
@@ -414,15 +335,7 @@ const departments= ref([])
 const roles      = ref([])
 const managers   = ref([])
 
-// Task detail state
-const taskDetail       = ref(null)
-const tdComments       = ref([])
-const tdCommentsLoading = ref(false)
-const tdNewComment     = ref('')
-const tdCommentImage   = ref(null)
-const tdSavingComment  = ref(false)
-const tdSaving         = ref(false)
-const tdLightbox       = ref(null)
+const taskDetail = ref(null)
 
 const tab = ref('info')
 const TABS = computed(() => [
@@ -597,64 +510,7 @@ async function saveShifts() {
   finally { shiftsSaving.value = false }
 }
 
-async function viewTask(t) {
-  taskDetail.value      = t
-  tdComments.value      = []
-  tdNewComment.value    = ''
-  tdCommentImage.value  = null
-  tdCommentsLoading.value = true
-  try { tdComments.value = (await api(`/tasks/${t.id}/comments`)).comments || [] }
-  catch {}
-  finally { tdCommentsLoading.value = false }
-}
-
-function pickTdImage(e) {
-  const file = e.target.files?.[0]
-  if (!file) return
-  const reader = new FileReader()
-  reader.onload = ev => { tdCommentImage.value = ev.target.result }
-  reader.readAsDataURL(file)
-  e.target.value = ''
-}
-
-async function postTdComment() {
-  if (!tdNewComment.value.trim() && !tdCommentImage.value) return
-  tdSavingComment.value = true
-  try {
-    await api(`/tasks/${taskDetail.value.id}/comments`, {
-      method: 'POST',
-      data: { body: tdNewComment.value, image: tdCommentImage.value || undefined },
-    })
-    tdNewComment.value   = ''
-    tdCommentImage.value = null
-    tdComments.value = (await api(`/tasks/${taskDetail.value.id}/comments`)).comments || []
-  } catch (e) { fail(e) }
-  finally { tdSavingComment.value = false }
-}
-
-async function closeTask() {
-  tdSaving.value = true
-  try {
-    await api(`/admin/tasks/${taskDetail.value.id}/close`, { method: 'POST' })
-    taskDetail.value.status = 'closed'
-    tasks.value = tasks.value.map(t => t.id === taskDetail.value.id ? { ...t, status: 'closed' } : t)
-    kpis.value.open_tasks = Math.max(0, (kpis.value.open_tasks || 0) - 1)
-    toast('تم إغلاق المهمة')
-  } catch (e) { fail(e) }
-  finally { tdSaving.value = false }
-}
-
-async function reopenTask() {
-  tdSaving.value = true
-  try {
-    await api(`/admin/tasks/${taskDetail.value.id}/reopen`, { method: 'POST' })
-    taskDetail.value.status = 'open'
-    tasks.value = tasks.value.map(t => t.id === taskDetail.value.id ? { ...t, status: 'open' } : t)
-    kpis.value.open_tasks = (kpis.value.open_tasks || 0) + 1
-    toast('تمت إعادة الفتح')
-  } catch (e) { fail(e) }
-  finally { tdSaving.value = false }
-}
+function viewTask(t) { taskDetail.value = t }
 
 watch(tab, v => { if (v === 'shifts') loadShifts() })
 
@@ -761,36 +617,6 @@ watch(empId, (v) => { if (v) load(); else router.push({ name: 'emps' }) }, { imm
 .shift-sep { color:var(--muted); font-size:13px; margin-top:14px; }
 .shift-off { color:var(--muted); font-size:13px; margin-right:auto; }
 
-/* Task detail modal */
-.task-detail-title     { font-size:17px; font-weight:700; margin-bottom:10px; line-height:1.4 }
-.task-detail-meta      { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px }
-.task-detail-rows      { background:var(--surface-2); border-radius:10px; overflow:hidden; margin-bottom:14px }
-.tdr                   { display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); font-size:13px }
-.tdr:last-child        { border-bottom:none }
-.tdr span:first-child  { color:var(--muted); flex-shrink:0 }
-.tdr span:last-child   { font-weight:600; text-align:left }
-.task-detail-section   { margin-bottom:12px }
-.task-detail-sec-title { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.4px; margin-bottom:6px }
-.task-detail-body      { margin:0; font-size:14px; white-space:pre-line; line-height:1.6 }
-.note-submit           { color:var(--accent) }
-.note-admin            { color:var(--ok) }
-.comment-item          { background:var(--surface-2); border-radius:8px; padding:8px 10px; margin-bottom:8px }
-.comment-header        { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px }
-.comment-author        { font-size:12px; font-weight:700; color:var(--primary) }
-.comment-time          { font-size:11px; color:var(--muted) }
-.comment-body          { margin:0; font-size:13px; white-space:pre-line; line-height:1.5 }
-.comment-compose       { display:flex; gap:8px; align-items:flex-end; margin-top:8px }
-.comment-input-wrap    { flex:1; display:flex; flex-direction:column; gap:6px }
-.comment-input         { width:100%; border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; resize:vertical; outline:none; font-family:inherit; box-sizing:border-box }
-.comment-input:focus   { border-color:var(--primary) }
-.comment-img-preview   { position:relative; display:inline-block }
-.comment-img-preview img { max-height:80px; border-radius:6px; display:block }
-.img-remove            { position:absolute; top:-6px; left:-6px; background:var(--danger); border:none; border-radius:50%; width:18px; height:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#fff; padding:0 }
-.compose-actions       { display:flex; flex-direction:column; gap:6px; align-items:center; flex-shrink:0 }
-.compose-img-btn       { display:flex; align-items:center; justify-content:center; cursor:pointer; padding:6px 8px }
-.comment-img           { max-width:100%; max-height:260px; border-radius:8px; margin-top:6px; cursor:zoom-in; display:block }
-.lightbox              { position:fixed; inset:0; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center; z-index:9999; cursor:zoom-out; padding:16px; box-sizing:border-box }
-.lightbox img          { max-width:100%; max-height:100%; border-radius:8px; object-fit:contain }
-.clickable             { cursor:pointer }
-.clickable:hover       { background:var(--surface-2) }
+.clickable       { cursor:pointer }
+.clickable:hover { background:var(--surface-2) }
 </style>

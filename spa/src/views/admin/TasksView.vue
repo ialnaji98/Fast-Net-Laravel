@@ -78,108 +78,13 @@
       </button>
     </div>
 
-    <!-- Detail modal -->
-    <div v-if="detail" class="modal-wrap in" @click.self="detail=null">
-      <div class="modal" style="max-width:480px">
-        <header>
-          <h3>تفاصيل المهمة</h3>
-          <button class="icon-btn" @click="detail=null" v-html="icon('close',22)" />
-        </header>
-        <div class="modal-body">
-          <div class="task-detail-title">{{ detail.title }}</div>
-
-          <div class="task-detail-meta">
-            <span class="badge" :class="statusClass(detail.status)">{{ statusLabel(detail.status) }}</span>
-            <span class="badge" :class="priorityClass(detail.priority)">{{ priorityLabel(detail.priority) }}</span>
-          </div>
-
-          <div class="task-detail-rows">
-            <div class="tdr"><span>الموظفون</span><span>{{ detail.assigned_names || detail.name || '—' }}</span></div>
-            <div class="tdr"><span>الموعد</span><span>{{ detail.due_day ? fDay(detail.due_day) : '—' }}</span></div>
-            <div v-if="detail.bb_sub_name" class="tdr"><span>مشترك برودباند</span><span>{{ detail.bb_sub_name }}{{ detail.bb_sub_phone ? ' — ' + detail.bb_sub_phone : '' }}</span></div>
-            <div v-if="detail.device_name" class="tdr"><span>الجهاز</span><span>{{ detail.device_name }}<span v-if="detail.device_type" style="color:var(--muted);font-weight:400"> · {{ detail.device_type }}</span></span></div>
-            <div v-if="detail.created_at" class="tdr"><span>تاريخ الإنشاء</span><span>{{ fDT(detail.created_at) }}</span></div>
-            <div v-if="detail.submitted_at" class="tdr"><span>تاريخ التسليم</span><span>{{ fDT(detail.submitted_at) }}</span></div>
-            <div v-if="detail.closed_at" class="tdr"><span>تاريخ الإغلاق</span><span>{{ fDT(detail.closed_at) }}</span></div>
-          </div>
-
-          <div v-if="detail.details" class="task-detail-section">
-            <div class="task-detail-sec-title">التفاصيل</div>
-            <p class="task-detail-body">{{ detail.details }}</p>
-          </div>
-
-          <div v-if="detail.submit_note" class="task-detail-section">
-            <div class="task-detail-sec-title">ملاحظة التسليم</div>
-            <p class="task-detail-body note-submit">{{ detail.submit_note }}</p>
-          </div>
-
-          <div v-if="detail.admin_note" class="task-detail-section">
-            <div class="task-detail-sec-title">ملاحظة الإدارة</div>
-            <p class="task-detail-body note-admin">{{ detail.admin_note }}</p>
-          </div>
-
-          <!-- Comments -->
-          <div class="task-detail-section">
-            <div class="task-detail-sec-title">التعليقات</div>
-            <div v-if="commentsLoading" class="comments-loading">جاري التحميل…</div>
-            <div v-else>
-              <div v-if="!detailComments.length" class="comments-empty">لا توجد تعليقات</div>
-              <div v-for="c in detailComments" :key="c.id" class="comment-item">
-                <div class="comment-header">
-                  <span class="comment-author">{{ c.user_name }}</span>
-                  <span class="comment-time">{{ fDT(c.created_at) }}</span>
-                </div>
-                <p v-if="c.body" class="comment-body">{{ c.body }}</p>
-                <img v-if="c.image" :src="c.image" class="comment-img" @click="lightbox=c.image" />
-              </div>
-            </div>
-            <div class="comment-compose">
-              <div class="comment-input-wrap">
-                <textarea v-model="newComment" rows="2" placeholder="أضف تعليقاً…" class="comment-input" />
-                <div v-if="commentImage" class="comment-img-preview">
-                  <img :src="commentImage" />
-                  <button class="img-remove" @click="commentImage=null" v-html="icon('close',12)" />
-                </div>
-              </div>
-              <div class="compose-actions">
-                <label class="btn sm compose-img-btn" title="إرفاق صورة">
-                  <span v-html="icon('image',16)" />
-                  <input type="file" accept="image/*" style="display:none" @change="pickImage" />
-                </label>
-                <button class="btn primary sm" @click="postComment" :disabled="(!newComment.trim()&&!commentImage) || savingComment">
-                  {{ savingComment ? '…' : 'إرسال' }}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Note input for close/reopen -->
-          <div v-if="detail.status !== 'closed'" class="task-detail-section">
-            <div class="task-detail-sec-title">ملاحظة (عند الإغلاق)</div>
-            <textarea v-model="detailNote" rows="2" class="detail-note-input" placeholder="اختياري…" />
-          </div>
-        </div>
-        <footer style="gap:8px">
-          <button v-if="detail.status!=='closed'" class="btn primary" @click="closeFromDetail" :disabled="saving">
-            <span v-html="icon('check',16)" /> إغلاق المهمة
-          </button>
-          <button v-if="detail.status==='closed'" class="btn" @click="reopenFromDetail" :disabled="saving">
-            <span v-html="icon('refresh',16)" /> إعادة فتح
-          </button>
-          <button class="btn" @click="openEdit(detail); detail=null" :disabled="saving">
-            <span v-html="icon('edit',16)" /> تعديل
-          </button>
-          <button class="btn danger-t" @click="delFromDetail" :disabled="saving">
-            <span v-html="icon('trash',15)" />
-          </button>
-        </footer>
-      </div>
-    </div>
-
-    <!-- Image lightbox -->
-    <div v-if="lightbox" class="lightbox" @click="lightbox=null">
-      <img :src="lightbox" />
-    </div>
+    <!-- Task detail -->
+    <TaskDetailModal
+      :task="detail"
+      @close="detail=null"
+      @reload="load"
+      @edit="openEdit($event); detail=null"
+    />
 
     <!-- Add / Edit modal -->
     <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false; editId=null">
@@ -253,8 +158,9 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
-import { fDay, fDT } from '../../composables/format'
+import { fDay } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
+import TaskDetailModal from '../../components/TaskDetailModal.vue'
 
 const route    = useRoute()
 const { api } = useApi()
@@ -270,15 +176,8 @@ const filterUser     = ref('')
 const filterPriority = ref('')
 const filterDue      = ref('')
 const searchQ        = ref('')
-const detail         = ref(null)
-const detailNote     = ref('')
-const detailComments = ref([])
-const commentsLoading = ref(false)
-const newComment     = ref('')
-const commentImage   = ref(null)
-const savingComment  = ref(false)
-const lightbox       = ref(null)
-const linkSearch     = ref('')
+const detail     = ref(null)
+const linkSearch = ref('')
 const linkLoading    = ref(false)
 const editId         = ref(null)
 const form           = ref({ title: '', selectedUsers: [], allUsers: true, priority: 'normal', due_day: '', details: '', adminNote: '', singleUserId: '', linkType: '', bbSubId: null, deviceId: null })
@@ -345,17 +244,7 @@ function priorityLabel(p) { return { high: 'عالية', normal: 'عادية', l
 function statusClass(s)   { return { open: 'blue', submitted: 'amber', closed: 'green' }[s] || '' }
 function statusLabel(s)   { return { open: 'مفتوحة', submitted: 'تم التسليم', closed: 'مغلقة' }[s] || s }
 
-async function viewTask(t) {
-  detail.value = t
-  detailNote.value = ''
-  detailComments.value = []
-  newComment.value = ''
-  commentImage.value = null
-  commentsLoading.value = true
-  try { detailComments.value = (await api(`/tasks/${t.id}/comments`)).comments || [] }
-  catch (e) { /* silent */ }
-  finally { commentsLoading.value = false }
-}
+function viewTask(t) { detail.value = t }
 
 async function openAdd() {
   editId.value = null
@@ -449,67 +338,12 @@ async function save() {
   finally { saving.value = false }
 }
 
-function pickImage(e) {
-  const file = e.target.files?.[0]
-  if (!file) return
-  const reader = new FileReader()
-  reader.onload = ev => { commentImage.value = ev.target.result }
-  reader.readAsDataURL(file)
-  e.target.value = ''
-}
-
-async function postComment() {
-  if (!newComment.value.trim() && !commentImage.value) return
-  savingComment.value = true
-  try {
-    await api(`/tasks/${detail.value.id}/comments`, {
-      method: 'POST',
-      data: { body: newComment.value, image: commentImage.value || undefined }
-    })
-    newComment.value = ''
-    commentImage.value = null
-    detailComments.value = (await api(`/tasks/${detail.value.id}/comments`)).comments || []
-  } catch (e) { fail(e) }
-  finally { savingComment.value = false }
-}
-
 async function close(t) {
   try { await api(`/admin/tasks/${t.id}/close`, { method: 'POST' }); load() } catch (e) { fail(e) }
 }
 
 async function reopen(t) {
   try { await api(`/admin/tasks/${t.id}/reopen`, { method: 'POST' }); load() } catch (e) { fail(e) }
-}
-
-async function closeFromDetail() {
-  saving.value = true
-  try {
-    await api(`/admin/tasks/${detail.value.id}/close`, { method: 'POST', data: { note: detailNote.value } })
-    detail.value = null
-    load()
-  } catch (e) { fail(e) }
-  finally { saving.value = false }
-}
-
-async function reopenFromDetail() {
-  saving.value = true
-  try {
-    await api(`/admin/tasks/${detail.value.id}/reopen`, { method: 'POST', data: { note: detailNote.value } })
-    detail.value = null
-    load()
-  } catch (e) { fail(e) }
-  finally { saving.value = false }
-}
-
-async function delFromDetail() {
-  if (!confirm('حذف المهمة؟')) return
-  saving.value = true
-  try {
-    await api(`/admin/tasks/${detail.value.id}`, { method: 'DELETE' })
-    detail.value = null
-    load()
-  } catch (e) { fail(e) }
-  finally { saving.value = false }
 }
 
 async function closeAll() {
@@ -553,19 +387,6 @@ onMounted(async () => {
   .filter-select     { flex: 1 1 calc(50% - 4px) }
 }
 .task-body { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
-.task-detail-title    { font-size: 17px; font-weight: 700; margin-bottom: 10px; line-height: 1.4 }
-.task-detail-meta     { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px }
-.task-detail-rows     { background: var(--surface-2); border-radius: 10px; overflow: hidden; margin-bottom: 14px }
-.tdr                  { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px }
-.tdr:last-child       { border-bottom: none }
-.tdr span:first-child { color: var(--muted); flex-shrink: 0 }
-.tdr span:last-child  { font-weight: 600; text-align: left }
-.task-detail-section  { margin-bottom: 12px }
-.task-detail-sec-title{ font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 6px }
-.task-detail-body     { margin: 0; font-size: 14px; white-space: pre-line; line-height: 1.6 }
-.note-submit          { color: var(--accent) }
-.note-admin           { color: var(--ok) }
-.detail-note-input    { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); color: var(--ink); font-size: 14px; resize: vertical; font-family: inherit }
 .form-field      { display: flex; flex-direction: column; gap: 4px }
 .form-label      { font-size: 13px; font-weight: 500; color: var(--ink) }
 .emp-selector    { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px }
@@ -582,23 +403,4 @@ onMounted(async () => {
 .link-opt-sub     { color: var(--muted); font-size: 11px; margin-right: 8px }
 .link-empty       { padding: 10px; color: var(--muted); font-size: 13px; text-align: center }
 .task-link        { margin-right: 8px; color: var(--primary); font-size: 11px; display: inline-flex; align-items: center; gap: 2px }
-.comments-loading   { font-size:13px; color:var(--muted); padding:4px 0 }
-.comments-empty     { font-size:13px; color:var(--muted); padding:4px 0 }
-.comment-item       { background:var(--surface-2); border-radius:8px; padding:8px 10px; margin-bottom:8px }
-.comment-header     { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px }
-.comment-author     { font-size:12px; font-weight:700; color:var(--primary) }
-.comment-time       { font-size:11px; color:var(--muted) }
-.comment-body       { margin:0; font-size:13px; white-space:pre-line; line-height:1.5 }
-.comment-compose    { display:flex; gap:8px; align-items:flex-end; margin-top:8px }
-.comment-input-wrap { flex:1; display:flex; flex-direction:column; gap:6px }
-.comment-input      { width:100%; border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; resize:vertical; outline:none; font-family:inherit; box-sizing:border-box }
-.comment-input:focus { border-color:var(--primary) }
-.comment-img-preview{ position:relative; display:inline-block }
-.comment-img-preview img { max-height:80px; border-radius:6px; display:block }
-.img-remove         { position:absolute; top:-6px; left:-6px; background:var(--danger); border:none; border-radius:50%; width:18px; height:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#fff; padding:0 }
-.compose-actions    { display:flex; flex-direction:column; gap:6px; align-items:center; flex-shrink:0 }
-.compose-img-btn    { display:flex; align-items:center; justify-content:center; cursor:pointer; padding:6px 8px }
-.comment-img        { max-width:100%; max-height:260px; border-radius:8px; margin-top:6px; cursor:zoom-in; display:block }
-.lightbox           { position:fixed; inset:0; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center; z-index:9999; cursor:zoom-out; padding:16px; box-sizing:border-box }
-.lightbox img       { max-width:100%; max-height:100%; border-radius:8px; object-fit:contain }
 </style>
