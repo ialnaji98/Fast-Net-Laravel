@@ -52,7 +52,7 @@
           <div v-for="e in exits" :key="e.id" class="list-row">
             <div class="list-info">
               <b>{{ e.name }}</b>
-              <small>{{ EXIT_KIND[e.kind] || e.kind }} · خرج {{ fTime(e.out_at) }}{{ e.back_at ? ' — رجع ' + fTime(e.back_at) : '' }}{{ e.expected_min ? ' · متوقع ' + e.expected_min + ' د' : '' }}</small>
+              <small>{{ EXIT_KIND[e.kind] || e.kind }} · خرج {{ fTime(e.out_at) }}{{ e.back_at ? ' — رجع ' + fTime(e.back_at) + ' · ' + fDur(e.back_at - e.out_at) : '' }}{{ !e.back_at && e.expected_min ? ' · متوقع ' + e.expected_min + ' د' : '' }}</small>
               <small v-if="e.reason" style="color:var(--muted)">{{ e.reason }}</small>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
@@ -189,7 +189,7 @@ import { ref, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useSettingsStore } from '../../stores/settings'
 import { icon } from '../../composables/icons'
-import { fDay, fTime, shiftDay as sd, EXIT_KIND } from '../../composables/format'
+import { fDay, fTime, fDur, shiftDay as sd, EXIT_KIND } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi()

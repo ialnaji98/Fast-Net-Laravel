@@ -29,7 +29,8 @@
             <div class="exit-info">
               <span class="exit-kind">{{ e.kind === 'work' ? 'مهمة شغل' : 'خروج شخصي' }}</span>
               <span class="exit-time">{{ fTime(e.out_at) }}{{ e.back_at ? ' — ' + fTime(e.back_at) : ' (لم يرجع)' }}</span>
-              <span v-if="e.expected_min" class="exit-dur">· {{ e.expected_min }} د</span>
+              <span v-if="e.back_at" class="exit-dur">· {{ fDur(e.back_at - e.out_at) }}</span>
+              <span v-else-if="e.expected_min" class="exit-dur">· متوقع {{ e.expected_min }} د</span>
             </div>
             <span v-if="e.reason" class="exit-reason">{{ e.reason }}</span>
           </div>
