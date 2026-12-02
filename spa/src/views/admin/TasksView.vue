@@ -250,11 +250,13 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { fDay, fDT } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
+const route    = useRoute()
 const { api } = useApi()
 const loading        = ref(true)
 const saving         = ref(false)
@@ -520,7 +522,21 @@ async function del(t) {
   try { await api(`/admin/tasks/${t.id}`, { method: 'DELETE' }); load() } catch (e) { fail(e) }
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  const taskId = Number(route.query.task)
+  if (taskId) {
+    const found = rows.value.find(t => t.id === taskId)
+    if (found) viewTask(found)
+    else {
+      // Task might be on a different tab or page — fetch it directly
+      try {
+        const r = await api(`/admin/tasks/${taskId}`)
+        if (r?.task) viewTask(r.task)
+      } catch {}
+    }
+  }
+})
 </script>
 
 <style scoped>

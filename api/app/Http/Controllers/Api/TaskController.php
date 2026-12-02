@@ -228,6 +228,26 @@ class TaskController extends BaseApiController
         return response()->json(['rows' => $q->orderByDesc('t.created_at')->get()]);
     }
 
+    // GET /api/admin/tasks/:id
+    public function show(int $id)
+    {
+        $this->requirePerm('tasks', 'view');
+        $task = DB::table('tasks as t')
+            ->leftJoin('bb_subscribers as bs', 'bs.id', '=', 't.bb_sub_id')
+            ->leftJoin('network_devices as nd', 'nd.id', '=', 't.device_id')
+            ->select('t.*',
+                DB::raw("(SELECT GROUP_CONCAT(u2.name ORDER BY u2.name SEPARATOR '، ')
+                          FROM task_assignments ta2 JOIN users u2 ON u2.id = ta2.user_id
+                          WHERE ta2.task_id = t.id) as assigned_names"),
+                DB::raw("(SELECT GROUP_CONCAT(ta3.user_id ORDER BY ta3.user_id SEPARATOR ',')
+                          FROM task_assignments ta3 WHERE ta3.task_id = t.id) as assigned_user_ids"),
+                'bs.name as bb_sub_name', 'nd.name as device_name')
+            ->where('t.id', $id)
+            ->first();
+        if (!$task) return response()->json(['error' => 'غير موجود.'], 404);
+        return response()->json(['task' => $task]);
+    }
+
     // POST /api/admin/tasks
     public function store(Request $request)
     {
@@ -419,7 +439,7 @@ class TaskController extends BaseApiController
         $chatId = $s['telegram_tasks_chat_id']   ?? $s['telegram_chat_id'] ?? '';
         if (!$token || !$chatId) return;
 
-        $url  = rtrim(config('app.url'), '/') . '/#/atasks';
+        $url  = rtrim(config('app.url'), '/') . '/#/atasks?task=' . $taskId;
         $text = "📋 {$event}\n👤 {$empName}\n📌 {$taskTitle}\n🔗 {$url}";
         $this->telegram->send($token, $chatId, $text);
     }
