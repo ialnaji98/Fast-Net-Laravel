@@ -201,7 +201,7 @@
               <p v-if="tg.chatName" class="tg-hint">تم اكتشاف: {{ tg.chatName }}</p>
               <p v-if="tg.chatError" class="tg-error">{{ tg.chatError }}</p>
 
-              <p class="tg-field-label" style="margin-top:12px">Chat ID لتسليم المهام (اختياري — اتركه فارغاً للاستخدام نفس الـ Chat أعلاه)</p>
+              <p class="tg-field-label" style="margin-top:12px">Chat ID لتسليم المهام (اختياري — اتركه فارغاً لاستخدام نفس الـ Chat أعلاه)</p>
               <div class="tg-row">
                 <input v-model="form.telegram_tasks_chat_id" class="set-input" style="max-width:200px"
                   placeholder="-1001234567890" dir="ltr" />
@@ -211,6 +211,16 @@
               </div>
               <p v-if="tg.tasksChatName" class="tg-hint">تم اكتشاف: {{ tg.tasksChatName }}</p>
 
+              <p class="tg-field-label" style="margin-top:12px">Chat ID للمالية — السلف والرواتب (اختياري — اتركه فارغاً لاستخدام نفس الـ Chat أعلاه)</p>
+              <div class="tg-row">
+                <input v-model="form.telegram_finance_chat_id" class="set-input" style="max-width:200px"
+                  placeholder="-1001234567890" dir="ltr" />
+                <button class="btn" :disabled="tg.fetchingId" @click="fetchChatId('finance')">
+                  {{ tg.fetchingId === 'finance' ? 'جاري الجلب…' : 'جلب تلقائياً' }}
+                </button>
+              </div>
+              <p v-if="tg.financeChatName" class="tg-hint">تم اكتشاف: {{ tg.financeChatName }}</p>
+
               <div class="tg-row" style="margin-top:8px">
                 <button class="btn primary" :disabled="!form.telegram_chat_id" @click="tg.step=3">
                   التالي
@@ -218,7 +228,7 @@
               </div>
             </template>
             <div v-else-if="tg.step > 2" class="tg-done-label">
-              حضور: {{ form.telegram_chat_id }}<span v-if="form.telegram_tasks_chat_id"> · مهام: {{ form.telegram_tasks_chat_id }}</span>
+              حضور: {{ form.telegram_chat_id }}<span v-if="form.telegram_tasks_chat_id"> · مهام: {{ form.telegram_tasks_chat_id }}</span><span v-if="form.telegram_finance_chat_id"> · مالية: {{ form.telegram_finance_chat_id }}</span>
             </div>
           </div>
 
@@ -273,12 +283,12 @@ const form = ref({
   provider_share_pct: 40,
   sheet_cards: 60, sheet_card_price: 0, sheet_price: 0,
   sms_username: '', sms_password: '', sms_sender: '',
-  telegram_bot_token: '', telegram_chat_id: '', telegram_tasks_chat_id: '',
+  telegram_bot_token: '', telegram_chat_id: '', telegram_tasks_chat_id: '', telegram_finance_chat_id: '',
 })
 
 const tg = ref({
   step: 1, configured: false,
-  botName: '', chatName: '', tasksChatName: '',
+  botName: '', chatName: '', tasksChatName: '', financeChatName: '',
   verifying: false, fetchingId: false, testing: false, saving: false,
   tokenError: '', chatError: '', testError: '', testOk: false,
 })
@@ -298,9 +308,10 @@ async function load() {
       sms_username:          s.sms_username            || '',
       sms_password:          s.sms_password            || '',
       sms_sender:            s.sms_sender              || '',
-      telegram_bot_token:      s.telegram_bot_token        || '',
-      telegram_chat_id:        s.telegram_chat_id          || '',
-      telegram_tasks_chat_id:  s.telegram_tasks_chat_id    || '',
+      telegram_bot_token:        s.telegram_bot_token          || '',
+      telegram_chat_id:          s.telegram_chat_id            || '',
+      telegram_tasks_chat_id:    s.telegram_tasks_chat_id      || '',
+      telegram_finance_chat_id:  s.telegram_finance_chat_id    || '',
     }
     if (form.value.telegram_bot_token && form.value.telegram_chat_id) {
       tg.value.configured = true
@@ -327,7 +338,8 @@ async function verifyToken() {
 async function fetchChatId(target = 'main') {
   tg.value.fetchingId = target; tg.value.chatError = ''
   if (target === 'main') tg.value.chatName = ''
-  else tg.value.tasksChatName = ''
+  else if (target === 'tasks') tg.value.tasksChatName = ''
+  else tg.value.financeChatName = ''
   try {
     const r = await api('/admin/settings/telegram/chat-id', {
       method: 'POST', data: { token: form.value.telegram_bot_token }
@@ -336,9 +348,12 @@ async function fetchChatId(target = 'main') {
       if (target === 'main') {
         form.value.telegram_chat_id = r.chat_id
         tg.value.chatName = r.chat_name || ''
-      } else {
+      } else if (target === 'tasks') {
         form.value.telegram_tasks_chat_id = r.chat_id
         tg.value.tasksChatName = r.chat_name || ''
+      } else {
+        form.value.telegram_finance_chat_id = r.chat_id
+        tg.value.financeChatName = r.chat_name || ''
       }
     } else {
       tg.value.chatError = r.error || 'خطأ'
@@ -366,9 +381,10 @@ async function saveTelegram() {
     await api('/admin/settings', {
       method: 'PUT',
       data: {
-        telegram_bot_token:     form.value.telegram_bot_token,
-        telegram_chat_id:       form.value.telegram_chat_id,
-        telegram_tasks_chat_id: form.value.telegram_tasks_chat_id,
+        telegram_bot_token:        form.value.telegram_bot_token,
+        telegram_chat_id:          form.value.telegram_chat_id,
+        telegram_tasks_chat_id:    form.value.telegram_tasks_chat_id,
+        telegram_finance_chat_id:  form.value.telegram_finance_chat_id,
       }
     })
     tg.value.configured = true

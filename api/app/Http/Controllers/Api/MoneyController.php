@@ -4,11 +4,21 @@ namespace App\Http\Controllers\Api;
 
 use App\Filters\MoneyFilter;
 use App\Helpers\DateHelper as D;
+use App\Services\TelegramService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class MoneyController extends BaseApiController
 {
+    public function __construct(private TelegramService $telegram) {}
+
+    private function notifyFinance(string $text): void
+    {
+        $s      = DB::table('settings')->pluck('value', 'key');
+        $token  = $s['telegram_bot_token']       ?? '';
+        $chatId = $s['telegram_finance_chat_id'] ?? '';
+        if ($token && $chatId) $this->telegram->send($token, $chatId, $text);
+    }
     // GET /api/me/money
     public function myMoney(Request $request)
     {
@@ -39,8 +49,9 @@ class MoneyController extends BaseApiController
             'paid_to'  => 'sometimes|string|max:200',
         ]);
 
+        $uid = $request->user()->id;
         $id = DB::table('money_requests')->insertGetId([
-            'user_id'    => $request->user()->id,
+            'user_id'    => $uid,
             'amount'     => $this->num($request->amount),
             'reason'     => $this->str($request->reason),
             'day'        => $this->str($request->input('day', '')),
@@ -50,6 +61,13 @@ class MoneyController extends BaseApiController
             'repaid'     => 0,
             'created_at' => D::now(),
         ]);
+
+        $emp = DB::table('users')->where('id', $uid)->first();
+        $this->notifyFinance(
+            "💰 طلب سلفة جديد\n👤 " . ($emp->name ?? '') .
+            "\n💵 " . number_format($this->num($request->amount), 0) . " ₪" .
+            "\n📝 " . $this->str($request->reason)
+        );
 
         return response()->json(['id' => $id]);
     }
@@ -169,6 +187,14 @@ class MoneyController extends BaseApiController
             ]);
         }
 
+        $emp    = DB::table('users')->where('id', $row->user_id)->first();
+        $emoji  = $request->status === 'approved' ? '✅' : '❌';
+        $label  = $request->status === 'approved' ? 'اعتماد سلفة' : 'رفض سلفة';
+        $this->notifyFinance(
+            "{$emoji} {$label}\n👤 " . ($emp->name ?? '') .
+            "\n💵 " . number_format((float)$row->amount, 0) . " ₪"
+        );
+
         return response()->json(['ok' => true]);
     }
 
@@ -261,6 +287,13 @@ class MoneyController extends BaseApiController
             'receipt_path'   => '',
             'created_at'     => $now,
         ]);
+
+        $emp = DB::table('users')->where('id', $userId)->first();
+        $this->notifyFinance(
+            "💰 سلفة مسجّلة\n👤 " . ($emp->name ?? '') .
+            "\n💵 " . number_format($amount, 0) . " ₪" .
+            "\n📝 " . $reason
+        );
 
         return response()->json(['id' => $id]);
     }

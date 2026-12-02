@@ -4,11 +4,21 @@ namespace App\Http\Controllers\Api;
 
 use App\Helpers\DateHelper as D;
 use App\Helpers\SettingsHelper;
+use App\Services\TelegramService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class SalaryController extends BaseApiController
 {
+    public function __construct(private TelegramService $telegram) {}
+
+    private function notifyFinance(string $text): void
+    {
+        $s      = DB::table('settings')->pluck('value', 'key');
+        $token  = $s['telegram_bot_token']       ?? '';
+        $chatId = $s['telegram_finance_chat_id'] ?? '';
+        if ($token && $chatId) $this->telegram->send($token, $chatId, $text);
+    }
     // GET /api/admin/salaries?month=YYYY-MM
     public function index(Request $request)
     {
@@ -102,6 +112,13 @@ class SalaryController extends BaseApiController
                 ->whereIn('id', (array)$request->advance_ids)
                 ->update(['repaid' => 1, 'repaid_at' => $now]);
         }
+
+        $emp = DB::table('users')->where('id', (int)$request->user_id)->first();
+        $this->notifyFinance(
+            "💵 صرف راتب\n👤 " . ($emp->name ?? '') .
+            "\n📅 " . $this->str($request->month) .
+            "\n💰 " . number_format($this->num($request->net), 0) . " ₪"
+        );
 
         return response()->json(['id' => $id]);
     }
