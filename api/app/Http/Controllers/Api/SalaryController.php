@@ -17,7 +17,9 @@ class SalaryController extends BaseApiController
         $s      = DB::table('settings')->pluck('value', 'key');
         $token  = $s['telegram_bot_token']       ?? '';
         $chatId = $s['telegram_finance_chat_id'] ?? '';
-        if ($token && $chatId) $this->telegram->send($token, $chatId, $text);
+        if (!$token || !$chatId) return;
+        if (($s['tg_finance_enabled'] ?? '1') === '0') return;
+        $this->telegram->send($token, $chatId, $text);
     }
     // GET /api/admin/salaries?month=YYYY-MM
     public function index(Request $request)

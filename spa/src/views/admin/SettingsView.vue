@@ -261,6 +261,47 @@
         </template>
       </div>
 
+      <!-- Notifications toggles: visible once bot+chat are configured -->
+      <div v-if="form.telegram_bot_token && form.telegram_chat_id"
+           class="tg-step" style="margin-top:12px">
+        <div class="tg-step-hd">
+          <span v-html="icon('bell', 15)" style="color:var(--primary)" />
+          <span>تفعيل الإشعارات</span>
+        </div>
+        <div class="tg-toggles">
+          <div class="tg-toggle-row">
+            <div>
+              <div class="tg-toggle-label">الحضور والانصراف</div>
+              <div class="tg-toggle-desc">تسجيل الحضور، الخروج، الخروجات المؤقتة</div>
+            </div>
+            <label class="sw">
+              <input type="checkbox" v-model="form.tg_attendance_enabled" @change="saveTgToggles" />
+              <span class="sw-track" />
+            </label>
+          </div>
+          <div class="tg-toggle-row">
+            <div>
+              <div class="tg-toggle-label">المهام</div>
+              <div class="tg-toggle-desc">تسليم المهام والمهام الإضافية</div>
+            </div>
+            <label class="sw">
+              <input type="checkbox" v-model="form.tg_tasks_enabled" @change="saveTgToggles" />
+              <span class="sw-track" />
+            </label>
+          </div>
+          <div class="tg-toggle-row">
+            <div>
+              <div class="tg-toggle-label">المالية — السلف والرواتب</div>
+              <div class="tg-toggle-desc">طلبات السلف، الاعتماد والرفض، صرف الرواتب</div>
+            </div>
+            <label class="sw">
+              <input type="checkbox" v-model="form.tg_finance_enabled" @change="saveTgToggles" />
+              <span class="sw-track" />
+            </label>
+          </div>
+        </div>
+      </div>
+
     </template>
   </div>
 </template>
@@ -284,6 +325,7 @@ const form = ref({
   sheet_cards: 60, sheet_card_price: 0, sheet_price: 0,
   sms_username: '', sms_password: '', sms_sender: '',
   telegram_bot_token: '', telegram_chat_id: '', telegram_tasks_chat_id: '', telegram_finance_chat_id: '',
+  tg_attendance_enabled: true, tg_tasks_enabled: true, tg_finance_enabled: true,
 })
 
 const tg = ref({
@@ -312,6 +354,9 @@ async function load() {
       telegram_chat_id:          s.telegram_chat_id            || '',
       telegram_tasks_chat_id:    s.telegram_tasks_chat_id      || '',
       telegram_finance_chat_id:  s.telegram_finance_chat_id    || '',
+      tg_attendance_enabled:     (s.tg_attendance_enabled ?? '1') !== '0',
+      tg_tasks_enabled:          (s.tg_tasks_enabled      ?? '1') !== '0',
+      tg_finance_enabled:        (s.tg_finance_enabled     ?? '1') !== '0',
     }
     if (form.value.telegram_bot_token && form.value.telegram_chat_id) {
       tg.value.configured = true
@@ -385,12 +430,29 @@ async function saveTelegram() {
         telegram_chat_id:          form.value.telegram_chat_id,
         telegram_tasks_chat_id:    form.value.telegram_tasks_chat_id,
         telegram_finance_chat_id:  form.value.telegram_finance_chat_id,
+        tg_attendance_enabled:     form.value.tg_attendance_enabled ? '1' : '0',
+        tg_tasks_enabled:          form.value.tg_tasks_enabled      ? '1' : '0',
+        tg_finance_enabled:        form.value.tg_finance_enabled     ? '1' : '0',
       }
     })
     tg.value.configured = true
     toast('تم حفظ إعدادات تيليجرام')
   } catch (e) { fail(e) }
   finally { tg.value.saving = false }
+}
+
+async function saveTgToggles() {
+  if (!tg.value.configured) return
+  try {
+    await api('/admin/settings', {
+      method: 'PUT',
+      data: {
+        tg_attendance_enabled: form.value.tg_attendance_enabled ? '1' : '0',
+        tg_tasks_enabled:      form.value.tg_tasks_enabled      ? '1' : '0',
+        tg_finance_enabled:    form.value.tg_finance_enabled     ? '1' : '0',
+      }
+    })
+  } catch (e) { fail(e) }
 }
 
 async function save() {
@@ -512,4 +574,30 @@ onMounted(load)
 .tg-hint { padding:0 20px 8px; font-size:12px; color:var(--ok); margin:0 }
 .tg-error { padding:0 20px 10px; font-size:12px; color:var(--danger); margin:0 }
 .tg-field-label { padding:0 20px 6px; font-size:12px; font-weight:600; color:var(--muted); margin:0 }
+
+/* Toggles */
+.tg-toggles { padding:4px 20px 4px }
+.tg-toggle-row {
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  padding:12px 0; border-bottom:1px solid var(--line);
+}
+.tg-toggle-row:last-child { border-bottom:none }
+.tg-toggle-label { font-size:13px; font-weight:600; color:var(--ink) }
+.tg-toggle-desc  { font-size:11px; color:var(--muted); margin-top:2px }
+
+.sw { position:relative; display:inline-flex; cursor:pointer; width:40px; height:22px; flex-shrink:0; direction:ltr }
+.sw input { opacity:0; width:0; height:0; position:absolute }
+.sw-track {
+  position:absolute; inset:0; border-radius:11px;
+  background:color-mix(in srgb,var(--muted) 40%,transparent);
+  transition:background .2s;
+}
+.sw-track::after {
+  content:''; position:absolute; top:3px; left:3px;
+  width:16px; height:16px; border-radius:50%;
+  background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.2);
+  transition:transform .2s;
+}
+.sw input:checked + .sw-track { background:var(--ok) }
+.sw input:checked + .sw-track::after { transform:translateX(18px) }
 </style>

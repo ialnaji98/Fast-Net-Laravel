@@ -451,6 +451,7 @@ class TaskController extends BaseApiController
         $token  = $s['telegram_bot_token']       ?? '';
         $chatId = $s['telegram_tasks_chat_id']   ?? $s['telegram_chat_id'] ?? '';
         if (!$token || !$chatId) return;
+        if (($s['tg_tasks_enabled'] ?? '1') === '0') return;
 
         $url  = rtrim(config('app.url'), '/') . '/#/atasks?task=' . $taskId;
         $text = "📋 {$event}\n👤 {$empName}\n📌 {$taskTitle}\n🔗 {$url}";

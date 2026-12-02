@@ -26,6 +26,7 @@ class SettingsController extends BaseApiController
             'card_qr_prefix','card_per_row',
             'sms_username','sms_password','sms_sender',
             'telegram_bot_token','telegram_chat_id','telegram_tasks_chat_id','telegram_finance_chat_id',
+            'tg_attendance_enabled','tg_tasks_enabled','tg_finance_enabled',
         ];
 
         foreach ($allowed as $key) {

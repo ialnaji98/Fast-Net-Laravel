@@ -367,9 +367,10 @@ class AttendanceController extends BaseApiController
     private function notifyTelegram(string $event, string $employeeName, int $timestampMs, string $extra = ''): void
     {
         $s      = DB::table('settings')->pluck('value', 'key');
-        $token  = $s['telegram_bot_token'] ?? '';
-        $chatId = $s['telegram_chat_id']   ?? '';
+        $token  = $s['telegram_bot_token']       ?? '';
+        $chatId = $s['telegram_chat_id']         ?? '';
         if (!$token || !$chatId) return;
+        if (($s['tg_attendance_enabled'] ?? '1') === '0') return;
 
         $time = Carbon::createFromTimestampMs($timestampMs)
             ->setTimezone('Asia/Gaza')
