@@ -47,8 +47,8 @@ class MoneyController extends BaseApiController
             'amount'   => 'required|numeric|min:1',
             'reason'   => 'required|string|max:500',
             'day'      => 'required|string|max:10',
-            'category' => 'sometimes|string|max:100',
-            'paid_to'  => 'sometimes|string|max:200',
+            'category' => 'sometimes|nullable|string|max:100',
+            'paid_to'  => 'sometimes|nullable|string|max:200',
             'type'     => 'sometimes|in:advance,expense',
         ]);
 
@@ -89,8 +89,8 @@ class MoneyController extends BaseApiController
             'amount'   => 'required|numeric|min:1',
             'reason'   => 'required|string|max:500',
             'day'      => 'required|string|max:10',
-            'category' => 'sometimes|string|max:100',
-            'paid_to'  => 'sometimes|string|max:200',
+            'category' => 'sometimes|nullable|string|max:100',
+            'paid_to'  => 'sometimes|nullable|string|max:200',
             'type'     => 'sometimes|in:advance,expense',
         ]);
 
@@ -219,8 +219,8 @@ class MoneyController extends BaseApiController
             'amount'   => 'required|numeric|min:1',
             'reason'   => 'required|string|max:500',
             'day'      => 'required|string|max:10',
-            'category' => 'sometimes|string|max:100',
-            'paid_to'  => 'sometimes|string|max:200',
+            'category' => 'sometimes|nullable|string|max:100',
+            'paid_to'  => 'sometimes|nullable|string|max:200',
             'type'     => 'sometimes|in:advance,expense',
         ]);
 
@@ -251,8 +251,8 @@ class MoneyController extends BaseApiController
             'amount'   => 'required|numeric|min:1',
             'reason'   => 'required|string|max:500',
             'day'      => 'required|string|max:10',
-            'category' => 'sometimes|string|max:100',
-            'paid_to'  => 'sometimes|string|max:200',
+            'category' => 'sometimes|nullable|string|max:100',
+            'paid_to'  => 'sometimes|nullable|string|max:200',
             'pay_account_id' => 'nullable|integer',
             'type'     => 'sometimes|in:advance,expense',
         ]);
