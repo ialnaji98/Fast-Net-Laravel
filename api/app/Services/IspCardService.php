@@ -77,6 +77,8 @@ class IspCardService
             $user = trim((string) ($rawRows[$i][0] ?? ''));
             $pass = trim((string) ($rawRows[$i][1] ?? ''));
             if ($user === '') continue;
+            // Skip repeated header rows anywhere in the file
+            if (strtolower($user) === 'username') continue;
             $n++;
 
             $alias    = null;
