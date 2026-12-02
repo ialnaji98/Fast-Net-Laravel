@@ -93,7 +93,9 @@ class SalaryController extends BaseApiController
             'month'          => 'required|string',
             'net'            => 'required|numeric',
             'pay_account_id' => 'nullable|integer',
-            'transfer_ref'   => 'nullable|string|max:200',
+            'transfer_ref'     => 'nullable|string|max:200',
+            'transfer_account' => 'nullable|string|max:200',
+            'transfer_note'    => 'nullable|string|max:500',
         ]);
 
         $now          = D::now();
@@ -105,7 +107,9 @@ class SalaryController extends BaseApiController
             $method = $acc ?: 'bank';
         }
 
-        $transferRef = $payAccountId ? $this->str($request->transfer_ref ?? '') : null;
+        $transferRef     = $payAccountId ? $this->str($request->transfer_ref     ?? '') : null;
+        $transferAccount = $payAccountId ? $this->str($request->transfer_account ?? '') : null;
+        $transferNote    = $payAccountId ? $this->str($request->transfer_note    ?? '') : null;
 
         $id  = DB::table('salaries')->insertGetId([
             'user_id'        => (int)$request->user_id,
@@ -118,7 +122,9 @@ class SalaryController extends BaseApiController
             'net'            => $this->num($request->net),
             'method'         => $method,
             'pay_account_id' => $payAccountId,
-            'transfer_ref'   => $transferRef ?: null,
+            'transfer_ref'     => $transferRef     ?: null,
+            'transfer_account' => $transferAccount ?: null,
+            'transfer_note'    => $transferNote    ?: null,
             'note'           => $this->str($request->note ?? ''),
             'paid_at'        => $now,
             'received_at'    => null,

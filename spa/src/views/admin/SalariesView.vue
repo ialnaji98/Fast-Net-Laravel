@@ -39,9 +39,10 @@
             <div style="text-align:left">
               <div class="badge green">{{ fMoney(paidMap[emp.id].net) }}</div>
               <small style="color:var(--muted);display:block;font-size:11px">
-                {{ fDate(paidMap[emp.id].paid_at) }} ·
-                {{ accountLabel(paidMap[emp.id]) }}
+                {{ fDate(paidMap[emp.id].paid_at) }} · {{ accountLabel(paidMap[emp.id]) }}
                 <template v-if="paidMap[emp.id].transfer_ref"> · {{ paidMap[emp.id].transfer_ref }}</template>
+                <template v-if="paidMap[emp.id].transfer_account"> · {{ paidMap[emp.id].transfer_account }}</template>
+                <template v-if="paidMap[emp.id].transfer_note"> · {{ paidMap[emp.id].transfer_note }}</template>
               </small>
             </div>
             <button class="btn danger sm" @click="del(paidMap[emp.id])" v-html="icon('trash',14)" />
@@ -102,9 +103,19 @@
                   </option>
                 </select>
               </label>
-              <label v-if="form.pay_account_id">رقم الحوالة
-                <input v-model="form.transfer_ref" placeholder="رقم أو مرجع الحوالة" />
-              </label>
+              <template v-if="form.pay_account_id">
+                <div class="cols">
+                  <label>الرقم المرجعي
+                    <input v-model="form.transfer_ref" placeholder="رقم الحوالة أو المرجع" />
+                  </label>
+                  <label>الحساب المحوّل له
+                    <input v-model="form.transfer_account" placeholder="رقم الحساب أو IBAN" />
+                  </label>
+                </div>
+                <label>الإشعار <span style="font-weight:400;color:var(--muted)">(اختياري)</span>
+                  <input v-model="form.transfer_note" placeholder="ملاحظة أو رقم الإشعار" />
+                </label>
+              </template>
               <label>ملاحظة<input v-model="form.note" /></label>
             </div>
           </template>
@@ -144,7 +155,7 @@ const overtimeRate = ref(12)
 
 const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 'بنكي' }
 
-const form = ref({ user_id:0, name:'', base:0, overtime_hours:0, overtime_pay:0, bonus:0, deductions:0, net:0, pay_account_id:'', transfer_ref:'', note:'' })
+const form = ref({ user_id:0, name:'', base:0, overtime_hours:0, overtime_pay:0, bonus:0, deductions:0, net:0, pay_account_id:'', transfer_ref:'', transfer_account:'', transfer_note:'', note:'' })
 
 const paidMap   = computed(() => Object.fromEntries(paid.value.map(s => [s.user_id, s])))
 const paidCount = computed(() => paid.value.length)
@@ -172,7 +183,7 @@ async function load() {
 }
 
 async function openPay(emp) {
-  form.value = { user_id: emp.id, name: emp.name, base: emp.base_salary || 0, overtime_hours: 0, overtime_pay: 0, bonus: 0, deductions: 0, net: emp.base_salary || 0, pay_account_id: '', transfer_ref: '', note: '' }
+  form.value = { user_id: emp.id, name: emp.name, base: emp.base_salary || 0, overtime_hours: 0, overtime_pay: 0, bonus: 0, deductions: 0, net: emp.base_salary || 0, pay_account_id: '', transfer_ref: '', transfer_account: '', transfer_note: '', note: '' }
   advances.value = []
   advancesTotal.value = 0
   selectedAdvIds.value = []
@@ -219,7 +230,9 @@ async function pay() {
       deductions:     form.value.deductions + advances.value.filter(a=>selectedAdvIds.value.includes(a.id)).reduce((s,a)=>s+parseFloat(a.amount),0),
       net:            form.value.net,
       pay_account_id: form.value.pay_account_id || null,
-      transfer_ref:   form.value.pay_account_id ? (form.value.transfer_ref || null) : null,
+      transfer_ref:     form.value.pay_account_id ? (form.value.transfer_ref     || null) : null,
+      transfer_account: form.value.pay_account_id ? (form.value.transfer_account || null) : null,
+      transfer_note:    form.value.pay_account_id ? (form.value.transfer_note    || null) : null,
       note:           form.value.note,
       advance_ids:    selectedAdvIds.value,
     }})
