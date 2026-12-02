@@ -34,9 +34,21 @@ class IspCardController extends BaseApiController
             'blocked'   => (clone $statsQ)->where('status', 'blocked')->count(),
         ];
 
+        $total   = (clone $q)->count();
+        $perPage = max(10, min(200, (int)($request->query('per_page', 50))));
+        $page    = max(1, (int)($request->query('page', 1)));
+        $lastPage = $total > 0 ? (int)ceil($total / $perPage) : 1;
+        $page    = min($page, $lastPage);
+
+        $rows = $q->orderBy('ic.id')->offset(($page - 1) * $perPage)->limit($perPage)->get();
+
         return response()->json([
-            'rows'  => $q->orderBy('ic.id')->get(),
-            'stats' => $stats,
+            'rows'      => $rows,
+            'stats'     => $stats,
+            'total'     => $total,
+            'page'      => $page,
+            'per_page'  => $perPage,
+            'last_page' => $lastPage,
         ]);
     }
 

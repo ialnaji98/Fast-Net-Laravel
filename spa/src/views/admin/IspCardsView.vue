@@ -29,11 +29,11 @@
         <button :class="{ on: status === '' }"          @click="setStatus('')">الكل ({{ stats.total }})</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <select v-model="catFilter" @change="batchFilter='';load()" class="filter-sel">
+        <select v-model="catFilter" @change="batchFilter='';page=1;load()" class="filter-sel">
           <option value="">كل الأنواع</option>
           <option v-for="c in cats" :key="c.id" :value="c.id">{{ c.name }}</option>
         </select>
-        <select v-model="batchFilter" @change="catFilter='';load()" class="filter-sel">
+        <select v-model="batchFilter" @change="catFilter='';page=1;load()" class="filter-sel">
           <option value="">كل الدفعات</option>
           <option v-for="b in batches" :key="b.id" :value="b.id">{{ b.file_name }}</option>
         </select>
@@ -64,6 +64,28 @@
           <button class="icon-btn sm" @click.stop="startEdit(c)" v-html="icon('edit', 15)" />
           <button class="icon-btn sm danger" @click.stop="toDelete = c" v-html="icon('trash', 15)" />
         </div>
+      </div>
+    </div>
+
+    <!-- ===== Pagination ===== -->
+    <div v-if="lastPage > 1 || total > perPage" class="pag-bar">
+      <span class="pag-info">{{ total }} بطاقة</span>
+      <div class="pag-pages">
+        <button class="pag-btn" :disabled="page <= 1" @click="goPage(page - 1)" v-html="icon('arrow-right', 14)" />
+        <template v-for="p in pageNumbers" :key="p">
+          <span v-if="p === '…'" class="pag-ellipsis">…</span>
+          <button v-else class="pag-btn" :class="{ active: p === page }" @click="goPage(p)">{{ p }}</button>
+        </template>
+        <button class="pag-btn" :disabled="page >= lastPage" @click="goPage(page + 1)" v-html="icon('arrow-left', 14)" />
+      </div>
+      <div class="pag-size">
+        عرض
+        <select v-model.number="perPage" @change="changePerPage">
+          <option :value="25">25</option>
+          <option :value="50">50</option>
+          <option :value="100">100</option>
+          <option :value="200">200</option>
+        </select>
       </div>
     </div>
 
@@ -253,7 +275,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
 import { toast, fail } from '../../composables/toast'
@@ -271,6 +293,25 @@ const status      = ref('available')
 const catFilter   = ref('')
 const batchFilter = ref('')
 const q           = ref('')
+
+const page     = ref(1)
+const perPage  = ref(50)
+const total    = ref(0)
+const lastPage = ref(1)
+
+const pageNumbers = computed(() => {
+  const lp = lastPage.value, cp = page.value
+  if (lp <= 7) return Array.from({ length: lp }, (_, i) => i + 1)
+  const set = new Set([1, lp])
+  for (let i = Math.max(2, cp - 2); i <= Math.min(lp - 1, cp + 2); i++) set.add(i)
+  const sorted = [...set].sort((a, b) => a - b)
+  const result = []
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) result.push('…')
+    result.push(sorted[i])
+  }
+  return result
+})
 
 const showImport   = ref(false)
 const importFile   = ref(null)
@@ -306,20 +347,27 @@ function fFileSize(b) {
 }
 
 let debTimer = null
-function debouncedLoad() { clearTimeout(debTimer); debTimer = setTimeout(load, 350) }
-function setStatus(s)    { status.value = s; load() }
+function debouncedLoad() { clearTimeout(debTimer); debTimer = setTimeout(() => { page.value = 1; load() }, 350) }
+function setStatus(s)    { status.value = s; page.value = 1; load() }
+function goPage(p)        { if (typeof p !== 'number') return; page.value = p; load() }
+function changePerPage()  { page.value = 1; load() }
 
 async function load() {
   loading.value = true
   try {
-    const params = {}
+    const params = { page: page.value, per_page: perPage.value }
     if (status.value)      params.status = status.value
     if (catFilter.value)   params.cat    = catFilter.value
     if (batchFilter.value) params.batch  = batchFilter.value
     if (q.value)           params.q      = q.value
     const res  = await api('/admin/isp-cards', { params })
     rows.value  = res.rows
-    if (res.stats) stats.value = res.stats
+    if (res.stats)     stats.value    = res.stats
+    if (res.total !== undefined) {
+      total.value    = res.total
+      lastPage.value = res.last_page || 1
+      page.value     = res.page || 1
+    }
   } catch (e) { fail(e) }
   finally { loading.value = false }
 }
@@ -431,3 +479,17 @@ onMounted(async () => {
   load()
 })
 </script>
+
+<style scoped>
+.pag-bar      { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid var(--line) }
+.pag-info     { font-size:12px; color:var(--muted) }
+.pag-pages    { display:flex; gap:4px; align-items:center }
+.pag-btn      { min-width:32px; height:32px; padding:0 6px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink); font-size:13px; cursor:pointer; transition:all .15s; display:flex; align-items:center; justify-content:center }
+.pag-btn:hover:not(:disabled):not(.active) { border-color:var(--primary); color:var(--primary) }
+.pag-btn.active  { background:var(--primary); border-color:var(--primary); color:#fff; font-weight:600 }
+.pag-btn:disabled { opacity:.4; cursor:default }
+.pag-ellipsis { font-size:13px; color:var(--muted); padding:0 2px }
+.pag-size     { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px }
+.pag-size select { border:1px solid var(--line); border-radius:7px; padding:4px 8px; background:var(--surface); color:var(--ink); font-size:12px }
+@media (max-width:600px) { .pag-bar { flex-direction:column; align-items:flex-start } }
+</style>
