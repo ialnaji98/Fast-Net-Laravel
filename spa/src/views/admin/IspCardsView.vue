@@ -37,6 +37,11 @@
           <option value="">كل الدفعات</option>
           <option v-for="b in batches" :key="b.id" :value="b.id">{{ b.file_name }}</option>
         </select>
+        <select v-model="destFilter" @change="page=1;load()" class="filter-sel">
+          <option value="">كل الوجهات</option>
+          <option value="store">متجر</option>
+          <option value="distributors">موزعين</option>
+        </select>
       </div>
     </div>
 
@@ -131,6 +136,14 @@
                   </select>
                 </label>
               </div>
+              <label>
+                وجهة الدفعة
+                <select v-model="importForm.destination">
+                  <option value="">— غير محدد —</option>
+                  <option value="store">متجر</option>
+                  <option value="distributors">موزعين</option>
+                </select>
+              </label>
             </div>
             <div v-if="importFile" class="file-ready">
               <span v-html="icon('check', 16)" />
@@ -177,6 +190,9 @@
                     <template v-if="b.importer_name"> · {{ b.importer_name }}</template>
                   </small>
                 </div>
+                <span v-if="b.destination" class="badge" :class="b.destination === 'store' ? 'green' : 'amber'">
+                  {{ b.destination === 'store' ? 'متجر' : 'موزعين' }}
+                </span>
                 <div style="display:flex;gap:6px;align-items:center">
                   <select
                     class="filter-sel"
@@ -292,6 +308,7 @@ const stats    = ref({ total: 0, available: 0, used: 0, blocked: 0 })
 const status      = ref('available')
 const catFilter   = ref('')
 const batchFilter = ref('')
+const destFilter  = ref('')
 const q           = ref('')
 
 const page     = ref(1)
@@ -318,7 +335,7 @@ const importFile   = ref(null)
 const fileInput    = ref(null)
 const importing    = ref(false)
 const importResult = ref(null)
-const importForm   = ref({ batch_name: '', category_id: '', template_id: '' })
+const importForm   = ref({ batch_name: '', category_id: '', template_id: '', destination: '' })
 
 const showBatchesModal = ref(false)
 
@@ -359,6 +376,7 @@ async function load() {
     if (status.value)      params.status = status.value
     if (catFilter.value)   params.cat    = catFilter.value
     if (batchFilter.value) params.batch  = batchFilter.value
+    if (destFilter.value)  params.dest   = destFilter.value
     if (q.value)           params.q      = q.value
     const res  = await api('/admin/isp-cards', { params })
     rows.value  = res.rows
@@ -381,7 +399,7 @@ function onFileSelect(e) { importFile.value = e.target.files[0] || null; importR
 
 function closeImport() {
   showImport.value = false; importFile.value = null; importResult.value = null
-  importForm.value = { batch_name: '', category_id: '', template_id: '' }
+  importForm.value = { batch_name: '', category_id: '', template_id: '', destination: '' }
   if (fileInput.value) fileInput.value.value = ''
 }
 
@@ -394,6 +412,7 @@ async function doImport() {
     if (importForm.value.batch_name)  fd.append('batch_name',  importForm.value.batch_name)
     if (importForm.value.category_id) fd.append('category_id', importForm.value.category_id)
     if (importForm.value.template_id) fd.append('template_id', importForm.value.template_id)
+    if (importForm.value.destination) fd.append('destination', importForm.value.destination)
     const res = await http.post('/api/admin/isp-cards/import', fd)
     importResult.value = { imported: res.data.imported, skipped: res.data.skipped || 0, batch_name: res.data.batch_name }
     toast(`تم استيراد ${res.data.imported} بطاقة`)

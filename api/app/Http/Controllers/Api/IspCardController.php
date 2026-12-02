@@ -197,13 +197,14 @@ class IspCardController extends BaseApiController
             return response()->json(['error' => 'لا يوجد ملف.'], 422);
         }
 
-        $file      = $request->file('file');
-        $catId     = $request->category_id ? (int) $request->category_id : null;
-        $tplId     = $request->template_id ? (int) $request->template_id : null;
-        $tpl       = $tplId ? DB::table('card_templates')->where('id', $tplId)->first() : null;
-        $batchName = $this->str($request->batch_name ?? $file->getClientOriginalName(), 200);
+        $file        = $request->file('file');
+        $catId       = $request->category_id ? (int) $request->category_id : null;
+        $tplId       = $request->template_id ? (int) $request->template_id : null;
+        $tpl         = $tplId ? DB::table('card_templates')->where('id', $tplId)->first() : null;
+        $batchName   = $this->str($request->batch_name ?? $file->getClientOriginalName(), 200);
+        $destination = in_array($request->destination, ['store', 'distributors']) ? $request->destination : null;
 
-        $result = $this->ispCards->importBatch($file, $catId, $tpl, $batchName, auth()->id());
+        $result = $this->ispCards->importBatch($file, $catId, $tpl, $batchName, auth()->id(), $destination);
 
         return response()->json($result);
     }

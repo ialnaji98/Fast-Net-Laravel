@@ -39,7 +39,7 @@ class IspCardService
      *
      * Returns ['batch_id' => int|null, 'batch_name' => string, 'imported' => int, 'skipped' => int]
      */
-    public function importBatch(UploadedFile $file, ?int $catId, ?object $tpl, string $batchName, int $userId): array
+    public function importBatch(UploadedFile $file, ?int $catId, ?object $tpl, string $batchName, int $userId, ?string $destination = null): array
     {
         $path        = $file->getRealPath();
         $reader      = \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($path);
@@ -66,6 +66,7 @@ class IspCardService
             'card_count'         => 0,
             'provider_share_pct' => $providerSharePct,
             'note'               => '',
+            'destination'        => $destination,
             'created_at'         => $now,
         ]);
 
