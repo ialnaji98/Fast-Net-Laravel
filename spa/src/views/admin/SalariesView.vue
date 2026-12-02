@@ -41,6 +41,7 @@
               <small style="color:var(--muted);display:block;font-size:11px">
                 {{ fDate(paidMap[emp.id].paid_at) }} ·
                 {{ accountLabel(paidMap[emp.id]) }}
+                <template v-if="paidMap[emp.id].transfer_ref"> · {{ paidMap[emp.id].transfer_ref }}</template>
               </small>
             </div>
             <button class="btn danger sm" @click="del(paidMap[emp.id])" v-html="icon('trash',14)" />
@@ -101,6 +102,9 @@
                   </option>
                 </select>
               </label>
+              <label v-if="form.pay_account_id">رقم الحوالة
+                <input v-model="form.transfer_ref" placeholder="رقم أو مرجع الحوالة" />
+              </label>
               <label>ملاحظة<input v-model="form.note" /></label>
             </div>
           </template>
@@ -140,7 +144,7 @@ const overtimeRate = ref(12)
 
 const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 'بنكي' }
 
-const form = ref({ user_id:0, name:'', base:0, overtime_hours:0, overtime_pay:0, bonus:0, deductions:0, net:0, pay_account_id:'', note:'' })
+const form = ref({ user_id:0, name:'', base:0, overtime_hours:0, overtime_pay:0, bonus:0, deductions:0, net:0, pay_account_id:'', transfer_ref:'', note:'' })
 
 const paidMap   = computed(() => Object.fromEntries(paid.value.map(s => [s.user_id, s])))
 const paidCount = computed(() => paid.value.length)
@@ -168,7 +172,7 @@ async function load() {
 }
 
 async function openPay(emp) {
-  form.value = { user_id: emp.id, name: emp.name, base: emp.base_salary || 0, overtime_hours: 0, overtime_pay: 0, bonus: 0, deductions: 0, net: emp.base_salary || 0, pay_account_id: '', note: '' }
+  form.value = { user_id: emp.id, name: emp.name, base: emp.base_salary || 0, overtime_hours: 0, overtime_pay: 0, bonus: 0, deductions: 0, net: emp.base_salary || 0, pay_account_id: '', transfer_ref: '', note: '' }
   advances.value = []
   advancesTotal.value = 0
   selectedAdvIds.value = []
@@ -215,6 +219,7 @@ async function pay() {
       deductions:     form.value.deductions + advances.value.filter(a=>selectedAdvIds.value.includes(a.id)).reduce((s,a)=>s+parseFloat(a.amount),0),
       net:            form.value.net,
       pay_account_id: form.value.pay_account_id || null,
+      transfer_ref:   form.value.pay_account_id ? (form.value.transfer_ref || null) : null,
       note:           form.value.note,
       advance_ids:    selectedAdvIds.value,
     }})
