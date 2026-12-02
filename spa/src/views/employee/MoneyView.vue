@@ -1,9 +1,9 @@
 <template>
   <div class="page">
     <div class="page-hd">
-      <h2>الرواتب والعهدة</h2>
+      <h2>الرواتب والمالية</h2>
       <button class="btn primary sm" @click="openAdd">
-        <span v-html="icon('plus', 16)" /> طلب عهدة
+        <span v-html="icon('plus', 16)" /> طلب جديد
       </button>
     </div>
 
@@ -16,17 +16,21 @@
         </div>
       </div>
 
-      <h3 style="margin:16px 0 8px">طلبات العهدة</h3>
+      <h3 style="margin:16px 0 8px">طلباتي المالية</h3>
       <div v-if="!requests.length" class="empty-state" style="min-height:80px">لا توجد طلبات</div>
       <div v-else class="req-list">
         <div v-for="r in requests" :key="r.id" class="req-card">
           <div class="req-top">
             <div>
               <div class="req-reason">{{ r.reason }}</div>
-              <div v-if="r.category || r.paid_to" class="req-sub">
-                <span v-if="r.category">{{ r.category }}</span>
-                <span v-if="r.paid_to && r.category"> · </span>
-                <span v-if="r.paid_to">{{ r.paid_to }}</span>
+              <div class="req-sub">
+                <span class="type-badge" :class="r.type === 'advance' ? 'type-advance' : 'type-expense'">
+                  {{ r.type === 'advance' ? 'سلفة شخصية' : 'عهدة شركة' }}
+                </span>
+                <template v-if="r.type !== 'advance'">
+                  <span v-if="r.category"> · {{ r.category }}</span>
+                  <span v-if="r.paid_to"> · {{ r.paid_to }}</span>
+                </template>
               </div>
             </div>
             <div class="req-right">
@@ -60,13 +64,28 @@
       <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
         <div class="modal">
           <header>
-            <h3>{{ editId ? 'تعديل الطلب' : 'طلب عهدة' }}</h3>
+            <h3>{{ editId ? 'تعديل الطلب' : 'طلب جديد' }}</h3>
             <button class="icon-btn" @click="showAdd=false" v-html="icon('close', 22)" />
           </header>
           <div class="modal-body">
             <div class="form">
+              <!-- Type selector -->
+              <div class="type-seg">
+                <button type="button" :class="['type-opt', form.type === 'advance' && 'active']"
+                  @click="form.type = 'advance'">
+                  سلفة شخصية
+                </button>
+                <button type="button" :class="['type-opt', form.type === 'expense' && 'active']"
+                  @click="form.type = 'expense'">
+                  عهدة شركة
+                </button>
+              </div>
+              <p v-if="form.type === 'advance'" class="type-hint">
+                تُخصم من راتبك عند الصرف
+              </p>
               <label>الوصف <span class="req-star">*</span>
-                <input v-model="form.reason" placeholder="وصف العهدة أو سببها" />
+                <input v-model="form.reason"
+                  :placeholder="form.type === 'advance' ? 'سبب السلفة' : 'وصف العهدة أو سببها'" />
               </label>
               <div class="cols">
                 <label>المبلغ (₪) <span class="req-star">*</span>
@@ -76,16 +95,18 @@
                   <input v-model="form.day" type="date" />
                 </label>
               </div>
-              <div class="cols">
-                <label>الفئة
-                  <select v-model="form.category">
-                    <option v-for="c in CATEGORIES" :key="c" :value="c">{{ c }}</option>
-                  </select>
-                </label>
-                <label>الجهة المستفيدة
-                  <input v-model="form.paid_to" placeholder="المورد أو الجهة" />
-                </label>
-              </div>
+              <template v-if="form.type === 'expense'">
+                <div class="cols">
+                  <label>الفئة
+                    <select v-model="form.category">
+                      <option v-for="c in CATEGORIES" :key="c" :value="c">{{ c }}</option>
+                    </select>
+                  </label>
+                  <label>الجهة المستفيدة
+                    <input v-model="form.paid_to" placeholder="المورد أو الجهة" />
+                  </label>
+                </div>
+              </template>
             </div>
           </div>
           <footer>
@@ -120,7 +141,7 @@ const editId   = ref(null)
 const CATEGORIES = ['مواصلات', 'مشتريات', 'خدمات', 'إيجار', 'رواتب', 'أدوات مكتبية', 'صيانة', 'أخرى']
 
 const emptyForm = () => ({
-  reason: '', amount: '', day: new Date().toISOString().slice(0, 10),
+  type: 'advance', reason: '', amount: '', day: new Date().toISOString().slice(0, 10),
   category: 'أخرى', paid_to: '',
 })
 const form = ref(emptyForm())
@@ -134,6 +155,7 @@ function openAdd() {
 function openEdit(r) {
   editId.value = r.id
   form.value = {
+    type:     r.type     || 'expense',
     reason:   r.reason   || '',
     amount:   r.amount   || '',
     day:      r.day      || new Date().toISOString().slice(0, 10),
@@ -186,6 +208,21 @@ onMounted(load)
 .req-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--line); }
 
 .req-star { color: var(--danger, #dc2626); }
+
+/* Type segmented control */
+.type-seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.type-opt {
+  flex: 1; padding: 8px 0; font-size: 13px; font-weight: 600;
+  background: none; border: none; cursor: pointer; color: var(--muted); transition: all .15s;
+}
+.type-opt.active { background: var(--primary); color: #fff; }
+.type-opt:not(.active):hover { background: var(--surface-2, var(--line)); }
+.type-hint { font-size: 12px; color: var(--muted); margin: -4px 0 0; text-align: center; }
+
+/* Type badge on cards */
+.type-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 20px; }
+.type-advance { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
+.type-expense { background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--muted); }
 .form { display: flex; flex-direction: column; gap: 12px; }
 .form label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .form input, .form select {

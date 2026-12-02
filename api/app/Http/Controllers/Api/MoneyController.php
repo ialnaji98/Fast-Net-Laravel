@@ -49,6 +49,7 @@ class MoneyController extends BaseApiController
             'day'      => 'required|string|max:10',
             'category' => 'sometimes|string|max:100',
             'paid_to'  => 'sometimes|string|max:200',
+            'type'     => 'sometimes|in:advance,expense',
         ]);
 
         $uid = $request->user()->id;
@@ -59,14 +60,16 @@ class MoneyController extends BaseApiController
             'day'        => $this->str($request->input('day', '')),
             'category'   => $this->str($request->input('category', 'أخرى')),
             'paid_to'    => $this->str($request->input('paid_to', '')),
+            'type'       => $request->input('type', 'expense'),
             'status'     => 'pending',
             'repaid'     => 0,
             'created_at' => D::now(),
         ]);
 
-        $emp = DB::table('users')->where('id', $uid)->first();
+        $emp       = DB::table('users')->where('id', $uid)->first();
+        $typeLabel = $request->input('type', 'expense') === 'advance' ? 'سلفة شخصية' : 'عهدة شركة';
         $this->notifyFinance(
-            "💰 طلب سلفة جديد\n👤 " . ($emp->name ?? '') .
+            "💰 طلب {$typeLabel} جديد\n👤 " . ($emp->name ?? '') .
             "\n💵 " . number_format($this->num($request->amount), 0) . " ₪" .
             "\n📝 " . $this->str($request->reason)
         );
@@ -88,15 +91,18 @@ class MoneyController extends BaseApiController
             'day'      => 'required|string|max:10',
             'category' => 'sometimes|string|max:100',
             'paid_to'  => 'sometimes|string|max:200',
+            'type'     => 'sometimes|in:advance,expense',
         ]);
 
-        DB::table('money_requests')->where('id', $id)->update([
+        $upd = [
             'amount'   => $this->num($request->amount),
             'reason'   => $this->str($request->reason),
             'day'      => $this->str($request->input('day', '')),
             'category' => $this->str($request->input('category', 'أخرى')),
             'paid_to'  => $this->str($request->input('paid_to', '')),
-        ]);
+        ];
+        if ($request->has('type')) $upd['type'] = $request->input('type');
+        DB::table('money_requests')->where('id', $id)->update($upd);
 
         return response()->json(['ok' => true]);
     }
@@ -166,7 +172,7 @@ class MoneyController extends BaseApiController
 
         DB::table('money_requests')->where('id', $id)->update($data);
 
-        if ($request->status === 'approved') {
+        if ($request->status === 'approved' && ($row->type ?? 'expense') !== 'advance') {
             $method = 'cash';
             if ($payAccountId) {
                 $acc    = DB::table('payment_accounts')->where('id', $payAccountId)->value('type');
@@ -215,6 +221,7 @@ class MoneyController extends BaseApiController
             'day'      => 'required|string|max:10',
             'category' => 'sometimes|string|max:100',
             'paid_to'  => 'sometimes|string|max:200',
+            'type'     => 'sometimes|in:advance,expense',
         ]);
 
         $data = [
@@ -226,6 +233,9 @@ class MoneyController extends BaseApiController
         ];
         if ($request->has('user_id')) {
             $data['user_id'] = (int)$request->input('user_id');
+        }
+        if ($request->has('type')) {
+            $data['type'] = $request->input('type');
         }
 
         DB::table('money_requests')->where('id', $id)->update($data);
@@ -244,6 +254,7 @@ class MoneyController extends BaseApiController
             'category' => 'sometimes|string|max:100',
             'paid_to'  => 'sometimes|string|max:200',
             'pay_account_id' => 'nullable|integer',
+            'type'     => 'sometimes|in:advance,expense',
         ]);
 
         $now          = D::now();
@@ -254,6 +265,7 @@ class MoneyController extends BaseApiController
         $paidTo       = $this->str($request->input('paid_to', ''));
         $reason       = $this->str($request->reason);
         $userId       = (int)$request->user_id;
+        $type         = $request->input('type', 'expense');
 
         $id = DB::table('money_requests')->insertGetId([
             'user_id'        => $userId,
@@ -262,6 +274,7 @@ class MoneyController extends BaseApiController
             'day'            => $day,
             'category'       => $category,
             'paid_to'        => $paidTo,
+            'type'           => $type,
             'pay_account_id' => $payAccountId,
             'status'         => 'approved',
             'repaid'         => 0,
@@ -269,30 +282,33 @@ class MoneyController extends BaseApiController
             'decided_at'     => $now,
         ]);
 
-        $method = 'cash';
-        if ($payAccountId) {
-            $acc    = DB::table('payment_accounts')->where('id', $payAccountId)->value('type');
-            $method = $acc ?: 'bank';
+        if ($type !== 'advance') {
+            $method = 'cash';
+            if ($payAccountId) {
+                $acc    = DB::table('payment_accounts')->where('id', $payAccountId)->value('type');
+                $method = $acc ?: 'bank';
+            }
+
+            DB::table('expenses')->insert([
+                'day'            => $day ?: date('Y-m-d'),
+                'category'       => $category,
+                'amount'         => $amount,
+                'method'         => $method,
+                'pay_account_id' => $payAccountId,
+                'paid_to'        => $paidTo,
+                'note'           => $reason,
+                'user_id'        => $userId,
+                'sender_name'    => '',
+                'reference_no'   => '',
+                'receipt_path'   => '',
+                'created_at'     => $now,
+            ]);
         }
 
-        DB::table('expenses')->insert([
-            'day'            => $day ?: date('Y-m-d'),
-            'category'       => $category,
-            'amount'         => $amount,
-            'method'         => $method,
-            'pay_account_id' => $payAccountId,
-            'paid_to'        => $paidTo,
-            'note'           => $reason,
-            'user_id'        => $userId,
-            'sender_name'    => '',
-            'reference_no'   => '',
-            'receipt_path'   => '',
-            'created_at'     => $now,
-        ]);
-
-        $emp = DB::table('users')->where('id', $userId)->first();
+        $emp      = DB::table('users')->where('id', $userId)->first();
+        $typeLabel = $type === 'advance' ? 'سلفة شخصية' : 'عهدة شركة';
         $this->notifyFinance(
-            "💰 سلفة مسجّلة\n👤 " . ($emp->name ?? '') .
+            "💰 {$typeLabel} مسجّلة\n👤 " . ($emp->name ?? '') .
             "\n💵 " . number_format($amount, 0) . " ₪" .
             "\n📝 " . $reason
         );

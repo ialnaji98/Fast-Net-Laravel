@@ -21,7 +21,10 @@
         <div class="req-top">
           <div class="req-title">
             <span class="req-name">{{ r.name }}</span>
-            <span v-if="r.category" class="badge">{{ r.category }}</span>
+            <span class="type-badge" :class="r.type === 'advance' ? 'type-advance' : 'type-expense'">
+              {{ r.type === 'advance' ? 'سلفة شخصية' : 'عهدة شركة' }}
+            </span>
+            <span v-if="r.type !== 'advance' && r.category" class="badge">{{ r.category }}</span>
           </div>
           <div class="req-amount">₪{{ fMoney(r.amount) }}</div>
         </div>
@@ -74,8 +77,15 @@
                   <option v-for="e in emps" :key="e.id" :value="e.id">{{ e.name }}</option>
                 </select>
               </label>
+              <div v-if="!editId" class="type-seg">
+                <button type="button" :class="['type-opt', form.type === 'advance' && 'active']"
+                  @click="form.type = 'advance'">سلفة شخصية</button>
+                <button type="button" :class="['type-opt', form.type === 'expense' && 'active']"
+                  @click="form.type = 'expense'">عهدة شركة</button>
+              </div>
               <label>الوصف <span class="req-star">*</span>
-                <input v-model="form.reason" placeholder="وصف العهدة أو سببها" />
+                <input v-model="form.reason"
+                  :placeholder="form.type === 'advance' ? 'سبب السلفة' : 'وصف العهدة أو سببها'" />
               </label>
               <div class="cols">
                 <label>المبلغ (₪) <span class="req-star">*</span>
@@ -85,7 +95,7 @@
                   <input v-model="form.day" type="date" />
                 </label>
               </div>
-              <div class="cols">
+              <div v-if="form.type !== 'advance'" class="cols">
                 <label>الفئة
                   <select v-model="form.category">
                     <option v-for="c in CATEGORIES" :key="c" :value="c">{{ c }}</option>
@@ -184,7 +194,7 @@ const CATEGORIES = ['مواصلات', 'مشتريات', 'خدمات', 'إيجا�
 const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 'بنكي' }
 
 const emptyForm = () => ({
-  user_id: '', reason: '', amount: '', day: new Date().toISOString().slice(0, 10),
+  user_id: '', type: 'expense', reason: '', amount: '', day: new Date().toISOString().slice(0, 10),
   category: 'أخرى', paid_to: '', pay_account_id: '',
 })
 const form    = ref(emptyForm())
@@ -203,6 +213,7 @@ function openEdit(r) {
   editId.value = r.id
   form.value = {
     user_id:        r.user_id,
+    type:           r.type           || 'expense',
     reason:         r.reason         || '',
     amount:         r.amount         || '',
     day:            r.day            || new Date().toISOString().slice(0, 10),
@@ -324,4 +335,18 @@ onMounted(load)
 
 .btn.success { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
 .btn.success:hover { background: color-mix(in srgb, var(--ok) 20%, transparent); }
+
+/* Type badge on cards */
+.type-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 20px; }
+.type-advance { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
+.type-expense { background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--muted); }
+
+/* Type segmented control */
+.type-seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.type-opt {
+  flex: 1; padding: 8px 0; font-size: 13px; font-weight: 600;
+  background: none; border: none; cursor: pointer; color: var(--muted); transition: all .15s;
+}
+.type-opt.active { background: var(--primary); color: #fff; }
+.type-opt:not(.active):hover { background: var(--surface-2, var(--line)); }
 </style>
