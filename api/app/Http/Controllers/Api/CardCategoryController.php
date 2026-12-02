@@ -23,6 +23,7 @@ class CardCategoryController extends BaseApiController
             'price'      => $this->num($request->price ?? 0),
             'discount'   => $this->num($request->discount ?? 0),
             'sheet_size' => max(1, (int) ($request->sheet_size ?? 60)),
+            'speed'      => $this->str($request->speed ?? '') ?: null,
             'active'     => 1,
             'created_at' => D::now(),
         ]);
@@ -37,6 +38,7 @@ class CardCategoryController extends BaseApiController
         if ($request->has('price'))         $data['price']         = $this->num($request->price);
         if ($request->has('discount'))      $data['discount']      = $this->num($request->discount);
         if ($request->has('sheet_size'))    $data['sheet_size']    = max(1, (int) $request->sheet_size);
+        if ($request->has('speed'))         $data['speed']         = $this->str($request->speed ?? '') ?: null;
         if ($request->has('active'))        $data['active']        = $request->active ? 1 : 0;
         if ($request->has('store_enabled')) $data['store_enabled'] = $request->store_enabled ? 1 : 0;
         if ($request->has('store_price'))   $data['store_price']   = $request->store_price !== null
