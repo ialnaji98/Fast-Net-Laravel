@@ -57,8 +57,8 @@
             <span>{{ s.distributor_name || 'بدون موزع' }} · {{ fDay(s.day) }}</span>
           </div>
           <div class="li-end" style="flex-direction:column;align-items:flex-end;gap:2px">
-            <b>₪{{ fMoney(s.net) }}</b>
-            <small style="color:var(--ok)">ربح ₪{{ fMoney(s.gross_profit) }}</small>
+            <b>{{ fMoney(s.net) }}</b>
+            <small style="color:var(--ok)">ربح {{ fMoney(s.gross_profit) }}</small>
           </div>
           <button class="icon-btn sm" style="color:var(--danger)" @click="del(s)" v-html="icon('trash',16)" />
         </div>
@@ -125,15 +125,15 @@
               <div v-if="preview.net > 0" class="profit-box">
                 <div class="profit-row">
                   <span>الإيراد</span>
-                  <b>₪{{ fMoney(preview.net) }}</b>
+                  <b>{{ fMoney(preview.net) }}</b>
                 </div>
                 <div class="profit-row">
                   <span>تكلفة المزود ({{ preview.pct }}%)</span>
-                  <b class="neg">— ₪{{ fMoney(preview.cost) }}</b>
+                  <b class="neg">— {{ fMoney(preview.cost) }}</b>
                 </div>
                 <div class="profit-row total">
                   <span>صافي الربح</span>
-                  <b :class="preview.profit >= 0 ? 'ok' : 'neg'">₪{{ fMoney(preview.profit) }}</b>
+                  <b :class="preview.profit >= 0 ? 'ok' : 'neg'">{{ fMoney(preview.profit) }}</b>
                 </div>
               </div>
 

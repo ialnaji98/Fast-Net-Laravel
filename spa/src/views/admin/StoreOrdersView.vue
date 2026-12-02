@@ -37,7 +37,7 @@
         </div>
         <div style="display:flex;align-items:center;gap:10px">
           <span class="badge" :class="statusClass(r.status)">{{ statusLabel(r.status) }}</span>
-          <b style="font-size:14px;white-space:nowrap">₪{{ fMoney(r.total) }}</b>
+          <b style="font-size:14px;white-space:nowrap">{{ fMoney(r.total) }}</b>
         </div>
       </div>
     </div>

@@ -5,7 +5,7 @@
     <div v-else-if="!rows.length" class="empty-state">لا يوجد مخزون</div>
     <div v-else class="list">
       <div v-for="r in rows" :key="r.id" class="list-row">
-        <div class="list-info"><b>{{ r.category_name }}</b><small>سعر البيع ₪{{ fMoney(r.price) }}</small></div>
+        <div class="list-info"><b>{{ r.category_name }}</b><small>سعر البيع {{ fMoney(r.price) }}</small></div>
         <span class="badge" :class="r.qty>0?'green':'red'">{{ r.qty }} قطعة</span>
       </div>
     </div>

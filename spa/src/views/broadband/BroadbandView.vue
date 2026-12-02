@@ -59,7 +59,7 @@
       <div v-for="s in rows" :key="s.id" class="list-row clickable" @click="openDetail(s)">
         <div class="list-info">
           <b>{{ s.name }}</b>
-          <small>{{ s.phone }}{{ s.ip_address ? ' · ' + s.ip_address : '' }} · ₪{{ fMoney(s.price) }}/شهر</small>
+          <small>{{ s.phone }}{{ s.ip_address ? ' · ' + s.ip_address : '' }} · {{ fMoney(s.price) }}/شهر</small>
         </div>
         <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
           <span v-if="s.expires_on" class="badge" :class="expiryClass(s.expires_on)">{{ fExpiry(s.expires_on) }}</span>
@@ -115,15 +115,15 @@
             <div class="report-kpi">
               <div class="report-kpi-card">
                 <div class="report-kpi-label">الاشتراكات المطلوبة</div>
-                <div class="report-kpi-val">₪{{ fMoney(report.total_due) }}</div>
+                <div class="report-kpi-val">{{ fMoney(report.total_due) }}</div>
               </div>
               <div class="report-kpi-card ok">
                 <div class="report-kpi-label">المحصّل هذا الشهر</div>
-                <div class="report-kpi-val">₪{{ fMoney(report.total_paid) }}</div>
+                <div class="report-kpi-val">{{ fMoney(report.total_paid) }}</div>
               </div>
               <div class="report-kpi-card danger">
                 <div class="report-kpi-label">المتبقي</div>
-                <div class="report-kpi-val">₪{{ fMoney(report.remaining) }}</div>
+                <div class="report-kpi-val">{{ fMoney(report.remaining) }}</div>
               </div>
             </div>
 
@@ -149,7 +149,7 @@
                 <tbody>
                   <tr v-for="s in filteredReport" :key="s.id" class="report-row" @click="goSub(s.id)">
                     <td>{{ s.name }}</td>
-                    <td>₪{{ fMoney(s.price) }}</td>
+                    <td>{{ fMoney(s.price) }}</td>
                     <td>{{ s.paid > 0 ? '₪' + fMoney(s.paid) : '—' }}</td>
                     <td :class="s.balance > 0 ? 'bal-credit' : s.balance < 0 ? 'bal-debt' : ''">
                       {{ s.balance === 0 ? '—' : (s.balance > 0 ? '+' : '') + '₪' + fMoney(Math.abs(s.balance)) }}

@@ -16,7 +16,7 @@
       <div class="kpi-grid" style="--cols:3">
         <div class="kpi-card">
           <div class="kpi-label">إجمالي الرواتب</div>
-          <div class="kpi-val">₪{{ fMoney(totalNet) }}</div>
+          <div class="kpi-val">{{ fMoney(totalNet) }}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">تم الصرف</div>
@@ -33,11 +33,11 @@
         <div v-for="emp in emps" :key="emp.id" class="list-row" style="align-items:center">
           <div class="list-info">
             <b>{{ emp.name }}</b>
-            <small>{{ emp.job_title || '—' }} · قاعدة ₪{{ fMoney(emp.base_salary) }}</small>
+            <small>{{ emp.job_title || '—' }} · قاعدة {{ fMoney(emp.base_salary) }}</small>
           </div>
           <template v-if="paidMap[emp.id]">
             <div style="text-align:left">
-              <div class="badge green">₪{{ fMoney(paidMap[emp.id].net) }}</div>
+              <div class="badge green">{{ fMoney(paidMap[emp.id].net) }}</div>
               <small style="color:var(--muted);display:block;font-size:11px">
                 {{ fDate(paidMap[emp.id].paid_at) }} ·
                 {{ accountLabel(paidMap[emp.id]) }}
@@ -82,16 +82,16 @@
 
               <!-- Advances -->
               <div v-if="advances.length" class="advances-block">
-                <div class="advances-hd">سلف مستحقة (₪{{ fMoney(advancesTotal) }})</div>
+                <div class="advances-hd">سلف مستحقة ({{ fMoney(advancesTotal) }})</div>
                 <label v-for="adv in advances" :key="adv.id" class="adv-row">
                   <input type="checkbox" v-model="selectedAdvIds" :value="adv.id" @change="calcNet" />
-                  {{ adv.reason }} — ₪{{ fMoney(adv.amount) }}
+                  {{ adv.reason }} — {{ fMoney(adv.amount) }}
                 </label>
               </div>
 
               <div class="net-row">
                 <span>الصافي</span>
-                <strong style="font-size:18px;color:var(--primary)">₪{{ fMoney(form.net) }}</strong>
+                <strong style="font-size:18px;color:var(--primary)">{{ fMoney(form.net) }}</strong>
               </div>
               <label>طريقة الصرف
                 <select v-model="form.pay_account_id">

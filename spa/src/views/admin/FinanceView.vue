@@ -26,7 +26,7 @@
             </span>
             <span v-if="r.type !== 'advance' && r.category" class="badge">{{ r.category }}</span>
           </div>
-          <div class="req-amount">₪{{ fMoney(r.amount) }}</div>
+          <div class="req-amount">{{ fMoney(r.amount) }}</div>
         </div>
 
         <!-- Tier 2: description + paid_to + date -->
@@ -142,7 +142,7 @@
               </div>
               <div class="settle-row">
                 <span>المبلغ</span>
-                <b>₪{{ fMoney(settleModal.row?.amount) }}</b>
+                <b>{{ fMoney(settleModal.row?.amount) }}</b>
               </div>
               <div v-if="settleModal.row?.reason" class="settle-row">
                 <span>الوصف</span>

@@ -12,7 +12,7 @@
       <div class="kpi-grid" style="--cols:1;margin-bottom:16px">
         <div class="kpi-card">
           <div class="kpi-label">سلف شخصية مستحقة</div>
-          <div class="kpi-val">₪{{ fMoney(data.advances || 0) }}</div>
+          <div class="kpi-val">{{ fMoney(data.advances || 0) }}</div>
         </div>
       </div>
 
@@ -34,7 +34,7 @@
               </div>
             </div>
             <div class="req-right">
-              <span class="req-amount">₪{{ fMoney(r.amount) }}</span>
+              <span class="req-amount">{{ fMoney(r.amount) }}</span>
               <span v-if="r.day" class="req-date">{{ r.day }}</span>
             </div>
           </div>
@@ -54,7 +54,7 @@
       <div v-else class="list">
         <div v-for="s in salaries" :key="s.id" class="list-row">
           <div class="list-info"><b>{{ s.week }}</b><small>{{ s.note }}</small></div>
-          <span>₪{{ fMoney(s.net) }}</span>
+          <span>{{ fMoney(s.net) }}</span>
         </div>
       </div>
     </template>

@@ -12,7 +12,7 @@
           <b>{{ d.name }}</b>
           <small>{{ d.phone }}{{ d.sheet_price > 0 ? ` · ورقة ₪${fMoney(d.sheet_price)}` : '' }}</small>
         </div>
-        <span :class="d.remaining<=0?'badge green':'badge amber'">₪{{ fMoney(d.remaining) }}</span>
+        <span :class="d.remaining<=0?'badge green':'badge amber'">{{ fMoney(d.remaining) }}</span>
       </div>
     </div>
     <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">

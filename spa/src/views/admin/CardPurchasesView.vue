@@ -6,7 +6,7 @@
     <div v-else class="list">
       <div v-for="r in rows" :key="r.id" class="list-row">
         <div class="list-info"><b>{{ r.category_name }} × {{ r.qty }}</b><small>{{ fDay(r.day) }}</small></div>
-        <span>₪{{ fMoney(r.total) }}</span>
+        <span>{{ fMoney(r.total) }}</span>
       </div>
     </div>
     <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">

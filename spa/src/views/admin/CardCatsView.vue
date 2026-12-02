@@ -7,8 +7,8 @@
         <div class="list-info">
           <b>{{ c.name }}</b>
           <small>
-            سعر ₪{{ fMoney(c.price) }} · ورقة {{ c.sheet_size ?? 60 }} بطاقة
-            <span v-if="c.store_enabled" class="pill ok" style="margin-inline-start:6px">متجر ₪{{ fMoney(c.store_price) }}</span>
+            سعر {{ fMoney(c.price) }} · ورقة {{ c.sheet_size ?? 60 }} بطاقة
+            <span v-if="c.store_enabled" class="pill ok" style="margin-inline-start:6px">متجر {{ fMoney(c.store_price) }}</span>
           </small>
         </div>
         <button class="icon-btn" @click="startEdit(c)" v-html="icon('edit',18)" />
