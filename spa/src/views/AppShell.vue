@@ -251,6 +251,7 @@ const avColor = computed(() => {
 const ADMIN_NAV = [
   { type: 'group', label: 'المتابعة اليومية' },
   { key: 'dash',       label: 'لوحة التحكم',         icon: 'dashboard' },
+  { key: 'home',       label: 'حضوري',                icon: 'fingerprint' },
   { key: 'attendance', label: 'الحضور',               icon: 'clock' },
   { key: 'atasks',     label: 'المهام',               icon: 'tasks' },
   { key: 'finance',    label: 'المالية',              icon: 'money' },

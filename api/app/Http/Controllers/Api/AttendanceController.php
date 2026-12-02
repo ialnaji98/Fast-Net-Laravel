@@ -33,9 +33,17 @@ class AttendanceController extends BaseApiController
             ->get(['id', 'check_in', 'check_out'])
             ->toArray();
 
-        $openTasks = DB::table('tasks')
-            ->where('user_id', $uid)
-            ->whereIn('status', ['open', 'submitted'])
+        $openTasks = DB::table('tasks as t')
+            ->where(function ($q) use ($uid) {
+                $q->where('t.user_id', $uid)
+                  ->orWhereExists(function ($sub) use ($uid) {
+                      $sub->select(DB::raw(1))
+                          ->from('task_assignments as ta')
+                          ->where('ta.user_id', $uid)
+                          ->whereColumn('ta.task_id', 't.id');
+                  });
+            })
+            ->whereIn('t.status', ['open', 'submitted'])
             ->count();
 
         return response()->json([
