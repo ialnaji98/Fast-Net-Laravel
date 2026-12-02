@@ -88,12 +88,21 @@ class SalaryController extends BaseApiController
     {
         $this->requirePerm('finance', 'add');
         $request->validate([
-            'user_id' => 'required|integer',
-            'month'   => 'required|string',
-            'net'     => 'required|numeric',
+            'user_id'        => 'required|integer',
+            'month'          => 'required|string',
+            'net'            => 'required|numeric',
+            'pay_account_id' => 'nullable|integer',
         ]);
 
-        $now = D::now();
+        $now          = D::now();
+        $payAccountId = $this->num($request->input('pay_account_id')) ?: null;
+
+        $method = 'cash';
+        if ($payAccountId) {
+            $acc    = DB::table('payment_accounts')->where('id', $payAccountId)->value('type');
+            $method = $acc ?: 'bank';
+        }
+
         $id  = DB::table('salaries')->insertGetId([
             'user_id'        => (int)$request->user_id,
             'month'          => $this->str($request->month),
@@ -103,7 +112,8 @@ class SalaryController extends BaseApiController
             'bonus'          => $this->num($request->bonus ?? 0),
             'deductions'     => $this->num($request->deductions ?? 0),
             'net'            => $this->num($request->net),
-            'method'         => $this->str($request->method ?? 'cash'),
+            'method'         => $method,
+            'pay_account_id' => $payAccountId,
             'note'           => $this->str($request->note ?? ''),
             'paid_at'        => $now,
             'received_at'    => null,

@@ -38,7 +38,10 @@
           <template v-if="paidMap[emp.id]">
             <div style="text-align:left">
               <div class="badge green">₪{{ fMoney(paidMap[emp.id].net) }}</div>
-              <small style="color:var(--muted);display:block;font-size:11px">{{ fDate(paidMap[emp.id].paid_at) }}</small>
+              <small style="color:var(--muted);display:block;font-size:11px">
+                {{ fDate(paidMap[emp.id].paid_at) }} ·
+                {{ accountLabel(paidMap[emp.id]) }}
+              </small>
             </div>
             <button class="btn danger sm" @click="del(paidMap[emp.id])" v-html="icon('trash',14)" />
           </template>
@@ -91,10 +94,11 @@
                 <strong style="font-size:18px;color:var(--primary)">₪{{ fMoney(form.net) }}</strong>
               </div>
               <label>طريقة الصرف
-                <select v-model="form.method">
-                  <option value="cash">نقد</option>
-                  <option value="bank">بنك</option>
-                  <option value="jawwal">جوال</option>
+                <select v-model="form.pay_account_id">
+                  <option value="">نقداً</option>
+                  <option v-for="a in accounts" :key="a.id" :value="a.id">
+                    {{ a.name }} — {{ a.bank || TYPE_LABELS[a.type] || a.type }}
+                  </option>
                 </select>
               </label>
               <label>ملاحظة<input v-model="form.note" /></label>
@@ -128,12 +132,15 @@ const showModal  = ref(false)
 const month   = ref((settings.today || new Date().toISOString().slice(0,10)).slice(0,7))
 const emps    = ref([])
 const paid    = ref([])
+const accounts = ref([])
 const advances     = ref([])
 const advancesTotal = ref(0)
 const selectedAdvIds = ref([])
 const overtimeRate = ref(12)
 
-const form = ref({ user_id:0, name:'', base:0, overtime_hours:0, overtime_pay:0, bonus:0, deductions:0, net:0, method:'cash', note:'' })
+const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 'بنكي' }
+
+const form = ref({ user_id:0, name:'', base:0, overtime_hours:0, overtime_pay:0, bonus:0, deductions:0, net:0, pay_account_id:'', note:'' })
 
 const paidMap   = computed(() => Object.fromEntries(paid.value.map(s => [s.user_id, s])))
 const paidCount = computed(() => paid.value.length)
@@ -149,17 +156,19 @@ function shiftMonth(d) {
 async function load() {
   loading.value = true
   try {
-    const [e, s] = await Promise.all([
+    const [e, s, a] = await Promise.all([
       api('/admin/employees'),
-      api('/admin/salaries', { params: { month: month.value } })
+      api('/admin/salaries', { params: { month: month.value } }),
+      accounts.value.length ? Promise.resolve({ rows: accounts.value }) : api('/admin/pay-accounts'),
     ])
-    emps.value = e.rows || []
-    paid.value = s.rows || []
+    emps.value     = e.rows || []
+    paid.value     = s.rows || []
+    accounts.value = a.rows || accounts.value
   } catch(e) { fail(e) } finally { loading.value = false }
 }
 
 async function openPay(emp) {
-  form.value = { user_id: emp.id, name: emp.name, base: emp.base_salary || 0, overtime_hours: 0, overtime_pay: 0, bonus: 0, deductions: 0, net: emp.base_salary || 0, method: emp.payout_type || 'cash', note: '' }
+  form.value = { user_id: emp.id, name: emp.name, base: emp.base_salary || 0, overtime_hours: 0, overtime_pay: 0, bonus: 0, deductions: 0, net: emp.base_salary || 0, pay_account_id: '', note: '' }
   advances.value = []
   advancesTotal.value = 0
   selectedAdvIds.value = []
@@ -171,12 +180,18 @@ async function openPay(emp) {
     form.value.overtime_hours = s.overtime_hours
     overtimeRate.value        = s.overtime_rate
     form.value.overtime_pay   = s.overtime_pay
-    form.value.method         = s.method || 'cash'
+    form.value.pay_account_id = ''
     advances.value      = s.advances || []
     advancesTotal.value = s.advances_total || 0
     selectedAdvIds.value = advances.value.map(a => a.id)
     calcNet()
   } catch(e) { fail(e) } finally { suggesting.value = false }
+}
+
+function accountLabel(row) {
+  if (!row.pay_account_id) return 'نقداً'
+  const acc = accounts.value.find(a => a.id === row.pay_account_id)
+  return acc ? (acc.name + (acc.bank ? ' — ' + acc.bank : '')) : 'حوالة'
 }
 
 function calcNet() {
@@ -199,7 +214,7 @@ async function pay() {
       bonus:          form.value.bonus,
       deductions:     form.value.deductions + advances.value.filter(a=>selectedAdvIds.value.includes(a.id)).reduce((s,a)=>s+parseFloat(a.amount),0),
       net:            form.value.net,
-      method:         form.value.method,
+      pay_account_id: form.value.pay_account_id || null,
       note:           form.value.note,
       advance_ids:    selectedAdvIds.value,
     }})
