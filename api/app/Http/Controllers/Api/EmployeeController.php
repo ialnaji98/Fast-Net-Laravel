@@ -34,10 +34,11 @@ class EmployeeController extends BaseApiController
             ->pluck('user_id')
             ->toArray();
 
-        $openTaskCounts = DB::table('tasks')
-            ->whereIn('status', ['open','submitted'])
-            ->select('user_id', DB::raw('count(*) as cnt'))
-            ->groupBy('user_id')
+        $openTaskCounts = DB::table('task_assignments as ta')
+            ->join('tasks as t', 't.id', '=', 'ta.task_id')
+            ->whereIn('t.status', ['open','submitted'])
+            ->select('ta.user_id', DB::raw('count(*) as cnt'))
+            ->groupBy('ta.user_id')
             ->pluck('cnt', 'user_id');
 
         return response()->json([
@@ -73,10 +74,11 @@ class EmployeeController extends BaseApiController
             ->limit(30)
             ->get();
 
-        $tasks = DB::table('tasks')
-            ->where('user_id', $id)
-            ->orderByDesc('created_at')
-            ->limit(30)
+        $tasks = DB::table('tasks as t')
+            ->join('task_assignments as ta', 'ta.task_id', '=', 't.id')
+            ->where('ta.user_id', $id)
+            ->orderByDesc('t.created_at')
+            ->select('t.*')
             ->get();
 
         $salaries = DB::table('salaries')
@@ -93,9 +95,10 @@ class EmployeeController extends BaseApiController
 
         $thisMonth = date('Y-m');
         $kpis = [
-            'open_tasks'       => DB::table('tasks')
-                ->where('user_id', $id)
-                ->whereIn('status', ['open', 'submitted'])
+            'open_tasks'       => DB::table('tasks as t')
+                ->join('task_assignments as ta', 'ta.task_id', '=', 't.id')
+                ->where('ta.user_id', $id)
+                ->whereIn('t.status', ['open', 'submitted'])
                 ->count(),
             'attendance_month' => DB::table('attendance')
                 ->where('user_id', $id)
