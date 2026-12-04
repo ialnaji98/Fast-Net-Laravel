@@ -24,7 +24,7 @@ class SalaryController extends BaseApiController
     // GET /api/admin/salaries?month=YYYY-MM
     public function index(Request $request)
     {
-        $this->requirePerm('finance', 'view');
+        $this->requirePerm('salaries', 'view');
         $month = $request->query('month', D::monthOf());
 
         $rows = DB::table('salaries as s')
@@ -40,7 +40,7 @@ class SalaryController extends BaseApiController
     // GET /api/admin/salaries/suggest?user_id=&month=YYYY-MM
     public function suggest(Request $request)
     {
-        $this->requirePerm('finance', 'view');
+        $this->requirePerm('salaries', 'view');
         $uid   = (int)$request->query('user_id');
         $month = $request->query('month', D::monthOf());
         $cfg   = SettingsHelper::get();
@@ -87,7 +87,7 @@ class SalaryController extends BaseApiController
     // POST /api/admin/salaries
     public function store(Request $request)
     {
-        $this->requirePerm('finance', 'add');
+        $this->requirePerm('salaries', 'add');
         $request->validate([
             'user_id'        => 'required|integer',
             'month'          => 'required|string',
@@ -149,7 +149,7 @@ class SalaryController extends BaseApiController
     // DELETE /api/admin/salaries/:id
     public function destroy(int $id)
     {
-        $this->requirePerm('finance', 'delete');
+        $this->requirePerm('salaries', 'delete');
         DB::table('salaries')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

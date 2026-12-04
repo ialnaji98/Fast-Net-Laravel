@@ -126,7 +126,8 @@ const { api } = useApi()
 const MODULES = [
   { key: 'attendance',   label: 'الحضور والغياب' },
   { key: 'tasks',        label: 'المهام' },
-  { key: 'finance',      label: 'المالية والرواتب' },
+  { key: 'finance',      label: 'المالية' },
+  { key: 'salaries',    label: 'صرف الرواتب' },
   { key: 'subscribers',  label: 'مشتركو الهوتسبوت' },
   { key: 'accounts',     label: 'حسابات الشبكة' },
   { key: 'broadband',    label: 'البرودباند' },
