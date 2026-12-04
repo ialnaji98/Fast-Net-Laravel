@@ -150,15 +150,53 @@
           <div class="sal-head">
             <span>الشهر</span><span>الأساسي</span><span>الإضافي</span><span>المكافأة</span><span>الخصومات</span><span>الصافي</span><span>الحالة</span>
           </div>
-          <div v-for="s in salaries" :key="s.id" class="sal-row">
-            <span>{{ fMonth(s.month) }}</span>
-            <span>{{ fNum(s.base) }}</span>
-            <span>{{ s.overtime_pay > 0 ? '+' + fNum(s.overtime_pay) : '—' }}</span>
-            <span>{{ s.bonus > 0 ? '+' + fNum(s.bonus) : '—' }}</span>
-            <span style="color:var(--danger)">{{ s.deductions > 0 ? '−' + fNum(s.deductions) : '—' }}</span>
-            <span style="font-weight:700">{{ fNum(s.net) }}</span>
-            <span class="badge" :class="s.received_at ? 'green' : 'orange'">{{ s.received_at ? 'مستلم' : 'مدفوع' }}</span>
-          </div>
+          <template v-for="s in salaries" :key="s.id">
+            <div class="sal-row clickable" :class="{ 'sal-row-on': expandedSal === s.id }" @click="expandedSal = expandedSal === s.id ? null : s.id">
+              <span>{{ fMonth(s.month) }}</span>
+              <span>{{ fNum(s.base) }}</span>
+              <span>{{ s.overtime_pay > 0 ? '+' + fNum(s.overtime_pay) : '—' }}</span>
+              <span>{{ s.bonus > 0 ? '+' + fNum(s.bonus) : '—' }}</span>
+              <span style="color:var(--danger)">{{ s.deductions > 0 ? '−' + fNum(s.deductions) : '—' }}</span>
+              <span style="font-weight:700">{{ fNum(s.net) }}</span>
+              <span class="badge" :class="s.received_at ? 'green' : 'orange'">{{ s.received_at ? 'مستلم' : 'مدفوع' }}</span>
+            </div>
+            <div v-if="expandedSal === s.id" class="sal-detail">
+              <div class="sal-det-grid">
+                <div v-if="s.overtime_hours > 0" class="sal-det-item">
+                  <span class="sal-det-lbl">ساعات إضافية</span>
+                  <span>{{ s.overtime_hours }} ساعة</span>
+                </div>
+                <div class="sal-det-item">
+                  <span class="sal-det-lbl">طريقة الدفع</span>
+                  <span>{{ PAYOUT[s.method] || s.method || '—' }}</span>
+                </div>
+                <div class="sal-det-item">
+                  <span class="sal-det-lbl">تاريخ الصرف</span>
+                  <span>{{ fDate(s.paid_at) }}</span>
+                </div>
+                <div v-if="s.received_at" class="sal-det-item">
+                  <span class="sal-det-lbl">تاريخ الاستلام</span>
+                  <span>{{ fDate(s.received_at) }}</span>
+                </div>
+                <div v-if="s.transfer_ref" class="sal-det-item">
+                  <span class="sal-det-lbl">رقم الحوالة</span>
+                  <span class="dir-ltr">{{ s.transfer_ref }}</span>
+                </div>
+                <div v-if="s.transfer_account" class="sal-det-item">
+                  <span class="sal-det-lbl">الحساب</span>
+                  <span class="dir-ltr">{{ s.transfer_account }}</span>
+                </div>
+                <div v-if="s.transfer_note" class="sal-det-item" style="grid-column:1/-1">
+                  <span class="sal-det-lbl">ملاحظة الحوالة</span>
+                  <span>{{ s.transfer_note }}</span>
+                </div>
+                <div v-if="s.note" class="sal-det-item" style="grid-column:1/-1">
+                  <span class="sal-det-lbl">ملاحظة</span>
+                  <span>{{ s.note }}</span>
+                </div>
+              </div>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -311,7 +349,7 @@ import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
-import { fTime, fDay, fDur, fNum, fMoney, fMonth, PAYOUT } from '../../composables/format'
+import { fTime, fDay, fDur, fNum, fMoney, fMonth, fDate, PAYOUT } from '../../composables/format'
 import TaskDetailModal from '../../components/TaskDetailModal.vue'
 import { toast, fail } from '../../composables/toast'
 
@@ -335,7 +373,8 @@ const departments= ref([])
 const roles      = ref([])
 const managers   = ref([])
 
-const taskDetail = ref(null)
+const taskDetail  = ref(null)
+const expandedSal = ref(null)
 
 const tab = ref('info')
 const TABS = computed(() => [
@@ -591,6 +630,11 @@ watch(empId, (v) => { if (v) load(); else router.push({ name: 'emps' }) }, { imm
 .sal-head, .sal-row { display:grid; grid-template-columns:2fr 1fr 1fr 1fr 1fr 1fr 1fr; gap:6px; padding:9px 14px; font-size:13px; min-width:600px; }
 .sal-head { background:var(--surface-2); font-weight:700; color:var(--muted); }
 .sal-row  { border-top:1px solid var(--line); }
+.sal-row-on { background:var(--surface); }
+.sal-detail { border-top:1px solid var(--line); background:var(--surface-2); padding:12px 16px; }
+.sal-det-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px 20px; }
+.sal-det-item { display:flex; flex-direction:column; gap:2px; font-size:13px; }
+.sal-det-lbl { font-size:11px; font-weight:700; color:var(--muted); }
 
 /* Edit section headers */
 .edit-sec { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; padding:12px 0 4px; border-top:1px solid var(--line); margin-top:4px; }
