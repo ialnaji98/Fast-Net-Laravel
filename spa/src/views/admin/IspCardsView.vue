@@ -39,8 +39,7 @@
         </select>
         <select v-model="destFilter" @change="page=1;load()" class="filter-sel">
           <option value="">كل الوجهات</option>
-          <option value="store">متجر</option>
-          <option value="distributors">موزعين</option>
+          <option v-for="d in DESTINATIONS" :key="d.value" :value="d.value">{{ d.label }}</option>
         </select>
       </div>
     </div>
@@ -140,9 +139,7 @@
                 وجهة الدفعة
                 <select v-model="importForm.destination">
                   <option value="">— غير محدد —</option>
-                  <option value="jawwal_store">متجر جوال باي</option>
-                  <option value="palpay_store">متجر بال باي</option>
-                  <option value="distributors">الموزعون</option>
+                  <option v-for="d in DESTINATIONS" :key="d.value" :value="d.value">{{ d.label }}</option>
                 </select>
               </label>
             </div>
@@ -398,10 +395,14 @@ async function loadBatches() {
 // ── Import ──────────────────────────────────────────────────────
 function onFileSelect(e) { importFile.value = e.target.files[0] || null; importResult.value = null }
 
-const DEST_LABELS = { jawwal_store: 'متجر جوال باي', palpay_store: 'متجر بال باي', distributors: 'الموزعون' }
-const DEST_CLASSES = { jawwal_store: 'amber', palpay_store: 'purple', distributors: 'green' }
-const destLabel = (d) => DEST_LABELS[d] || d
-const destClass = (d) => DEST_CLASSES[d] || 'gray'
+const DESTINATIONS = [
+  { value: 'jawwal_store', label: 'متجر جوال باي', badge: 'amber'  },
+  { value: 'palpay_store', label: 'متجر بال باي',  badge: 'purple' },
+  { value: 'distributors', label: 'الموزعون',       badge: 'green'  },
+]
+const _destMap   = Object.fromEntries(DESTINATIONS.map(d => [d.value, d]))
+const destLabel  = (v) => _destMap[v]?.label || v
+const destClass  = (v) => _destMap[v]?.badge  || 'gray'
 
 function closeImport() {
   showImport.value = false; importFile.value = null; importResult.value = null
