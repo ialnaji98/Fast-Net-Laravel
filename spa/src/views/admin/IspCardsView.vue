@@ -398,8 +398,8 @@ async function loadBatches() {
 // ── Import ──────────────────────────────────────────────────────
 function onFileSelect(e) { importFile.value = e.target.files[0] || null; importResult.value = null }
 
-const DEST_LABELS = { jawwal_store: 'متجر جوال باي', palpay_store: 'متجر بال باي', distributors: 'الموزعون', store: 'متجر' }
-const DEST_CLASSES = { jawwal_store: 'amber', palpay_store: 'purple', distributors: 'green', store: 'green' }
+const DEST_LABELS = { jawwal_store: 'متجر جوال باي', palpay_store: 'متجر بال باي', distributors: 'الموزعون' }
+const DEST_CLASSES = { jawwal_store: 'amber', palpay_store: 'purple', distributors: 'green' }
 const destLabel = (d) => DEST_LABELS[d] || d
 const destClass = (d) => DEST_CLASSES[d] || 'gray'
 

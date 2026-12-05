@@ -202,7 +202,7 @@ class IspCardController extends BaseApiController
         $tplId       = $request->template_id ? (int) $request->template_id : null;
         $tpl         = $tplId ? DB::table('card_templates')->where('id', $tplId)->first() : null;
         $batchName   = $this->str($request->batch_name ?? $file->getClientOriginalName(), 200);
-        $destination = in_array($request->destination, ['store', 'jawwal_store', 'palpay_store', 'distributors']) ? $request->destination : null;
+        $destination = in_array($request->destination, ['jawwal_store', 'palpay_store', 'distributors']) ? $request->destination : null;
 
         $result = $this->ispCards->importBatch($file, $catId, $tpl, $batchName, auth()->id(), $destination);
 
