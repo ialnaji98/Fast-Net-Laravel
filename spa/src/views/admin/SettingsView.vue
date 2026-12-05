@@ -224,7 +224,7 @@
               </div>
               <p v-if="tg.financeChatName" class="tg-hint">تم اكتشاف: {{ tg.financeChatName }}</p>
 
-              <p class="tg-field-label" style="margin-top:12px">Chat ID لتنبيهات متجر PalPay — مخزون منخفض (اختياري — اتركه فارغاً لاستخدام نفس Chat المالية)</p>
+              <p class="tg-field-label" style="margin-top:12px">Chat ID لإشعارات المتجر — طلبات PalPay، تنبيهات المخزون (اختياري — اتركه فارغاً لاستخدام نفس Chat المالية)</p>
               <div class="tg-row">
                 <input v-model="form.telegram_store_chat_id" class="set-input" style="max-width:200px"
                   placeholder="-1001234567890" dir="ltr" />
