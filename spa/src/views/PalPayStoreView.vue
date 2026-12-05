@@ -51,16 +51,21 @@
                 <div v-else class="cat-price-na">السعر عند الطلب</div>
               </div>
               <div class="cat-foot">
-                <button class="cat-add-btn" @click="inc(cat)"
-                  :disabled="(cart[cat.id]||0) >= Math.min(cat.available, MAX_QTY)">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                </button>
-                <div class="cat-controls">
-                  <button class="ctrl-btn minus" @click="dec(cat)" :disabled="!(cart[cat.id]>0)">−</button>
-                  <span class="ctrl-qty">{{ cart[cat.id] || 0 }}</span>
-                  <button class="ctrl-btn plus" @click="inc(cat)"
-                    :disabled="(cart[cat.id]||0) >= Math.min(cat.available, MAX_QTY)">+</button>
-                </div>
+                <template v-if="!(cart[cat.id] > 0)">
+                  <button class="cat-add-btn cat-add-full" @click="inc(cat)"
+                    :disabled="(cart[cat.id]||0) >= Math.min(cat.available, MAX_QTY)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                    إضافة
+                  </button>
+                </template>
+                <template v-else>
+                  <div class="cat-controls cat-controls-full">
+                    <button class="ctrl-btn minus" @click="dec(cat)">−</button>
+                    <span class="ctrl-qty">{{ cart[cat.id] }}</span>
+                    <button class="ctrl-btn plus" @click="inc(cat)"
+                      :disabled="cart[cat.id] >= Math.min(cat.available, MAX_QTY)">+</button>
+                  </div>
+                </template>
               </div>
             </div>
           </div>
@@ -588,15 +593,17 @@ onUnmounted(() => clearInterval(countdownTimer))
 .cat-price-unit { font-size: 12px; color: #94a3b8 }
 .cat-price-na { font-size: 12px; color: #94a3b8; font-style: italic }
 
-.cat-foot { padding: 10px 14px 14px; display: flex; align-items: center; gap: 8px }
+.cat-foot { padding: 10px 14px 14px }
 .cat-add-btn {
-  width: 36px; height: 36px; border-radius: 10px; border: none;
+  border-radius: 10px; border: none;
   background: #921e8e; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0; transition: background .15s;
+  transition: background .15s;
 }
+.cat-add-full { width: 100%; height: 36px; gap: 6px; font-size: 14px; font-weight: 600 }
 .cat-add-btn:hover:not(:disabled) { background: #6e1a7a }
 .cat-add-btn:disabled { opacity: .35; cursor: default }
-.cat-controls { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: center }
+.cat-controls { display: flex; align-items: center; gap: 6px; justify-content: center }
+.cat-controls-full { width: 100% }
 .ctrl-btn {
   width: 28px; height: 28px; border-radius: 8px; border: 1.5px solid #e2e8f0;
   background: #f8fafc; cursor: pointer; font-size: 15px; color: #374151;
