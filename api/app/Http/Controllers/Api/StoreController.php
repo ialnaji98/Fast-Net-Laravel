@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Helpers\DateHelper as D;
+use App\Services\TelegramService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -228,6 +229,10 @@ class StoreController extends BaseApiController
         } catch (\RuntimeException $e) {
             return response()->json(['error' => $e->getMessage()], 422);
         }
+
+        // Check stock thresholds and notify after transaction
+        $items = DB::table('store_order_items')->where('order_id', $order->id)->get();
+        $this->checkPalPayStockAlerts($items, $batchIds);
 
         return response()->json(['cards' => $cards, 'total' => (float) $order->total]);
     }
@@ -591,8 +596,6 @@ class StoreController extends BaseApiController
                 ->pluck('qty', 'category_id')
             : collect();
 
-        $LOW_STOCK = 5;
-
         $result = $cats
             ->filter(fn($c) => isset($stocks[$c->id]))   // only categories with palpay stock
             ->map(fn($c) => [
@@ -602,7 +605,8 @@ class StoreController extends BaseApiController
                 'store_price'    => $c->store_price !== null ? (float) $c->store_price : (float) $c->price,
                 'palpay_enabled' => (bool) ($c->palpay_enabled ?? true),
                 'stock'          => (int) ($stocks[$c->id] ?? 0),
-                'low_stock'      => ($stocks[$c->id] ?? 0) <= $LOW_STOCK,
+                'low_stock'      => ($stocks[$c->id] ?? 0) <= 200,
+                'warn_stock'     => ($stocks[$c->id] ?? 0) > 200 && ($stocks[$c->id] ?? 0) <= 500,
             ])->values();
 
         return response()->json(['items' => $result]);
@@ -617,6 +621,44 @@ class StoreController extends BaseApiController
         $new = $cat->palpay_enabled ? 0 : 1;
         DB::table('card_categories')->where('id', $id)->update(['palpay_enabled' => $new]);
         return response()->json(['palpay_enabled' => (bool) $new]);
+    }
+
+    private function checkPalPayStockAlerts($items, $batchIds): void
+    {
+        $s      = DB::table('settings')->pluck('value', 'key');
+        $token  = $s['telegram_bot_token']     ?? '';
+        $chatId = $s['telegram_store_chat_id'] ?? $s['telegram_finance_chat_id'] ?? '';
+
+        if (!$token || !$chatId) return;
+
+        $tg = app(TelegramService::class);
+
+        foreach ($items as $item) {
+            $remaining = DB::table('isp_cards')
+                ->where('category_id', $item->card_cat_id)
+                ->whereIn('batch_id', $batchIds)
+                ->where('status', 'available')
+                ->count();
+
+            $prevStock = $remaining + $item->quantity;
+
+            // Critical: crossed 200
+            if ($prevStock > 200 && $remaining <= 200) {
+                $msg = "🔴 تحذير حرج — مخزون PalPay\n"
+                     . "الفئة: {$item->cat_name}\n"
+                     . "المتبقي: {$remaining} بطاقة\n"
+                     . "⚠️ المخزون وصل إلى مستوى الخطر (≤200)";
+                $tg->send($token, $chatId, $msg);
+            }
+            // Warning: crossed 500 (but not already in critical zone)
+            elseif ($prevStock > 500 && $remaining <= 500) {
+                $msg = "🟡 تنبيه مخزون — PalPay\n"
+                     . "الفئة: {$item->cat_name}\n"
+                     . "المتبقي: {$remaining} بطاقة\n"
+                     . "المخزون وصل إلى مستوى التحذير (≤500)";
+                $tg->send($token, $chatId, $msg);
+            }
+        }
     }
 
     private function sendOtp(string $mobile, string $otp): void

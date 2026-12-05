@@ -224,6 +224,16 @@
               </div>
               <p v-if="tg.financeChatName" class="tg-hint">تم اكتشاف: {{ tg.financeChatName }}</p>
 
+              <p class="tg-field-label" style="margin-top:12px">Chat ID لتنبيهات متجر PalPay — مخزون منخفض (اختياري — اتركه فارغاً لاستخدام نفس Chat المالية)</p>
+              <div class="tg-row">
+                <input v-model="form.telegram_store_chat_id" class="set-input" style="max-width:200px"
+                  placeholder="-1001234567890" dir="ltr" />
+                <button class="btn" :disabled="tg.fetchingId" @click="fetchChatId('store')">
+                  {{ tg.fetchingId === 'store' ? 'جاري الجلب…' : 'جلب تلقائياً' }}
+                </button>
+              </div>
+              <p v-if="tg.storeChatName" class="tg-hint">تم اكتشاف: {{ tg.storeChatName }}</p>
+
               <div class="tg-row" style="margin-top:8px">
                 <button class="btn primary" :disabled="!form.telegram_chat_id" @click="tg.step=3">
                   التالي
@@ -338,13 +348,13 @@ const form = ref({
   provider_share_pct: 40,
   sheet_cards: 60, sheet_card_price: 0, sheet_price: 0,
   sms_username: '', sms_password: '', sms_sender: '',
-  telegram_bot_token: '', telegram_chat_id: '', telegram_tasks_chat_id: '', telegram_finance_chat_id: '',
+  telegram_bot_token: '', telegram_chat_id: '', telegram_tasks_chat_id: '', telegram_finance_chat_id: '', telegram_store_chat_id: '',
   tg_attendance_enabled: true, tg_tasks_enabled: true, tg_finance_enabled: true,
 })
 
 const tg = ref({
   step: 1, configured: false,
-  botName: '', chatName: '', tasksChatName: '', financeChatName: '',
+  botName: '', chatName: '', tasksChatName: '', financeChatName: '', storeChatName: '',
   verifying: false, fetchingId: false, testing: false, saving: false,
   tokenError: '', chatError: '', testError: '', testOk: false,
 })
@@ -368,6 +378,7 @@ async function load() {
       telegram_chat_id:          s.telegram_chat_id            || '',
       telegram_tasks_chat_id:    s.telegram_tasks_chat_id      || '',
       telegram_finance_chat_id:  s.telegram_finance_chat_id    || '',
+      telegram_store_chat_id:    s.telegram_store_chat_id      || '',
       tg_attendance_enabled:     (s.tg_attendance_enabled ?? '1') !== '0',
       tg_tasks_enabled:          (s.tg_tasks_enabled      ?? '1') !== '0',
       tg_finance_enabled:        (s.tg_finance_enabled     ?? '1') !== '0',
@@ -398,7 +409,8 @@ async function fetchChatId(target = 'main') {
   tg.value.fetchingId = target; tg.value.chatError = ''
   if (target === 'main') tg.value.chatName = ''
   else if (target === 'tasks') tg.value.tasksChatName = ''
-  else tg.value.financeChatName = ''
+  else if (target === 'finance') tg.value.financeChatName = ''
+  else tg.value.storeChatName = ''
   try {
     const r = await api('/admin/settings/telegram/chat-id', {
       method: 'POST', data: { token: form.value.telegram_bot_token }
@@ -410,9 +422,12 @@ async function fetchChatId(target = 'main') {
       } else if (target === 'tasks') {
         form.value.telegram_tasks_chat_id = r.chat_id
         tg.value.tasksChatName = r.chat_name || ''
-      } else {
+      } else if (target === 'finance') {
         form.value.telegram_finance_chat_id = r.chat_id
         tg.value.financeChatName = r.chat_name || ''
+      } else {
+        form.value.telegram_store_chat_id = r.chat_id
+        tg.value.storeChatName = r.chat_name || ''
       }
     } else {
       tg.value.chatError = r.error || 'خطأ'
@@ -444,6 +459,7 @@ async function saveTelegram() {
         telegram_chat_id:          form.value.telegram_chat_id,
         telegram_tasks_chat_id:    form.value.telegram_tasks_chat_id,
         telegram_finance_chat_id:  form.value.telegram_finance_chat_id,
+        telegram_store_chat_id:    form.value.telegram_store_chat_id,
         tg_attendance_enabled:     form.value.tg_attendance_enabled ? '1' : '0',
         tg_tasks_enabled:          form.value.tg_tasks_enabled      ? '1' : '0',
         tg_finance_enabled:        form.value.tg_finance_enabled     ? '1' : '0',

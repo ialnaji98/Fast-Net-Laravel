@@ -164,7 +164,7 @@ const catalog      = ref([])
 const catalogLoading = ref(false)
 let page = 1
 
-const lowStockItems = computed(() => catalog.value.filter(c => c.low_stock && c.palpay_enabled))
+const lowStockItems = computed(() => catalog.value.filter(c => (c.low_stock || c.warn_stock) && c.palpay_enabled))
 
 function statusLabel(s) {
   return { pending_otp: 'بانتظار OTP', completed: 'مكتمل', failed: 'فاشل', expired: 'منتهي' }[s] || s
@@ -173,9 +173,9 @@ function statusClass(s) {
   return { pending_otp: 'amber', completed: 'green', failed: 'red', expired: '' }[s] || ''
 }
 function stockClass(n) {
-  if (n <= 0)  return 'out'
-  if (n <= 5)  return 'low'
-  if (n <= 15) return 'med'
+  if (n <= 0)   return 'out'
+  if (n <= 200) return 'low'
+  if (n <= 500) return 'med'
   return 'ok'
 }
 
