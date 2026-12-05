@@ -307,7 +307,35 @@ class BroadbandController extends BaseApiController
             DB::table('bb_payments')->where('id', $pid)->update(['receipt_path' => $url]);
         }
 
-        $balanceDelta = $this->num($request->amount) - ($months * ($sub->price ?? 0));
+        $payAmt   = $this->num($request->amount);
+        $payDay   = $this->str($request->day ?? $nowDay);
+        $payNote  = $this->str($request->note ?? '');
+
+        // Auto wallet credit (amount received)
+        DB::table('bb_credits')->insert([
+            'bb_payment_id' => $pid,
+            'subscriber_id' => $id,
+            'amount'        => $payAmt,
+            'day'           => $payDay,
+            'note'          => $payNote ?: 'دفعة اشتراك',
+            'created_at'    => D::now(),
+        ]);
+
+        // Auto wallet charge (subscription cost)
+        $chargeAmt = round($months * (float)($sub->price ?? 0), 2);
+        if ($chargeAmt > 0) {
+            $chargeNote = $months > 1 ? "اشتراك {$months} أشهر" : ('اشتراك ' . substr($forMonth, 0, 7));
+            DB::table('bb_charges')->insert([
+                'bb_payment_id' => $pid,
+                'subscriber_id' => $id,
+                'amount'        => $chargeAmt,
+                'day'           => $periodStart,
+                'note'          => $chargeNote,
+                'created_at'    => D::now(),
+            ]);
+        }
+
+        $balanceDelta = $payAmt - ($months * ($sub->price ?? 0));
         DB::table('bb_subscribers')->where('id', $id)->update([
             'sub_start'  => $periodStart,
             'expires_on' => $newExp,
@@ -399,6 +427,24 @@ class BroadbandController extends BaseApiController
 
         DB::table('bb_payments')->where('id', $id)->update($data);
 
+        // Sync linked wallet entries
+        DB::table('bb_credits')->where('bb_payment_id', $id)->update([
+            'amount' => $newAmount,
+            'day'    => $data['day'],
+            'note'   => $data['note'] ?: 'دفعة اشتراك',
+        ]);
+        $newChargeAmt = $sub ? round($newMonths * (float)($sub->price ?? 0), 2) : 0;
+        if ($newChargeAmt > 0) {
+            $chargeNote = $newMonths > 1 ? "اشتراك {$newMonths} أشهر" : ('اشتراك ' . substr($newForMonth, 0, 7));
+            if (DB::table('bb_charges')->where('bb_payment_id', $id)->exists()) {
+                DB::table('bb_charges')->where('bb_payment_id', $id)->update([
+                    'amount' => $newChargeAmt,
+                    'day'    => $newPeriodStart,
+                    'note'   => $chargeNote,
+                ]);
+            }
+        }
+
         // Adjust subscriber balance and expires_on
         if ($sub) {
             $oldDelta  = $p->amount - ($p->months * ($sub->price ?? 0));
@@ -436,6 +482,8 @@ class BroadbandController extends BaseApiController
         }
 
         DB::table('bb_payments')->where('id', $id)->delete();
+        DB::table('bb_credits')->where('bb_payment_id', $id)->delete();
+        DB::table('bb_charges')->where('bb_payment_id', $id)->delete();
         return response()->json(['ok' => true]);
     }
 
