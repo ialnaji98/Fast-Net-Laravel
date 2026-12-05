@@ -774,7 +774,6 @@ onUnmounted(() => clearInterval(countdownTimer))
 /* ── Responsive ── */
 @media (max-width: 700px) {
   .pp-layout { grid-template-columns: 1fr }
-  .pp-sidebar { order: -1 }
   .cat-grid { grid-template-columns: repeat(2, 1fr) }
   .sidebar-box { position: static }
   .lookup-fields { grid-template-columns: 1fr }
