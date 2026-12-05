@@ -330,7 +330,7 @@
     </div>
 
     <!-- FOOTER -->
-    <footer class="pp-footer">جميع الحقوق محفوظة © {{ new Date().getFullYear() }} fast-net.ps</footer>
+    <footer class="pp-footer">جميع الحقوق محفوظة © {{ new Date().getFullYear() }} fastnetco.com</footer>
 
   </div>
 </template>
