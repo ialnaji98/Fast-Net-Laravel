@@ -151,7 +151,7 @@ class FundController extends BaseApiController
             ->select(
                 DB::raw("'salary' as source"),
                 's.id as ref_id',
-                DB::raw("SUBSTR(s.month, 1, 10) as day"),
+                DB::raw("CONCAT(s.month, '-01') as day"),
                 DB::raw('0.00 as credit'),
                 's.net as debit',
                 DB::raw("CONCAT('راتب - ', u.name) as note")

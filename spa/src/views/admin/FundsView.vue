@@ -148,6 +148,7 @@ const SOURCE_LABELS = {
   expense:             'مصروف',
   distributor_payment: 'دفعة موزع',
   manual:              'تسوية يدوية',
+  salary:              'راتب',
 }
 const typeLabel   = (t) => TYPE_LABELS[t]   || t
 const sourceLabel = (s) => SOURCE_LABELS[s] || s
@@ -281,6 +282,7 @@ onMounted(load)
 .source-chip.bb_payment         { background:color-mix(in srgb,var(--ok) 10%,transparent); color:var(--ok) }
 .source-chip.expense            { background:color-mix(in srgb,var(--danger) 10%,transparent); color:var(--danger) }
 .source-chip.distributor_payment{ background:color-mix(in srgb,#f59e0b 10%,transparent); color:#b45309 }
+.source-chip.salary             { background:color-mix(in srgb,#8b5cf6 10%,transparent); color:#6d28d9 }
 
 .tx-right  { display:flex; align-items:center; gap:7px; flex-shrink:0 }
 .tx-credit { font-size:13px; font-weight:700; color:var(--ok) }
