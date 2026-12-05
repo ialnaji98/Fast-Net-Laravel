@@ -56,8 +56,8 @@ class StoreController extends BaseApiController
             ->whereIn('ic.batch_id', $batchIds)
             ->where('ic.status', 'available')
             ->where('cc.active', 1)
-            ->selectRaw('cc.id, cc.name, cc.store_price, cc.speed, count(*) as qty')
-            ->groupBy('cc.id', 'cc.name', 'cc.store_price', 'cc.speed')
+            ->selectRaw('cc.id, cc.name, COALESCE(cc.store_price, cc.price) as store_price, cc.speed, count(*) as qty')
+            ->groupBy('cc.id', 'cc.name', 'cc.store_price', 'cc.price', 'cc.speed')
             ->orderBy('cc.name')
             ->get();
 
@@ -96,7 +96,7 @@ class StoreController extends BaseApiController
             $cat = DB::table('card_categories')
                 ->where('id', (int) $item['cat_id'])
                 ->where('active', 1)
-                ->first(['id', 'name', 'store_price']);
+                ->first(['id', 'name', 'price', 'store_price']);
 
             if (!$cat) {
                 return response()->json(['error' => 'فئة بطاقة غير صالحة.'], 422);
@@ -115,7 +115,7 @@ class StoreController extends BaseApiController
                 ], 422);
             }
 
-            $unitPrice = $cat->store_price !== null ? (float) $cat->store_price : 0.0;
+            $unitPrice = (float) ($cat->store_price ?? $cat->price ?? 0);
             $orderItems[] = ['cat_id' => $cat->id, 'cat_name' => $cat->name, 'qty' => $qty, 'unit_price' => $unitPrice];
             $total += $qty * $unitPrice;
         }
