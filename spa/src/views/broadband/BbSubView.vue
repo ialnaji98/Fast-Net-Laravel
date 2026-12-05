@@ -226,7 +226,6 @@
 
         <div style="display:flex;gap:8px;margin-bottom:12px">
           <button class="btn primary sm" @click="openWalletCredit"><span v-html="icon('plus',14)" /> دفعة واردة</button>
-          <button class="btn sm" @click="openWalletDebit"><span v-html="icon('minus',14)" /> خصم / اشتراك</button>
         </div>
 
         <div v-if="!ledger.length" class="empty-state">لا توجد حركات</div>
@@ -494,27 +493,6 @@
       </div>
     </div>
 
-    <!-- Wallet debit modal -->
-    <div v-if="showWalletDebitModal" class="modal-wrap in" @click.self="showWalletDebitModal=false">
-      <div class="modal" style="max-width:340px">
-        <header>
-          <h3>خصم / اشتراك</h3>
-          <button class="icon-btn" @click="showWalletDebitModal=false" v-html="icon('close',22)" />
-        </header>
-        <div class="modal-body">
-          <div class="form cols">
-            <label>المبلغ (₪)<input v-model.number="walletDebitForm.amount" type="number" min="0.01" step="0.01" /></label>
-            <label>التاريخ<input v-model="walletDebitForm.day" type="date" /></label>
-            <label class="span2">ملاحظة<input v-model="walletDebitForm.note" /></label>
-          </div>
-        </div>
-        <footer>
-          <button class="btn" @click="showWalletDebitModal=false">إلغاء</button>
-          <button class="btn primary" @click="addWalletDebit" :disabled="saving">{{ saving?'جاري…':'خصم' }}</button>
-        </footer>
-      </div>
-    </div>
-
     <!-- Extend modal -->
     <div v-if="showExtend" class="modal-wrap in" @click.self="showExtend=false">
       <div class="modal" style="max-width:340px">
@@ -568,9 +546,7 @@ const packages     = ref([])
 const payAccounts  = ref([])
 const tab          = ref('info')
 const showWalletCreditModal = ref(false)
-const showWalletDebitModal  = ref(false)
 const walletCreditForm = ref({ amount: 0, day: '', paySelector: 'cash', sender_name: '', reference_no: '', note: '' })
-const walletDebitForm  = ref({ amount: 0, day: '', note: '' })
 const walletCreditFile = ref(null)
 const showEdit     = ref(false)
 const showPayModal   = ref(false)
@@ -908,10 +884,6 @@ function openWalletCredit() {
   showWalletCreditModal.value = true
 }
 
-function openWalletDebit() {
-  walletDebitForm.value = { amount: sub.value?.price || 0, day: today, note: '' }
-  showWalletDebitModal.value = true
-}
 
 async function addWalletCredit() {
   if (!walletCreditForm.value.amount) return
@@ -947,17 +919,6 @@ async function addWalletCredit() {
     toast('تم تسجيل الدفعة')
     showWalletCreditModal.value = false
     walletCreditFile.value = null
-    load()
-  } catch(e) { fail(e) } finally { saving.value = false }
-}
-
-async function addWalletDebit() {
-  if (!walletDebitForm.value.amount) return
-  saving.value = true
-  try {
-    await api(`/admin/broadband/${subId.value}/charges`, { method: 'POST', data: walletDebitForm.value })
-    toast('تم الخصم')
-    showWalletDebitModal.value = false
     load()
   } catch(e) { fail(e) } finally { saving.value = false }
 }
