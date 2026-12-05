@@ -386,25 +386,6 @@
             </label>
             <label>تاريخ الدفعة<input v-model="editPayForm.day" type="date" /></label>
             <label class="span2">ملاحظة<input v-model="editPayForm.note" /></label>
-            <label class="span2 receipt-label">
-              إشعار الدفع
-              <div class="receipt-pick">
-                <a v-if="editPayForm.receipt_path && !editPayFile" :href="editPayForm.receipt_path"
-                   target="_blank" class="btn sm secondary" style="display:inline-flex;align-items:center;gap:5px">
-                  <span v-html="icon('paperclip',13)" /> عرض الإشعار الحالي
-                </a>
-                <button v-if="editPayForm.receipt_path && !editPayFile" type="button"
-                   class="icon-btn xs danger" @click="editPayForm.receipt_path=null;editPayForm.remove_receipt=true"
-                   title="حذف الإشعار" v-html="icon('trash',13)" />
-                <label class="btn sm secondary" style="cursor:pointer;margin:0">
-                  <span v-html="icon('upload',13)" />
-                  {{ editPayFile ? editPayFile.name : (editPayForm.receipt_path ? 'استبدال' : 'رفع إشعار') }}
-                  <input type="file" accept="image/*,application/pdf" style="display:none"
-                    @change="editPayFile=$event.target.files[0]||null; editPayForm.remove_receipt=false" />
-                </label>
-                <button v-if="editPayFile" class="icon-btn xs" @click="editPayFile=null" v-html="icon('close',13)" />
-              </div>
-            </label>
           </div>
         </div>
         <footer>
