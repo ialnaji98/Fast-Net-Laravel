@@ -127,6 +127,7 @@ class StoreController extends BaseApiController
 
         $orderId = DB::table('store_orders')->insertGetId([
             'token'          => $token,
+            'source'         => 'palpay',
             'mobile'         => $mobile,
             'otp'            => hash('sha256', $otp),
             'otp_expires_at' => $now + 600000,
@@ -502,14 +503,16 @@ class StoreController extends BaseApiController
         return response()->json($data);
     }
 
-    // GET /admin/store-orders  (admin only)
+    // GET /admin/store-orders  (admin only) — Jawwal store
     public function adminOrders(Request $request)
     {
         $this->requireAdmin();
         $page  = max(1, (int) $request->query('page', 1));
         $limit = 30;
 
-        $q = DB::table('store_orders');
+        $q = DB::table('store_orders')->where(function ($q) {
+            $q->where('source', 'jawwal')->orWhereNull('source');
+        });
         if ($request->query('status')) $q->where('status', $request->query('status'));
         if ($request->query('q'))      $q->where('mobile', 'like', '%' . $request->query('q') . '%');
 
@@ -527,6 +530,42 @@ class StoreController extends BaseApiController
         ]));
 
         return response()->json(['rows' => $rows, 'total' => $total]);
+    }
+
+    // GET /admin/palpay-orders  (admin only)
+    public function palPayAdminOrders(Request $request)
+    {
+        $this->requireAdmin();
+        $page  = max(1, (int) $request->query('page', 1));
+        $limit = 30;
+
+        $q = DB::table('store_orders')->where('source', 'palpay');
+        if ($request->query('status')) $q->where('status', $request->query('status'));
+        if ($request->query('q'))      $q->where('mobile', 'like', '%' . $request->query('q') . '%');
+
+        $total = $q->count();
+
+        // Stats
+        $stats = DB::table('store_orders')->where('source', 'palpay')
+            ->selectRaw("count(*) as total_orders, sum(case when status='completed' then 1 else 0 end) as completed, sum(case when status='pending_otp' then 1 else 0 end) as pending, sum(case when status='completed' then total else 0 end) as revenue")
+            ->first();
+
+        $rows = (clone $q)->orderByDesc('id')->offset(($page - 1) * $limit)->limit($limit)->get();
+
+        $ids = $rows->pluck('id')->all();
+        $itemsByOrder = $ids
+            ? DB::table('store_order_items')->whereIn('order_id', $ids)->get()->groupBy('order_id')
+            : collect();
+        $cardsByOrder = $ids
+            ? DB::table('store_order_cards')->whereIn('order_id', $ids)->get()->groupBy('order_id')
+            : collect();
+
+        $rows = $rows->map(fn($r) => array_merge((array) $r, [
+            'items' => ($itemsByOrder[$r->id] ?? collect())->values(),
+            'cards' => ($cardsByOrder[$r->id] ?? collect())->values(),
+        ]));
+
+        return response()->json(['rows' => $rows, 'total' => $total, 'stats' => $stats]);
     }
 
     private function sendOtp(string $mobile, string $otp): void

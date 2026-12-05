@@ -263,6 +263,7 @@ const ADMIN_NAV = [
   { type: 'group', label: 'التجارة والمالية' },
   { key: 'acards',     label: 'بيع البطاقات',         icon: 'card' },
   { key: 'astoreorders', label: 'طلبات المتجر',       icon: 'inbox' },
+  { key: 'apalpay',     label: 'طلبات PalPay',       icon: 'wallet' },
   { key: 'adist',      label: 'الموزعون',             icon: 'users' },
   { key: 'apurch',     label: 'مشتريات البطاقات',     icon: 'inbox' },
   { key: 'acardstock', label: 'مخزون البطاقات',       icon: 'card' },

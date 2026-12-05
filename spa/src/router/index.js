@@ -29,6 +29,7 @@ const routes = [
       { path: 'acardstock',   name: 'acardstock',   component: () => import('../views/admin/CardStockView.vue') },
       { path: 'aicards',      name: 'aicards',      component: () => import('../views/admin/IspCardsView.vue') },
       { path: 'astoreorders', name: 'astoreorders', component: () => import('../views/admin/StoreOrdersView.vue') },
+      { path: 'apalpay',      name: 'apalpay',      component: () => import('../views/admin/PalPayOrdersView.vue') },
       { path: 'atpls',        name: 'atpls',        component: () => import('../views/admin/CardTemplatesView.vue') },
       { path: 'acats',        name: 'acats',        component: () => import('../views/admin/CardCatsView.vue') },
       { path: 'apay',         name: 'apay',         component: () => import('../views/admin/PayAccountsView.vue') },

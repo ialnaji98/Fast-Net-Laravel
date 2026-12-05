@@ -315,6 +315,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/backup/import', [BackupController::class, 'import']);
 
         // Store orders (admin)
-        Route::get('/store-orders', [StoreController::class, 'adminOrders']);
+        Route::get('/store-orders',       [StoreController::class, 'adminOrders']);
+        Route::get('/palpay-orders',      [StoreController::class, 'palPayAdminOrders']);
     });
 });
