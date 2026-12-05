@@ -39,10 +39,10 @@
           <span v-if="sub.is_free" class="badge amber">مجاني</span>
           <span v-else class="status-val">{{ fMoney(sub.price) }}/شهر</span>
         </div>
-        <div class="status-item" style="cursor:pointer" @click="openAdjustBalance" title="ضبط الرصيد">
-          <span class="status-lbl">الرصيد</span>
-          <span class="badge" :class="sub.balance > 0 ? 'green' : sub.balance < 0 ? 'red' : 'gray'">
-            {{ sub.balance > 0 ? '+' : '' }}{{ fMoney(sub.balance) }}
+        <div class="status-item" @click="tab='wallet'" style="cursor:pointer" title="عرض المحفظة">
+          <span class="status-lbl">رصيد المحفظة</span>
+          <span class="badge" :class="(wallet?.balance??0) > 0 ? 'green' : (wallet?.balance??0) < 0 ? 'red' : 'gray'">
+            {{ (wallet?.balance??0) > 0 ? '+' : '' }}{{ fMoney(wallet?.balance ?? 0) }}
           </span>
         </div>
         <div class="status-item" v-if="sub.package">
@@ -164,21 +164,16 @@
         <div v-else class="list">
           <div v-for="p in payments" :key="p.id" class="list-row">
             <div class="list-info">
-              <b>{{ fMoney(p.amount) }}</b>
-              <small>
+              <b>
                 <span v-if="p.period_start" class="period-badge">{{ fDay(p.period_start) }} ← → {{ fDay(p.new_expires ? p.new_expires.slice(0,10) : '') }}</span>
                 <span v-else-if="p.for_month" class="for-month-badge">{{ fMonth(p.for_month) }}</span>
-                {{ fDay(p.day) }} · {{ p.months }} شهر · {{ paymentLabel(p) }}
-              </small>
-              <small v-if="p.sender_name" class="transfer-meta">من: {{ p.sender_name }}</small>
-              <small v-if="p.reference_no" class="transfer-meta">مرجع: {{ p.reference_no }}</small>
+              </b>
+              <small>{{ fDay(p.day) }} · {{ p.months }} شهر<template v-if="p.note"> · {{ p.note }}</template></small>
             </div>
             <div style="text-align:left;font-size:12px;color:var(--muted)">
               <div>{{ fExpiry(p.prev_expires) }}</div>
-              <div style="color:var(--success)">→ {{ fExpiry(p.new_expires) }}</div>
+              <div style="color:var(--ok)">→ {{ fExpiry(p.new_expires) }}</div>
             </div>
-            <a v-if="p.receipt_path" :href="p.receipt_path" target="_blank" rel="noopener"
-               class="icon-btn sm" title="عرض إشعار الدفع" v-html="icon('paperclip',14)" />
             <button class="icon-btn sm" @click="openEditPay(p)" v-html="icon('edit',14)" title="تعديل" />
             <button class="icon-btn sm danger" @click="delPayment(p)" v-html="icon('trash',14)" />
           </div>
@@ -320,11 +315,11 @@
           <button class="icon-btn" @click="showPayModal=false" v-html="icon('close',22)" />
         </header>
         <div class="modal-body">
-          <div v-if="sub?.balance !== 0" class="balance-hint" :class="sub.balance > 0 ? 'credit' : 'debt'">
-            <span v-html="icon(sub.balance > 0 ? 'check' : 'warn', 13)" />
-            {{ sub.balance > 0
-              ? `رصيد دائن: ${fMoney(sub.balance)} — المبلغ المقترح أقل من السعر الشهري`
-              : `مديونية: ${fMoney(Math.abs(sub.balance))} — المبلغ المقترح يشمل المديونية` }}
+          <div v-if="wallet && wallet.balance !== 0" class="balance-hint" :class="wallet.balance > 0 ? 'credit' : 'debt'">
+            <span v-html="icon(wallet.balance > 0 ? 'check' : 'warn', 13)" />
+            {{ wallet.balance > 0
+              ? `رصيد المحفظة: ${fMoney(wallet.balance)} — المبلغ المقترح أقل من السعر الشهري`
+              : `مديونية: ${fMoney(Math.abs(wallet.balance))} — المبلغ المقترح يشمل المديونية` }}
           </div>
           <div class="form cols">
             <label>المبلغ (₪)
@@ -630,7 +625,8 @@ const expiryClass = computed(() => {
 
 const suggestedAmount = computed(() => {
   if (!sub.value?.price) return null
-  const due = (payForm.value.months || 1) * sub.value.price - (sub.value.balance || 0)
+  const walletBal = wallet.value?.balance ?? 0
+  const due = (payForm.value.months || 1) * sub.value.price - walletBal
   return Math.max(0, Math.round(due * 100) / 100)
 })
 
@@ -720,10 +716,10 @@ function defaultPeriodStart() {
 }
 
 function openPay() {
-  const months = 1
-  const price  = sub.value?.price || 0
-  const bal    = sub.value?.balance || 0
-  const suggested = Math.max(0, Math.round((months * price - bal) * 100) / 100)
+  const months  = 1
+  const price   = sub.value?.price || 0
+  const walBal  = wallet.value?.balance ?? 0
+  const suggested = Math.max(0, Math.round((months * price - walBal) * 100) / 100)
   payForm.value = { amount: suggested || price, months, period_start: defaultPeriodStart(), paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
   receiptFile.value = null
   showPayModal.value = true
@@ -788,11 +784,7 @@ async function addPayment() {
         reference_no:   sel === 'cash' ? '' : (payForm.value.reference_no || ''),
       }
     }
-    const r = await api(`/admin/broadband/${subId.value}/payments`, { method:'POST', data })
-    if (sub.value) {
-      if (r.balance !== undefined) sub.value.balance = r.balance
-      if (r.sub_start)             sub.value.sub_start = r.sub_start
-    }
+    await api(`/admin/broadband/${subId.value}/payments`, { method:'POST', data })
     toast('تم تسجيل الدفعة')
     showPayModal.value = false
     receiptFile.value = null

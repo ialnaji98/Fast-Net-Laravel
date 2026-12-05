@@ -281,25 +281,27 @@ class BroadbandController extends BaseApiController
         $forMonth = substr($periodStart, 0, 7);
         $newExp   = $this->withEOD($this->calcPeriodEnd($periodStart, $months));
 
+        $payAmt    = $this->num($request->amount);
+        $payDay    = $this->str($request->day ?? $nowDay);
+        $payNote   = $this->str($request->note ?? '');
+        $subCost   = round($months * (float)($sub->price ?? 0), 2);
+
+        // bb_payments stores the subscription record (period + cost), not payment details
         $pid = DB::table('bb_payments')->insertGetId([
             'subscriber_id'  => $id,
-            'amount'         => $this->num($request->amount),
-            'method'         => $this->str($request->method ?? 'cash'),
+            'amount'         => $subCost,
             'months'         => $months,
             'period'         => $this->str($request->period ?? ($sub->period ?? 'month')),
             'prev_expires'   => $prevExp,
             'new_expires'    => $newExp,
-            'day'            => $this->str($request->day ?? $nowDay),
+            'day'            => $payDay,
             'for_month'      => $forMonth,
             'period_start'   => $periodStart,
-            'note'           => $this->str($request->note ?? ''),
-            'pay_account_id' => $request->pay_account_id ? (int)$request->pay_account_id : null,
-            'sender_name'    => $this->str($request->sender_name ?? ''),
-            'reference_no'   => $this->str($request->reference_no ?? ''),
-            'receipt_path'   => null,
+            'note'           => $payNote,
             'created_at'     => D::now(),
         ]);
 
+        // Receipt file goes to wallet credit, not to bb_payments
         $receiptPath = null;
         if ($request->hasFile('receipt')) {
             $file = $request->file('receipt');
@@ -307,14 +309,9 @@ class BroadbandController extends BaseApiController
             $name = 'bb-pay-' . $pid . '-' . time() . '.' . $ext;
             $file->move(public_path('uploads/bb-receipts'), $name);
             $receiptPath = rtrim(config('app.url'), '/') . '/uploads/bb-receipts/' . $name;
-            DB::table('bb_payments')->where('id', $pid)->update(['receipt_path' => $receiptPath]);
         }
 
-        $payAmt   = $this->num($request->amount);
-        $payDay   = $this->str($request->day ?? $nowDay);
-        $payNote  = $this->str($request->note ?? '');
-
-        // Auto wallet credit (amount received — mirrors payment data)
+        // bb_credits stores payment financial data (amount paid, method, receipt…)
         DB::table('bb_credits')->insert([
             'bb_payment_id'  => $pid,
             'subscriber_id'  => $id,
@@ -329,28 +326,25 @@ class BroadbandController extends BaseApiController
             'created_at'     => D::now(),
         ]);
 
-        // Auto wallet charge (subscription cost)
-        $chargeAmt = round($months * (float)($sub->price ?? 0), 2);
-        if ($chargeAmt > 0) {
-            $chargeNote = $months > 1 ? "اشتراك {$months} أشهر" : ('اشتراك ' . substr($forMonth, 0, 7));
+        // bb_charges deducts subscription cost from wallet
+        if ($subCost > 0) {
+            $chargeNote = $months > 1 ? "اشتراك {$months} أشهر" : ('اشتراك ' . $forMonth);
             DB::table('bb_charges')->insert([
                 'bb_payment_id' => $pid,
                 'subscriber_id' => $id,
-                'amount'        => $chargeAmt,
+                'amount'        => $subCost,
                 'day'           => $periodStart,
                 'note'          => $chargeNote,
                 'created_at'    => D::now(),
             ]);
         }
 
-        $balanceDelta = $payAmt - ($months * ($sub->price ?? 0));
+        // Update subscription period only — wallet tracks the financial balance
         DB::table('bb_subscribers')->where('id', $id)->update([
             'sub_start'  => $periodStart,
             'expires_on' => $newExp,
-            'balance'    => DB::raw('balance + ' . number_format($balanceDelta, 4, '.', '')),
         ]);
-        $newBalance = DB::table('bb_subscribers')->where('id', $id)->value('balance');
-        return response()->json(['id' => $pid, 'expires_on' => $newExp, 'sub_start' => $periodStart, 'balance' => $newBalance]);
+        return response()->json(['id' => $pid, 'expires_on' => $newExp, 'sub_start' => $periodStart]);
     }
 
     public function extend(Request $request, int $id)
@@ -397,81 +391,77 @@ class BroadbandController extends BaseApiController
             $newPeriodStart = $p->period_start ?: (($p->for_month ?: date('Y-m')) . '-01');
         }
 
-        $newForMonth = substr($newPeriodStart, 0, 7);
-        $newExpires  = $this->withEOD($this->calcPeriodEnd($newPeriodStart, $newMonths));
+        $newForMonth  = substr($newPeriodStart, 0, 7);
+        $newExpires   = $this->withEOD($this->calcPeriodEnd($newPeriodStart, $newMonths));
+        $newSubCost   = $sub ? round($newMonths * (float)($sub->price ?? 0), 2) : 0;
+        $newDay       = $this->str($request->input('day')  ?? $p->day);
+        $newNote      = $this->str($request->input('note') ?? $p->note ?? '');
 
-        $data = [
-            'amount'         => $newAmount,
-            'months'         => $newMonths,
-            'new_expires'    => $newExpires,
-            'day'            => $this->str($request->input('day')    ?? $p->day),
-            'note'           => $this->str($request->input('note')   ?? $p->note   ?? ''),
-            'method'         => $this->str($request->input('method') ?? $p->method),
-            'pay_account_id' => $request->exists('pay_account_id')
-                                    ? ($request->input('pay_account_id') ? (int)$request->input('pay_account_id') : null)
-                                    : $p->pay_account_id,
-            'sender_name'    => $this->str($request->input('sender_name') ?? $p->sender_name ?? ''),
-            'reference_no'   => $this->str($request->input('reference_no') ?? $p->reference_no ?? ''),
-            'for_month'      => $newForMonth,
-            'period_start'   => $newPeriodStart,
+        // bb_payments: subscription record only (no financial data)
+        $payData = [
+            'amount'       => $newSubCost,
+            'months'       => $newMonths,
+            'new_expires'  => $newExpires,
+            'day'          => $newDay,
+            'note'         => $newNote,
+            'for_month'    => $newForMonth,
+            'period_start' => $newPeriodStart,
         ];
+        DB::table('bb_payments')->where('id', $id)->update($payData);
 
-        // Handle receipt: new upload replaces old, or explicit removal
+        // Handle receipt: belongs to bb_credits, not bb_payments
+        $linkedCredit = DB::table('bb_credits')->where('bb_payment_id', $id)->first();
+        $newReceiptPath = $linkedCredit->receipt_path ?? null;
         if ($request->hasFile('receipt')) {
-            if ($p->receipt_path) {
-                @unlink(public_path('uploads/bb-receipts/' . basename($p->receipt_path)));
+            if ($newReceiptPath) {
+                @unlink(public_path('uploads/bb-receipts/' . basename($newReceiptPath)));
             }
             $file = $request->file('receipt');
             $ext  = $file->getClientOriginalExtension();
             $name = 'bb-pay-' . $id . '-' . time() . '.' . $ext;
             $file->move(public_path('uploads/bb-receipts'), $name);
-            $data['receipt_path'] = rtrim(config('app.url'), '/') . '/uploads/bb-receipts/' . $name;
+            $newReceiptPath = rtrim(config('app.url'), '/') . '/uploads/bb-receipts/' . $name;
         } elseif ($request->input('remove_receipt')) {
-            if ($p->receipt_path) {
-                @unlink(public_path('uploads/bb-receipts/' . basename($p->receipt_path)));
+            if ($newReceiptPath) {
+                @unlink(public_path('uploads/bb-receipts/' . basename($newReceiptPath)));
             }
-            $data['receipt_path'] = null;
+            $newReceiptPath = null;
         }
 
-        DB::table('bb_payments')->where('id', $id)->update($data);
-
-        // Sync linked wallet credit (all payment fields)
+        // bb_credits: sync all financial fields
+        $isCash = $this->str($request->input('method') ?? ($linkedCredit->method ?? 'cash'));
         $creditUpdate = [
             'amount'         => $newAmount,
-            'day'            => $data['day'],
-            'note'           => $data['note'] ?: 'دفعة اشتراك',
-            'method'         => $data['method'],
-            'pay_account_id' => $data['pay_account_id'],
-            'sender_name'    => $data['sender_name'],
-            'reference_no'   => $data['reference_no'],
+            'day'            => $newDay,
+            'note'           => $newNote ?: 'دفعة اشتراك',
+            'method'         => $isCash,
+            'pay_account_id' => $request->exists('pay_account_id')
+                                    ? ($request->input('pay_account_id') ? (int)$request->input('pay_account_id') : null)
+                                    : ($linkedCredit->pay_account_id ?? null),
+            'sender_name'    => $this->str($request->input('sender_name') ?? $linkedCredit->sender_name ?? ''),
+            'reference_no'   => $this->str($request->input('reference_no') ?? $linkedCredit->reference_no ?? ''),
+            'receipt_path'   => $newReceiptPath,
         ];
-        if (array_key_exists('receipt_path', $data)) {
-            $creditUpdate['receipt_path'] = $data['receipt_path'];
-        }
         DB::table('bb_credits')->where('bb_payment_id', $id)->update($creditUpdate);
-        $newChargeAmt = $sub ? round($newMonths * (float)($sub->price ?? 0), 2) : 0;
-        if ($newChargeAmt > 0) {
-            $chargeNote = $newMonths > 1 ? "اشتراك {$newMonths} أشهر" : ('اشتراك ' . substr($newForMonth, 0, 7));
+
+        // bb_charges: sync subscription cost
+        if ($newSubCost > 0) {
+            $chargeNote = $newMonths > 1 ? "اشتراك {$newMonths} أشهر" : ('اشتراك ' . $newForMonth);
             if (DB::table('bb_charges')->where('bb_payment_id', $id)->exists()) {
                 DB::table('bb_charges')->where('bb_payment_id', $id)->update([
-                    'amount' => $newChargeAmt,
+                    'amount' => $newSubCost,
                     'day'    => $newPeriodStart,
                     'note'   => $chargeNote,
                 ]);
             }
         }
 
-        // Adjust subscriber balance and expires_on
-        if ($sub) {
-            $oldDelta  = $p->amount - ($p->months * ($sub->price ?? 0));
-            $newDelta  = $newAmount - ($newMonths * ($sub->price ?? 0));
-            $netDelta  = $newDelta - $oldDelta;
-            $subUpdate = ['balance' => DB::raw('balance + ' . number_format($netDelta, 4, '.', ''))];
-            if ($sub->expires_on === $p->new_expires) {
-                $subUpdate['expires_on'] = $newExpires;
-                $subUpdate['sub_start']  = $newPeriodStart;
-            }
-            DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update($subUpdate);
+        // Update subscriber expires_on if this payment set it
+        if ($sub && $sub->expires_on === $p->new_expires) {
+            DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update([
+                'expires_on' => $newExpires,
+                'sub_start'  => $newPeriodStart,
+            ]);
         }
 
         return response()->json(['ok' => true]);
@@ -484,16 +474,19 @@ class BroadbandController extends BaseApiController
         if (!$p) return response()->json(['error' => 'غير موجود.'], 404);
 
         $sub = DB::table('bb_subscribers')->where('id', $p->subscriber_id)->first();
-        if ($sub) {
-            $balanceDelta = $p->amount - ($p->months * ($sub->price ?? 0));
-            $updates = ['balance' => DB::raw('balance - ' . number_format($balanceDelta, 4, '.', ''))];
-            if ($sub->expires_on === $p->new_expires) {
-                $updates['expires_on'] = $p->prev_expires;
-            }
-            DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update($updates);
+
+        // Reverse subscription period only — wallet balance is managed by bb_credits/bb_charges
+        if ($sub && $sub->expires_on === $p->new_expires) {
+            DB::table('bb_subscribers')->where('id', $p->subscriber_id)->update([
+                'expires_on' => $p->prev_expires,
+            ]);
         }
 
-        if ($p->receipt_path) {
+        // Delete receipt file from linked credit (new flow) or from payment record (old flow)
+        $linkedCredit = DB::table('bb_credits')->where('bb_payment_id', $id)->first();
+        if ($linkedCredit && $linkedCredit->receipt_path) {
+            @unlink(public_path('uploads/bb-receipts/' . basename($linkedCredit->receipt_path)));
+        } elseif ($p->receipt_path) {
             @unlink(public_path('uploads/bb-receipts/' . basename($p->receipt_path)));
         }
 
