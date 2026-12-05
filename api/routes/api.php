@@ -42,6 +42,7 @@ Route::post('/hotspot/login', [HotspotController::class, 'login'])->middleware('
 
 // Public store
 Route::get('/store/catalog',                    [StoreController::class, 'catalog']);
+Route::get('/store/palpay/catalog',             [StoreController::class, 'palPayCatalog']);
 Route::post('/store/orders',                    [StoreController::class, 'createOrder'])->middleware('throttle:10,10');
 Route::post('/store/orders/{token}/verify',     [StoreController::class, 'verifyOtp'])->middleware('throttle:15,5');
 Route::post('/store/orders/{token}/resend',     [StoreController::class, 'resendOtp'])->middleware('throttle:5,10');

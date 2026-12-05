@@ -40,6 +40,44 @@ class StoreController extends BaseApiController
         return response()->json(['items' => $result]);
     }
 
+    // GET /store/palpay/catalog
+    public function palPayCatalog()
+    {
+        $batchIds = DB::table('card_batches')
+            ->where('destination', 'palpay_store')
+            ->pluck('id');
+
+        if ($batchIds->isEmpty()) {
+            return response()->json(['items' => []]);
+        }
+
+        $cats = DB::table('card_categories')
+            ->where('active', 1)
+            ->where('store_enabled', 1)
+            ->whereNotNull('store_price')
+            ->get(['id', 'name', 'store_price']);
+
+        $catIds = $cats->pluck('id')->all();
+        $stocks = $catIds
+            ? DB::table('isp_cards')
+                ->whereIn('category_id', $catIds)
+                ->whereIn('batch_id', $batchIds)
+                ->where('status', 'available')
+                ->selectRaw('category_id, count(*) as qty')
+                ->groupBy('category_id')
+                ->pluck('qty', 'category_id')
+            : collect();
+
+        $result = $cats->map(fn($c) => [
+            'id'          => $c->id,
+            'name'        => $c->name,
+            'store_price' => (float) $c->store_price,
+            'available'   => (int) ($stocks[$c->id] ?? 0),
+        ])->filter(fn($c) => $c['available'] > 0)->values();
+
+        return response()->json(['items' => $result]);
+    }
+
     // POST /store/orders
     public function createOrder(Request $request)
     {

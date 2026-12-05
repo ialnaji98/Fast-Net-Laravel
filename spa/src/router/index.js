@@ -4,7 +4,8 @@ import { useAuthStore } from '../stores/auth'
 const routes = [
   { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { guest: true } },
   { path: '/setup', name: 'setup', component: () => import('../views/SetupView.vue'), meta: { guest: true } },
-  { path: '/store', name: 'store', component: () => import('../views/StoreView.vue') },
+  { path: '/store',  name: 'store',  component: () => import('../views/StoreView.vue') },
+  { path: '/palpay', name: 'palpay', component: () => import('../views/PalPayStoreView.vue') },
   {
     path: '/',
     component: () => import('../views/AppShell.vue'),
