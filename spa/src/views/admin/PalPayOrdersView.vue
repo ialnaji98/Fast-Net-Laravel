@@ -183,6 +183,8 @@ const THEMES = {
   emerald:   { label: 'زمردي',           navGrad: 'linear-gradient(100deg,#022c1e 60%,#047857)' },
   crimson:   { label: 'قرمزي',           navGrad: 'linear-gradient(100deg,#1a0505 60%,#b91c1c)' },
   gold:      { label: 'ذهبي',            navGrad: 'linear-gradient(100deg,#1a0f00 60%,#b45309)' },
+  night:     { label: 'ليلي',            navGrad: '#0f172a' },
+  slate:     { label: 'رمادي',           navGrad: '#334155' },
 }
 
 const selectedTheme = ref('purple')

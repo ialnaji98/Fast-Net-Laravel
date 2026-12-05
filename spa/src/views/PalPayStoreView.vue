@@ -343,6 +343,8 @@ const THEMES = {
   emerald:   { primary: '#047857', primaryDark: '#065f46', navGrad: 'linear-gradient(100deg,#022c1e 60%,#047857)',  tint: '#ecfdf5', colors: ['#047857','#0891b2','#1565c0','#7c3aed','#d97706','#db2777'] },
   crimson:   { primary: '#b91c1c', primaryDark: '#991b1b', navGrad: 'linear-gradient(100deg,#1a0505 60%,#b91c1c)',  tint: '#fff1f2', colors: ['#b91c1c','#c2410c','#d97706','#7c3aed','#1565c0','#047857'] },
   gold:      { primary: '#b45309', primaryDark: '#92400e', navGrad: 'linear-gradient(100deg,#1a0f00 60%,#b45309)',  tint: '#fffbeb', colors: ['#b45309','#d97706','#059669','#1565c0','#7c3aed','#db2777'] },
+  night:     { primary: '#818cf8', primaryDark: '#6366f1', navGrad: '#0f172a',                                      tint: '#eef2ff', colors: ['#818cf8','#6366f1','#0d9fd8','#4db87e','#f59e0b','#f87171'] },
+  slate:     { primary: '#f97316', primaryDark: '#ea580c', navGrad: '#334155',                                      tint: '#fff7ed', colors: ['#f97316','#eab308','#4db87e','#0d9fd8','#818cf8','#f43f5e'] },
 }
 
 const BASE = (import.meta.env.VITE_API_URL || '') + '/api'
