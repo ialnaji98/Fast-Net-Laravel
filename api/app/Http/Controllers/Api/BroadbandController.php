@@ -259,7 +259,6 @@ class BroadbandController extends BaseApiController
         $sub = DB::table('bb_subscribers')->where('id', $id)->first();
         if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
 
-        $months     = max(1, (int)($request->months ?? 1));
         $nowDay     = D::today();
         $curExpDate = $this->expDate($sub->expires_on ?? '');
         $prevExpDate = $curExpDate ?: $nowDay;
@@ -279,18 +278,24 @@ class BroadbandController extends BaseApiController
         }
 
         $forMonth = substr($periodStart, 0, 7);
-        $newExp   = $this->withEOD($this->calcPeriodEnd($periodStart, $months));
+
+        // period_end: explicit date (range mode) or auto-calculate 1 month
+        if ($request->input('period_end')) {
+            $newExp = $this->withEOD($this->str($request->input('period_end')));
+        } else {
+            $newExp = $this->withEOD($this->calcPeriodEnd($periodStart, 1));
+        }
 
         $payAmt    = $this->num($request->amount);
         $payDay    = $this->str($request->day ?? $nowDay);
         $payNote   = $this->str($request->note ?? '');
-        $subCost   = round($months * (float)($sub->price ?? 0), 2);
+        $subCost   = round((float)($sub->price ?? 0), 2);
 
         // bb_payments stores the subscription record (period + cost), not payment details
         $pid = DB::table('bb_payments')->insertGetId([
             'subscriber_id'  => $id,
             'amount'         => $subCost,
-            'months'         => $months,
+            'months'         => 1,
             'period'         => $this->str($request->period ?? ($sub->period ?? 'month')),
             'prev_expires'   => $prevExp,
             'new_expires'    => $newExp,
@@ -381,7 +386,6 @@ class BroadbandController extends BaseApiController
 
         $sub        = DB::table('bb_subscribers')->where('id', $p->subscriber_id)->first();
         $newAmount  = $this->num($request->amount ?? $p->amount);
-        $newMonths  = max(1, (int)($request->months ?? $p->months));
 
         if ($request->input('period_start')) {
             $newPeriodStart = $this->str($request->input('period_start'));
@@ -391,9 +395,16 @@ class BroadbandController extends BaseApiController
             $newPeriodStart = $p->period_start ?: (($p->for_month ?: date('Y-m')) . '-01');
         }
 
-        $newForMonth  = substr($newPeriodStart, 0, 7);
-        $newExpires   = $this->withEOD($this->calcPeriodEnd($newPeriodStart, $newMonths));
-        $newSubCost   = $sub ? round($newMonths * (float)($sub->price ?? 0), 2) : 0;
+        $newForMonth = substr($newPeriodStart, 0, 7);
+
+        if ($request->input('period_end')) {
+            $newExpires = $this->withEOD($this->str($request->input('period_end')));
+        } else {
+            $newExpires = $this->withEOD($this->calcPeriodEnd($newPeriodStart, 1));
+        }
+
+        $newSubCost   = $sub ? round((float)($sub->price ?? 0), 2) : 0;
+        $newMonths    = 1;
         $newDay       = $this->str($request->input('day')  ?? $p->day);
         $newNote      = $this->str($request->input('note') ?? $p->note ?? '');
 
