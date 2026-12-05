@@ -29,8 +29,33 @@ class SubscriberController extends BaseApiController
                   ->select('s.*', 'nd.name as device_name')
                   ->where('s.id', $id)->first();
         if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
-        $payments = DB::table('subscriber_payments')->where('subscriber_id', $id)->orderByDesc('day')->get();
-        return response()->json(['subscriber' => $sub, 'payments' => $payments]);
+
+        $payments = DB::table('subscriber_payments')
+            ->where('subscriber_id', $id)
+            ->orderByDesc('day')
+            ->get();
+
+        $charges = DB::table('subscriber_charges')
+            ->where('subscriber_id', $id)
+            ->orderByDesc('day')
+            ->get();
+
+        $totalIn  = (float) $payments->sum('amount');
+        $totalOut = (float) $charges->sum('amount');
+        $balance  = (float)($sub->wallet_opening ?? 0) + $totalIn - $totalOut;
+
+        return response()->json([
+            'subscriber' => $sub,
+            'payments'   => $payments,
+            'charges'    => $charges,
+            'wallet'     => [
+                'opening'      => (float)($sub->wallet_opening ?? 0),
+                'credit_limit' => (float)($sub->credit_limit   ?? 0),
+                'total_in'     => $totalIn,
+                'total_out'    => $totalOut,
+                'balance'      => $balance,
+            ],
+        ]);
     }
 
     public function store(Request $request)
@@ -49,6 +74,8 @@ class SubscriberController extends BaseApiController
             'wifi_ssid'        => $this->str($request->wifi_ssid ?? ''),
             'wifi_password'    => $this->str($request->wifi_password ?? ''),
             'notes'            => $this->str($request->notes ?? ''),
+            'wallet_opening'   => $this->num($request->wallet_opening ?? 0),
+            'credit_limit'     => max(0, $this->num($request->credit_limit ?? 0)),
             'speed'            => '',
             'username'         => '',
             'password'         => '',
@@ -69,7 +96,9 @@ class SubscriberController extends BaseApiController
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
         }
         if ($request->has('network_device_id')) $data['network_device_id'] = $request->network_device_id ? (int)$request->network_device_id : null;
-        if ($request->has('active')) $data['active'] = $request->active ? 1 : 0;
+        if ($request->has('active'))         $data['active']         = $request->active ? 1 : 0;
+        if ($request->has('wallet_opening')) $data['wallet_opening'] = $this->num($request->wallet_opening);
+        if ($request->has('credit_limit'))   $data['credit_limit']   = max(0, $this->num($request->credit_limit));
         DB::table('subscribers')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
     }
@@ -77,6 +106,7 @@ class SubscriberController extends BaseApiController
     public function destroy(int $id)
     {
         $this->requirePerm('subscribers', 'delete');
+        DB::table('subscriber_charges')->where('subscriber_id', $id)->delete();
         DB::table('subscriber_payments')->where('subscriber_id', $id)->delete();
         DB::table('subscribers')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
@@ -100,6 +130,27 @@ class SubscriberController extends BaseApiController
     {
         $this->requirePerm('subscribers', 'delete');
         DB::table('subscriber_payments')->where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    }
+
+    public function storeCharge(Request $request, int $id)
+    {
+        $this->requirePerm('subscribers', 'add');
+        $request->validate(['amount' => 'required|numeric|min:0.01']);
+        $cid = DB::table('subscriber_charges')->insertGetId([
+            'subscriber_id' => $id,
+            'amount'        => $this->num($request->amount),
+            'day'           => $this->str($request->day ?? D::today()),
+            'note'          => $this->str($request->note ?? ''),
+            'created_at'    => D::now(),
+        ]);
+        return response()->json(['id' => $cid]);
+    }
+
+    public function destroyCharge(int $id)
+    {
+        $this->requirePerm('subscribers', 'delete');
+        DB::table('subscriber_charges')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
 }
