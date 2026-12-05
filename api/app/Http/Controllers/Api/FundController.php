@@ -31,9 +31,28 @@ class FundController extends BaseApiController
     {
         $isNull = $accountId === null;
 
-        $bbIn = (float) DB::table('bb_payments')
-            ->when($isNull, fn($q) => $q->whereNull('pay_account_id'),
-                           fn($q) => $q->where('pay_account_id', $accountId))
+        $bbIn = (float) DB::table('bb_credits')
+            ->when($isNull,
+                fn($q) => $q->where(fn($q2) => $q2
+                    ->whereNull('pay_account_id')->where(fn($q3) => $q3->where('method', 'cash')->orWhere('method', ''))
+                ),
+                fn($q) => $q->where(fn($q2) => $q2
+                    ->where('pay_account_id', $accountId)
+                    ->orWhere(fn($q3) => $q3->whereNull('pay_account_id')->where('method', $type))
+                )
+            )
+            ->sum('amount');
+
+        $subIn = (float) DB::table('subscriber_payments')
+            ->when($isNull,
+                fn($q) => $q->where(fn($q2) => $q2
+                    ->whereNull('pay_account_id')->where(fn($q3) => $q3->where('method', 'cash')->orWhere('method', ''))
+                ),
+                fn($q) => $q->where(fn($q2) => $q2
+                    ->where('pay_account_id', $accountId)
+                    ->orWhere(fn($q3) => $q3->whereNull('pay_account_id')->where('method', $type))
+                )
+            )
             ->sum('amount');
 
         $manualIn = (float) DB::table('fund_transactions')
@@ -70,8 +89,15 @@ class FundController extends BaseApiController
             )
             ->sum('net');
 
-        $totalIn  = $bbIn + $manualIn;
-        $totalOut = $expOut + $distOut + $manualOut + $salaryOut;
+        $advOut = (float) DB::table('money_requests')
+            ->where('type', 'advance')
+            ->where('status', 'approved')
+            ->when($isNull, fn($q) => $q->whereNull('pay_account_id'),
+                           fn($q) => $q->where('pay_account_id', $accountId))
+            ->sum('amount');
+
+        $totalIn  = $bbIn + $subIn + $manualIn;
+        $totalOut = $expOut + $distOut + $manualOut + $salaryOut + $advOut;
 
         return [
             'id'      => $accountId,
@@ -91,26 +117,60 @@ class FundController extends BaseApiController
         $isCash = $id === 0;
 
         if ($isCash) {
-            $fund = ['id' => null, 'name' => 'النقد', 'type' => 'cash'];
+            $fund     = ['id' => null, 'name' => 'النقد', 'type' => 'cash'];
+            $acctType = '';
         } else {
             $acct = DB::table('payment_accounts')->where('id', $id)->first();
             if (!$acct) return response()->json(['error' => 'غير موجود'], 404);
-            $fund = ['id' => $acct->id, 'name' => $acct->name, 'type' => $acct->type];
+            $fund     = ['id' => $acct->id, 'name' => $acct->name, 'type' => $acct->type];
+            $acctType = $acct->type ?? '';
         }
 
-        // BB payments → deposits
-        $bbQ = DB::table('bb_payments as p')
-            ->leftJoin('bb_subscribers as s', 's.id', '=', 'p.subscriber_id')
+        // BB credits → deposits
+        $bbQ = DB::table('bb_credits as bc')
+            ->leftJoin('bb_subscribers as s', 's.id', '=', 'bc.subscriber_id')
             ->select(
-                DB::raw("'bb_payment' as source"),
-                'p.id as ref_id',
-                'p.day',
-                'p.amount as credit',
+                DB::raw("'bb_credit' as source"),
+                'bc.id as ref_id',
+                'bc.day',
+                'bc.amount as credit',
                 DB::raw('0.00 as debit'),
-                DB::raw("CONCAT('دفعة اشتراك - ', s.name) as note")
+                DB::raw("CONCAT('دفعة برودباند - ', s.name) as note")
             );
-        if ($isCash) $bbQ->whereNull('p.pay_account_id');
-        else         $bbQ->where('p.pay_account_id', $id);
+        if ($isCash) {
+            $bbQ->where(fn($q) => $q
+                ->whereNull('bc.pay_account_id')
+                ->where(fn($q2) => $q2->where('bc.method', 'cash')->orWhere('bc.method', ''))
+            );
+        } else {
+            $bbQ->where(fn($q) => $q
+                ->where('bc.pay_account_id', $id)
+                ->orWhere(fn($q2) => $q2->whereNull('bc.pay_account_id')->where('bc.method', $acctType))
+            );
+        }
+
+        // Subscriber payments → deposits
+        $subQ = DB::table('subscriber_payments as sp')
+            ->leftJoin('subscribers as s2', 's2.id', '=', 'sp.subscriber_id')
+            ->select(
+                DB::raw("'subscriber_payment' as source"),
+                'sp.id as ref_id',
+                'sp.day',
+                'sp.amount as credit',
+                DB::raw('0.00 as debit'),
+                DB::raw("CONCAT('دفعة مشترك - ', s2.name) as note")
+            );
+        if ($isCash) {
+            $subQ->where(fn($q) => $q
+                ->whereNull('sp.pay_account_id')
+                ->where(fn($q2) => $q2->where('sp.method', 'cash')->orWhere('sp.method', ''))
+            );
+        } else {
+            $subQ->where(fn($q) => $q
+                ->where('sp.pay_account_id', $id)
+                ->orWhere(fn($q2) => $q2->whereNull('sp.pay_account_id')->where('sp.method', $acctType))
+            );
+        }
 
         // Expenses → withdrawals
         $expQ = DB::table('expenses')
@@ -169,19 +229,36 @@ class FundController extends BaseApiController
                 ->where(fn($q2) => $q2->where('s.method', 'cash')->orWhere('s.method', ''))
             );
         } else {
-            $acctType = $acct->type ?? '';
             $salQ->where(fn($q) => $q
                 ->where('s.pay_account_id', $id)
                 ->orWhere(fn($q2) => $q2->whereNull('s.pay_account_id')->where('s.method', $acctType))
             );
         }
 
+        // Advances → withdrawals
+        $advQ = DB::table('money_requests as mr')
+            ->leftJoin('users as u', 'u.id', '=', 'mr.user_id')
+            ->select(
+                DB::raw("'advance' as source"),
+                'mr.id as ref_id',
+                'mr.day',
+                DB::raw('0.00 as credit'),
+                'mr.amount as debit',
+                DB::raw("CONCAT('سلفة - ', u.name) as note")
+            )
+            ->where('mr.type', 'advance')
+            ->where('mr.status', 'approved');
+        if ($isCash) $advQ->whereNull('mr.pay_account_id');
+        else         $advQ->where('mr.pay_account_id', $id);
+
         $rows = collect()
             ->merge($bbQ->get())
+            ->merge($subQ->get())
             ->merge($expQ->get())
             ->merge($distQ->get())
             ->merge($manQ->get())
             ->merge($salQ->get())
+            ->merge($advQ->get())
             ->sortByDesc(fn($r) => $r->day . str_pad((string)$r->ref_id, 10, '0', STR_PAD_LEFT))
             ->values();
 

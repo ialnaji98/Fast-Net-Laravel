@@ -144,11 +144,13 @@ const funds   = ref([])
 
 const TYPE_LABELS   = { cash: 'نقد', jawwal: 'جوال باي', palpay: 'بال باي', bank: 'بنكي' }
 const SOURCE_LABELS = {
-  bb_payment:          'اشتراك برودباند',
+  bb_credit:           'دفعة برودباند',
+  subscriber_payment:  'دفعة مشترك',
   expense:             'مصروف',
   distributor_payment: 'دفعة موزع',
   manual:              'تسوية يدوية',
   salary:              'راتب',
+  advance:             'سلفة',
 }
 const typeLabel   = (t) => TYPE_LABELS[t]   || t
 const sourceLabel = (s) => SOURCE_LABELS[s] || s
@@ -279,10 +281,12 @@ onMounted(load)
   background:color-mix(in srgb,var(--line) 60%,transparent); color:var(--muted);
 }
 .source-chip.manual             { background:color-mix(in srgb,var(--primary) 10%,transparent); color:var(--primary) }
-.source-chip.bb_payment         { background:color-mix(in srgb,var(--ok) 10%,transparent); color:var(--ok) }
+.source-chip.bb_credit          { background:color-mix(in srgb,var(--ok) 10%,transparent); color:var(--ok) }
+.source-chip.subscriber_payment { background:color-mix(in srgb,#06b6d4 10%,transparent); color:#0e7490 }
 .source-chip.expense            { background:color-mix(in srgb,var(--danger) 10%,transparent); color:var(--danger) }
 .source-chip.distributor_payment{ background:color-mix(in srgb,#f59e0b 10%,transparent); color:#b45309 }
 .source-chip.salary             { background:color-mix(in srgb,#8b5cf6 10%,transparent); color:#6d28d9 }
+.source-chip.advance            { background:color-mix(in srgb,#f97316 10%,transparent); color:#c2410c }
 
 .tx-right  { display:flex; align-items:center; gap:7px; flex-shrink:0 }
 .tx-credit { font-size:13px; font-weight:700; color:var(--ok) }

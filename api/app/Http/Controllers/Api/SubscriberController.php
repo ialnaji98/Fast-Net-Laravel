@@ -116,12 +116,22 @@ class SubscriberController extends BaseApiController
     {
         $this->requirePerm('subscribers', 'add');
         $request->validate(['amount' => 'required|numeric|min:0.01']);
+
+        $payAccountId = $this->num($request->input('pay_account_id')) ?: null;
+        $method = 'cash';
+        if ($payAccountId) {
+            $acc    = DB::table('payment_accounts')->where('id', $payAccountId)->value('type');
+            $method = $acc ?: 'bank';
+        }
+
         $pid = DB::table('subscriber_payments')->insertGetId([
-            'subscriber_id' => $id,
-            'amount'        => $this->num($request->amount),
-            'day'           => $this->str($request->day ?? D::today()),
-            'note'          => $this->str($request->note ?? ''),
-            'created_at'    => D::now(),
+            'subscriber_id'  => $id,
+            'amount'         => $this->num($request->amount),
+            'day'            => $this->str($request->day ?? D::today()),
+            'note'           => $this->str($request->note ?? ''),
+            'method'         => $method,
+            'pay_account_id' => $payAccountId,
+            'created_at'     => D::now(),
         ]);
         return response()->json(['id' => $pid]);
     }

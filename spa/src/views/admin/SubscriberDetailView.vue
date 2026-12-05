@@ -227,6 +227,12 @@
           <div class="form cols">
             <label>المبلغ (₪)<input v-model.number="creditForm.amount" type="number" min="0.01" step="0.01" /></label>
             <label>التاريخ<input v-model="creditForm.day" type="date" /></label>
+            <label class="span2">طريقة الدفع
+              <select v-model="creditForm.pay_account_id">
+                <option :value="null">نقد</option>
+                <option v-for="a in payAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+              </select>
+            </label>
             <label class="span2">ملاحظة<input v-model="creditForm.note" /></label>
           </div>
         </div>
@@ -277,6 +283,7 @@ const payments        = ref([])
 const charges         = ref([])
 const wallet          = ref({ opening: 0, credit_limit: 0, total_in: 0, total_out: 0, balance: 0 })
 const networkDevices  = ref([])
+const payAccounts     = ref([])
 const tab             = ref('info')
 const showEdit        = ref(false)
 const showCreditModal = ref(false)
@@ -285,7 +292,7 @@ const showRouterPw    = ref(false)
 const showWifiPw      = ref(false)
 const editForm        = ref({})
 const today           = new Date().toISOString().slice(0, 10)
-const creditForm      = ref({ amount: 0, day: today, note: '' })
+const creditForm      = ref({ amount: 0, day: today, note: '', pay_account_id: null })
 const debitForm       = ref({ amount: 0, day: today, note: 'اشتراك' })
 
 const subId = computed(() => Number(route.params.id) || null)
@@ -336,6 +343,14 @@ async function loadNetworkDevices() {
   } catch {}
 }
 
+async function loadPayAccounts() {
+  if (payAccounts.value.length) return
+  try {
+    const r = await api('/admin/pay-accounts')
+    payAccounts.value = r.rows || []
+  } catch {}
+}
+
 function copy(text) {
   if (!text) return
   navigator.clipboard.writeText(text).then(() => toast('تم النسخ'))
@@ -352,8 +367,9 @@ function openEdit() {
 }
 
 function openCredit() {
-  creditForm.value = { amount: 0, day: today, note: '' }
+  creditForm.value = { amount: 0, day: today, note: '', pay_account_id: null }
   showCreditModal.value = true
+  loadPayAccounts()
 }
 
 function openDebit() {
