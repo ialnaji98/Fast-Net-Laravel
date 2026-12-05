@@ -58,8 +58,13 @@ class FundController extends BaseApiController
             ->where('type', 'withdrawal')
             ->sum('amount');
 
+        $salaryOut = (float) DB::table('salaries')
+            ->when($isNull, fn($q) => $q->whereNull('pay_account_id'),
+                           fn($q) => $q->where('pay_account_id', $accountId))
+            ->sum('net');
+
         $totalIn  = $bbIn + $manualIn;
-        $totalOut = $expOut + $distOut + $manualOut;
+        $totalOut = $expOut + $distOut + $manualOut + $salaryOut;
 
         return [
             'id'      => $accountId,
@@ -140,11 +145,26 @@ class FundController extends BaseApiController
         if ($isCash) $manQ->whereNull('account_id');
         else         $manQ->where('account_id', $id);
 
+        // Salaries → withdrawals
+        $salQ = DB::table('salaries as s')
+            ->leftJoin('users as u', 'u.id', '=', 's.user_id')
+            ->select(
+                DB::raw("'salary' as source"),
+                's.id as ref_id',
+                DB::raw("SUBSTR(s.month, 1, 10) as day"),
+                DB::raw('0.00 as credit'),
+                's.net as debit',
+                DB::raw("CONCAT('راتب - ', u.name) as note")
+            );
+        if ($isCash) $salQ->whereNull('s.pay_account_id');
+        else         $salQ->where('s.pay_account_id', $id);
+
         $rows = collect()
             ->merge($bbQ->get())
             ->merge($expQ->get())
             ->merge($distQ->get())
             ->merge($manQ->get())
+            ->merge($salQ->get())
             ->sortByDesc(fn($r) => $r->day . str_pad((string)$r->ref_id, 10, '0', STR_PAD_LEFT))
             ->values();
 
