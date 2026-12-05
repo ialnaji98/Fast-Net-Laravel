@@ -230,6 +230,50 @@ class StoreController extends BaseApiController
         return response()->json(['cards' => $cards, 'total' => (float) $order->total]);
     }
 
+    // POST /store/palpay/lookup
+    public function palPayLookup(Request $request)
+    {
+        $request->validate([
+            'mobile' => 'required|string|min:8|max:15',
+            'otp'    => 'required|string|min:4|max:12',
+        ]);
+
+        $mobile = preg_replace('/\s+/', '', $this->str($request->mobile, 15));
+        $otp    = trim($request->otp);
+
+        $orders = DB::table('store_orders')
+            ->where('mobile', $mobile)
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get();
+
+        $found = null;
+        foreach ($orders as $ord) {
+            if ($ord->otp && hash_equals($ord->otp, hash('sha256', $otp))) {
+                $found = $ord;
+                break;
+            }
+        }
+
+        if (!$found) {
+            return response()->json(['error' => 'لم يتم العثور على طلب مطابق. تحقق من رقم الجوال والرمز.'], 404);
+        }
+
+        $data = [
+            'status' => $found->status,
+            'total'  => (float) $found->total,
+            'mobile' => substr($found->mobile, 0, 4) . '***' . substr($found->mobile, -2),
+        ];
+
+        if ($found->status === 'completed') {
+            $data['cards'] = DB::table('store_order_cards')
+                ->where('order_id', $found->id)
+                ->get(['cat_name', 'username', 'password']);
+        }
+
+        return response()->json($data);
+    }
+
     // POST /store/palpay/orders/{token}/resend
     public function palPayResendOtp(string $token)
     {

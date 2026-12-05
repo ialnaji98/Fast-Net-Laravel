@@ -13,6 +13,7 @@
           <div>
             <div class="pp-logo-title">متجر شبكة فاست نت</div>
             <div class="pp-logo-sub" v-if="step === 'catalog'">شراء بطاقات الانترنت بسرعة و أمان</div>
+            <div class="pp-logo-sub" v-else-if="step === 'lookup'">البحث عن بطاقاتي</div>
             <div class="pp-logo-sub" v-else>تأكيد الدفع عبر PalPay</div>
           </div>
         </div>
@@ -235,6 +236,96 @@
       </div>
     </div>
 
+    <!-- ══ STEP: LOOKUP ══ -->
+    <div v-else-if="step === 'lookup'" class="pp-body lookup-body">
+      <button class="back-btn" @click="step = 'catalog'">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        رجوع
+      </button>
+
+      <div class="lookup-card">
+        <div class="lookup-title">البحث عن بطاقاتي</div>
+        <div class="lookup-sub">أدخل رقم الجوال، ثم رمز <strong>OTP</strong> المستخدم في عملية الدفع</div>
+
+        <div class="lookup-fields">
+          <div class="lookup-field">
+            <label>رقم الجوال <span class="req">*</span></label>
+            <input v-model="lookupMobile" type="tel" placeholder="05xxxxxxxxx" maxlength="15" dir="ltr" class="lk-input" />
+          </div>
+          <div class="lookup-field">
+            <label>الرقم المرجعي أو OTP <span class="req">*</span></label>
+            <input v-model="lookupOtp" type="text" placeholder="OTP مرجع الدفع أو رمز" maxlength="12" dir="ltr" class="lk-input" />
+          </div>
+        </div>
+
+        <div v-if="lookupError" class="lookup-err">{{ lookupError }}</div>
+
+        <button class="lk-search-btn" :disabled="!lookupMobile.trim() || !lookupOtp.trim() || lookupLoading" @click="doLookup">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          {{ lookupLoading ? 'جاري البحث…' : 'بحث' }}
+        </button>
+
+        <!-- RESULTS -->
+        <div v-if="lookupResult" class="lookup-result">
+          <div class="lr-status" :class="lookupResult.status">
+            {{ lookupResult.status === 'completed' ? '✓ تم إتمام الطلب بنجاح' : 'الطلب قيد المعالجة' }}
+          </div>
+          <div class="lr-total">الإجمالي: {{ fMoney(lookupResult.total) }}</div>
+
+          <template v-if="lookupResult.cards && lookupResult.cards.length">
+            <div v-for="(group, name) in groupLookupCards(lookupResult.cards)" :key="name" class="card-group">
+              <div class="card-group-title">{{ name }}</div>
+              <div v-for="(c, ci) in group" :key="ci" class="card-row">
+                <div class="card-row-num">{{ ci + 1 }}</div>
+                <div class="card-creds">
+                  <span class="cred-label">اسم المستخدم</span>
+                  <span class="cred-val" dir="ltr">{{ c.username }}</span>
+                </div>
+                <div class="card-creds">
+                  <span class="cred-label">كلمة المرور</span>
+                  <span class="cred-val" dir="ltr">{{ c.password }}</span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- HOW TO FIND OTP -->
+      <div class="otp-guide">
+        <div class="guide-head">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+          طريقة العثور على رمز OTP
+        </div>
+        <div class="guide-sub">اتبع الخطوات الموضحة في الصورة، ثم أدخل الرمز مع رقم الجوال المستخدم في الشراء</div>
+
+        <div class="guide-steps">
+          <div class="guide-step">
+            <div class="gs-num">1</div>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#374151" stroke-width="1.6" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <div class="gs-label">افتح الرسائل<br>التي تصلك على هاتفك</div>
+          </div>
+          <div class="guide-arrow">←</div>
+          <div class="guide-step">
+            <div class="gs-num">2</div>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#374151" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            <div class="gs-label">افتح رسائل<br>PalPay</div>
+          </div>
+          <div class="guide-arrow">←</div>
+          <div class="guide-step">
+            <div class="gs-num">3</div>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#374151" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <div class="gs-label">اختر أي رمز OTP<br>موجود من نفس المتجر</div>
+          </div>
+        </div>
+
+        <div class="guide-note">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+          <strong>ملاحظة:</strong> استخدم أي رمز للبحث عن طلباتك
+        </div>
+      </div>
+    </div>
+
     <!-- FOOTER -->
     <footer class="pp-footer">جميع الحقوق محفوظة © {{ new Date().getFullYear() }} fast-net.ps</footer>
 
@@ -411,8 +502,45 @@ function resetAll() {
   clearInterval(countdownTimer)
 }
 
+// ── Lookup ──
+const lookupMobile  = ref('')
+const lookupOtp     = ref('')
+const lookupLoading = ref(false)
+const lookupError   = ref('')
+const lookupResult  = ref(null)
+
 function goLookup() {
-  window.location.hash = '/store'
+  lookupMobile.value = ''
+  lookupOtp.value    = ''
+  lookupError.value  = ''
+  lookupResult.value = null
+  step.value = 'lookup'
+}
+
+async function doLookup() {
+  lookupError.value  = ''
+  lookupResult.value = null
+  lookupLoading.value = true
+  try {
+    const res = await apiFetch('/store/palpay/lookup', {
+      method: 'POST',
+      body: JSON.stringify({ mobile: lookupMobile.value.trim(), otp: lookupOtp.value.trim() }),
+    })
+    lookupResult.value = res
+  } catch (e) {
+    lookupError.value = e.message
+  } finally {
+    lookupLoading.value = false
+  }
+}
+
+function groupLookupCards(list) {
+  const g = {}
+  for (const c of list) {
+    if (!g[c.cat_name]) g[c.cat_name] = []
+    g[c.cat_name].push(c)
+  }
+  return g
 }
 
 onMounted(async () => {
@@ -588,11 +716,47 @@ onUnmounted(() => clearInterval(countdownTimer))
 /* ── Footer ── */
 .pp-footer { text-align: center; font-size: 12px; color: #94a3b8; padding: 20px 0 }
 
+/* ── Lookup Step ── */
+.lookup-body { display: flex; flex-direction: column; align-items: center; gap: 16px }
+.lookup-card { background: #fff; border-radius: 20px; padding: 28px; width: 100%; max-width: 600px; box-shadow: 0 2px 12px rgba(0,0,0,.07); border: 1px solid #e2e8f0 }
+.lookup-title { font-size: 20px; font-weight: 700; color: #0f172a; text-align: center; margin-bottom: 6px }
+.lookup-sub { font-size: 13px; color: #64748b; text-align: center; margin-bottom: 20px }
+.lookup-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px }
+.lookup-field label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 6px }
+.req { color: #ef4444 }
+.lk-input { width: 100%; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; font-size: 14px; color: #0f172a; background: #f8fafc; outline: none; box-sizing: border-box; transition: border-color .15s; text-align: left }
+.lk-input:focus { border-color: #22c55e }
+.lk-input::placeholder { color: #cbd5e1 }
+.lookup-err { font-size: 13px; color: #ef4444; background: #fef2f2; padding: 10px; border-radius: 10px; text-align: center; margin-bottom: 12px }
+.lk-search-btn { width: 100%; padding: 11px; border: none; border-radius: 11px; background: #22c55e; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: background .15s }
+.lk-search-btn:hover:not(:disabled) { background: #16a34a }
+.lk-search-btn:disabled { opacity: .45; cursor: default }
+
+.lookup-result { margin-top: 20px; border-top: 1px solid #f1f5f9; padding-top: 16px }
+.lr-status { font-size: 14px; font-weight: 700; padding: 10px 14px; border-radius: 10px; margin-bottom: 8px }
+.lr-status.completed { background: #f0fdf4; color: #16a34a }
+.lr-status.pending_otp { background: #fefce8; color: #ca8a04 }
+.lr-total { font-size: 13px; color: #64748b; margin-bottom: 12px }
+
+/* OTP Guide */
+.otp-guide { background: #fff; border-radius: 20px; padding: 20px 24px; width: 100%; max-width: 600px; border: 1px solid #e2e8f0; box-shadow: 0 1px 6px rgba(0,0,0,.05) }
+.guide-head { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 6px }
+.guide-sub { font-size: 12px; color: #64748b; margin-bottom: 20px }
+.guide-steps { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 16px }
+.guide-step { display: flex; flex-direction: column; align-items: center; gap: 8px; background: #f8fafc; border-radius: 12px; padding: 14px 16px; position: relative; min-width: 110px }
+.gs-num { position: absolute; top: -10px; right: -10px; width: 22px; height: 22px; border-radius: 50%; background: #3b82f6; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center }
+.gs-label { font-size: 11px; color: #374151; text-align: center; line-height: 1.4 }
+.guide-arrow { font-size: 20px; color: #94a3b8 }
+.guide-note { display: flex; align-items: center; gap: 7px; background: #eff6ff; border-radius: 10px; padding: 10px 14px; font-size: 12px; color: #1d4ed8 }
+
 /* ── Responsive ── */
 @media (max-width: 700px) {
   .pp-layout { grid-template-columns: 1fr }
   .pp-sidebar { order: -1 }
   .cat-grid { grid-template-columns: repeat(2, 1fr) }
   .sidebar-box { position: static }
+  .lookup-fields { grid-template-columns: 1fr }
+  .guide-steps { flex-direction: column }
+  .guide-arrow { transform: rotate(90deg) }
 }
 </style>

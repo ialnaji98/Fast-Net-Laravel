@@ -46,6 +46,7 @@ Route::get('/store/palpay/catalog',              [StoreController::class, 'palPa
 Route::post('/store/palpay/orders',              [StoreController::class, 'palPayCreateOrder'])->middleware('throttle:10,10');
 Route::post('/store/palpay/orders/{token}/verify',[StoreController::class, 'palPayVerifyOtp'])->middleware('throttle:15,5');
 Route::post('/store/palpay/orders/{token}/resend',[StoreController::class, 'palPayResendOtp'])->middleware('throttle:5,10');
+Route::post('/store/palpay/lookup',              [StoreController::class, 'palPayLookup'])->middleware('throttle:10,5');
 Route::post('/store/orders',                    [StoreController::class, 'createOrder'])->middleware('throttle:10,10');
 Route::post('/store/orders/{token}/verify',     [StoreController::class, 'verifyOtp'])->middleware('throttle:15,5');
 Route::post('/store/orders/{token}/resend',     [StoreController::class, 'resendOtp'])->middleware('throttle:5,10');
