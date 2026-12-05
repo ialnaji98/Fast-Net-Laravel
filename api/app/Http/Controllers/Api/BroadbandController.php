@@ -158,9 +158,11 @@ class BroadbandController extends BaseApiController
             ->where('p.subscriber_id', $id)
             ->orderByDesc('p.day')->get();
 
-        $credits = DB::table('bb_credits')
-            ->where('subscriber_id', $id)
-            ->orderByDesc('day')->get();
+        $credits = DB::table('bb_credits as c')
+            ->leftJoin('payment_accounts as pa', 'pa.id', '=', 'c.pay_account_id')
+            ->select('c.*', 'pa.name as pay_account_name')
+            ->where('c.subscriber_id', $id)
+            ->orderByDesc('c.day')->get();
 
         $charges = DB::table('bb_charges')
             ->where('subscriber_id', $id)
@@ -298,27 +300,33 @@ class BroadbandController extends BaseApiController
             'created_at'     => D::now(),
         ]);
 
+        $receiptPath = null;
         if ($request->hasFile('receipt')) {
             $file = $request->file('receipt');
             $ext  = $file->getClientOriginalExtension();
             $name = 'bb-pay-' . $pid . '-' . time() . '.' . $ext;
             $file->move(public_path('uploads/bb-receipts'), $name);
-            $url  = rtrim(config('app.url'), '/') . '/uploads/bb-receipts/' . $name;
-            DB::table('bb_payments')->where('id', $pid)->update(['receipt_path' => $url]);
+            $receiptPath = rtrim(config('app.url'), '/') . '/uploads/bb-receipts/' . $name;
+            DB::table('bb_payments')->where('id', $pid)->update(['receipt_path' => $receiptPath]);
         }
 
         $payAmt   = $this->num($request->amount);
         $payDay   = $this->str($request->day ?? $nowDay);
         $payNote  = $this->str($request->note ?? '');
 
-        // Auto wallet credit (amount received)
+        // Auto wallet credit (amount received — mirrors payment data)
         DB::table('bb_credits')->insert([
-            'bb_payment_id' => $pid,
-            'subscriber_id' => $id,
-            'amount'        => $payAmt,
-            'day'           => $payDay,
-            'note'          => $payNote ?: 'دفعة اشتراك',
-            'created_at'    => D::now(),
+            'bb_payment_id'  => $pid,
+            'subscriber_id'  => $id,
+            'amount'         => $payAmt,
+            'day'            => $payDay,
+            'note'           => $payNote ?: 'دفعة اشتراك',
+            'method'         => $this->str($request->method ?? 'cash'),
+            'pay_account_id' => $request->pay_account_id ? (int)$request->pay_account_id : null,
+            'sender_name'    => $this->str($request->sender_name ?? ''),
+            'reference_no'   => $this->str($request->reference_no ?? ''),
+            'receipt_path'   => $receiptPath,
+            'created_at'     => D::now(),
         ]);
 
         // Auto wallet charge (subscription cost)
@@ -427,12 +435,20 @@ class BroadbandController extends BaseApiController
 
         DB::table('bb_payments')->where('id', $id)->update($data);
 
-        // Sync linked wallet entries
-        DB::table('bb_credits')->where('bb_payment_id', $id)->update([
-            'amount' => $newAmount,
-            'day'    => $data['day'],
-            'note'   => $data['note'] ?: 'دفعة اشتراك',
-        ]);
+        // Sync linked wallet credit (all payment fields)
+        $creditUpdate = [
+            'amount'         => $newAmount,
+            'day'            => $data['day'],
+            'note'           => $data['note'] ?: 'دفعة اشتراك',
+            'method'         => $data['method'],
+            'pay_account_id' => $data['pay_account_id'],
+            'sender_name'    => $data['sender_name'],
+            'reference_no'   => $data['reference_no'],
+        ];
+        if (array_key_exists('receipt_path', $data)) {
+            $creditUpdate['receipt_path'] = $data['receipt_path'];
+        }
+        DB::table('bb_credits')->where('bb_payment_id', $id)->update($creditUpdate);
         $newChargeAmt = $sub ? round($newMonths * (float)($sub->price ?? 0), 2) : 0;
         if ($newChargeAmt > 0) {
             $chargeNote = $newMonths > 1 ? "اشتراك {$newMonths} أشهر" : ('اشتراك ' . substr($newForMonth, 0, 7));
@@ -533,18 +549,36 @@ class BroadbandController extends BaseApiController
         $this->requirePerm('broadband', 'add');
         $request->validate(['amount' => 'required|numeric|min:0.01']);
         $cid = DB::table('bb_credits')->insertGetId([
-            'subscriber_id' => $id,
-            'amount'        => $this->num($request->amount),
-            'day'           => $this->str($request->day ?? D::today()),
-            'note'          => $this->str($request->note ?? ''),
-            'created_at'    => D::now(),
+            'subscriber_id'  => $id,
+            'amount'         => $this->num($request->amount),
+            'day'            => $this->str($request->day ?? D::today()),
+            'note'           => $this->str($request->note ?? ''),
+            'method'         => $this->str($request->method ?? 'cash'),
+            'pay_account_id' => $request->pay_account_id ? (int)$request->pay_account_id : null,
+            'sender_name'    => $this->str($request->sender_name ?? ''),
+            'reference_no'   => $this->str($request->reference_no ?? ''),
+            'receipt_path'   => null,
+            'created_at'     => D::now(),
         ]);
+        if ($request->hasFile('receipt')) {
+            $file = $request->file('receipt');
+            $ext  = $file->getClientOriginalExtension();
+            $name = 'bb-credit-' . $cid . '-' . time() . '.' . $ext;
+            $file->move(public_path('uploads/bb-receipts'), $name);
+            $url = rtrim(config('app.url'), '/') . '/uploads/bb-receipts/' . $name;
+            DB::table('bb_credits')->where('id', $cid)->update(['receipt_path' => $url]);
+        }
         return response()->json(['id' => $cid]);
     }
 
     public function destroyCredit(int $id)
     {
         $this->requirePerm('broadband', 'delete');
+        $c = DB::table('bb_credits')->where('id', $id)->first();
+        // Only delete the file if this credit is NOT linked to a payment (payment owns the file)
+        if ($c && $c->receipt_path && !$c->bb_payment_id) {
+            @unlink(public_path('uploads/bb-receipts/' . basename($c->receipt_path)));
+        }
         DB::table('bb_credits')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

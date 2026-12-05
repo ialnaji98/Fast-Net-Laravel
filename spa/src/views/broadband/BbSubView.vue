@@ -227,10 +227,23 @@
           </div>
           <div v-for="e in ledger" :key="e.type+e.id" class="ledger-row">
             <span class="ledger-day">{{ fDay(e.day) }}</span>
-            <span class="ledger-note">{{ e.note || '—' }} <span class="ledger-badge" :class="e.type==='credit'?'badge-credit':'badge-debit'">{{ e.type==='credit'?'وارد':'صادر' }}</span></span>
+            <span class="ledger-note">
+              <span class="ledger-note-main">{{ e.note || '—' }}</span>
+              <span class="ledger-badge" :class="e.type==='credit'?'badge-credit':'badge-debit'">{{ e.type==='credit'?'وارد':'صادر' }}</span>
+              <template v-if="e.type==='credit'">
+                <span v-if="e.pay_account_name" class="ledger-meta">{{ e.pay_account_name }}</span>
+                <span v-else-if="e.method && e.method!=='cash'" class="ledger-meta">حوالة</span>
+                <span v-if="e.sender_name" class="ledger-meta">من: {{ e.sender_name }}</span>
+                <span v-if="e.reference_no" class="ledger-meta">مرجع: {{ e.reference_no }}</span>
+              </template>
+            </span>
             <span :style="{color: e.type==='credit'?'var(--ok)':'var(--danger)'}">{{ e.type==='credit'?'+':'-' }}{{ fMoney(e.amount) }}</span>
             <span :class="e.runBalance>=0?'txt-ok':(Math.abs(e.runBalance)<=(wallet?.credit_limit||0)?'txt-warn':'txt-danger')">{{ fMoney(e.runBalance) }}</span>
-            <button class="icon-btn xs danger" @click="delWalletEntry(e)" v-html="icon('trash',13)" />
+            <div style="display:flex;gap:2px;align-items:center">
+              <a v-if="e.type==='credit' && e.receipt_path" :href="e.receipt_path" target="_blank" rel="noopener"
+                 class="icon-btn xs" title="إشعار الدفع" v-html="icon('paperclip',13)" />
+              <button class="icon-btn xs danger" @click="delWalletEntry(e)" v-html="icon('trash',13)" />
+            </div>
           </div>
         </div>
       </div>
@@ -449,7 +462,7 @@
 
     <!-- Wallet credit modal -->
     <div v-if="showWalletCreditModal" class="modal-wrap in" @click.self="showWalletCreditModal=false">
-      <div class="modal" style="max-width:340px">
+      <div class="modal" style="max-width:420px">
         <header>
           <h3>دفعة واردة</h3>
           <button class="icon-btn" @click="showWalletCreditModal=false" v-html="icon('close',22)" />
@@ -457,8 +470,32 @@
         <div class="modal-body">
           <div class="form cols">
             <label>المبلغ (₪)<input v-model.number="walletCreditForm.amount" type="number" min="0.01" step="0.01" /></label>
-            <label>التاريخ<input v-model="walletCreditForm.day" type="date" /></label>
+            <label>تاريخ الدفعة<input v-model="walletCreditForm.day" type="date" /></label>
+            <label class="span2">طريقة الدفع
+              <select v-model="walletCreditForm.paySelector">
+                <option value="cash">نقداً</option>
+                <option v-for="a in payAccounts" :key="a.id" :value="a.id">
+                  {{ a.name }}{{ a.bank ? ' - ' + a.bank : '' }}
+                </option>
+              </select>
+            </label>
+            <template v-if="walletCreditForm.paySelector !== 'cash'">
+              <label>اسم المحوِّل<input v-model="walletCreditForm.sender_name" placeholder="اسم صاحب الحساب المرسِل" /></label>
+              <label>الرقم المرجعي<input v-model="walletCreditForm.reference_no" dir="ltr" /></label>
+            </template>
             <label class="span2">ملاحظة<input v-model="walletCreditForm.note" /></label>
+            <label class="span2 receipt-label">
+              إشعار الدفع (اختياري)
+              <div class="receipt-pick">
+                <label class="btn sm secondary" style="cursor:pointer;margin:0">
+                  <span v-html="icon('paperclip',14)" />
+                  {{ walletCreditFile ? walletCreditFile.name : 'اختر صورة أو PDF' }}
+                  <input type="file" accept="image/*,application/pdf" style="display:none"
+                    @change="walletCreditFile = $event.target.files[0] || null" />
+                </label>
+                <button v-if="walletCreditFile" class="icon-btn xs" @click="walletCreditFile=null" v-html="icon('close',13)" title="إزالة" />
+              </div>
+            </label>
           </div>
         </div>
         <footer>
@@ -543,8 +580,9 @@ const payAccounts  = ref([])
 const tab          = ref('info')
 const showWalletCreditModal = ref(false)
 const showWalletDebitModal  = ref(false)
-const walletCreditForm = ref({ amount: 0, day: '', note: '' })
+const walletCreditForm = ref({ amount: 0, day: '', paySelector: 'cash', sender_name: '', reference_no: '', note: '' })
 const walletDebitForm  = ref({ amount: 0, day: '', note: '' })
+const walletCreditFile = ref(null)
 const showEdit     = ref(false)
 const showPayModal   = ref(false)
 
@@ -857,7 +895,8 @@ const balanceClass = computed(() => {
 })
 
 function openWalletCredit() {
-  walletCreditForm.value = { amount: 0, day: today, note: '' }
+  walletCreditForm.value = { amount: 0, day: today, paySelector: 'cash', sender_name: '', reference_no: '', note: '' }
+  walletCreditFile.value = null
   showWalletCreditModal.value = true
 }
 
@@ -870,9 +909,36 @@ async function addWalletCredit() {
   if (!walletCreditForm.value.amount) return
   saving.value = true
   try {
-    await api(`/admin/broadband/${subId.value}/credits`, { method: 'POST', data: walletCreditForm.value })
+    const f   = walletCreditForm.value
+    const sel = f.paySelector
+    let   data
+    if (walletCreditFile.value) {
+      data = new FormData()
+      data.append('amount',          f.amount)
+      data.append('day',             f.day)
+      data.append('note',            f.note || '')
+      data.append('method',          sel === 'cash' ? 'cash' : 'transfer')
+      if (sel !== 'cash') {
+        data.append('pay_account_id', sel)
+        data.append('sender_name',    f.sender_name || '')
+        data.append('reference_no',   f.reference_no || '')
+      }
+      data.append('receipt', walletCreditFile.value)
+    } else {
+      data = {
+        amount:          f.amount,
+        day:             f.day,
+        note:            f.note,
+        method:          sel === 'cash' ? 'cash' : 'transfer',
+        pay_account_id:  sel === 'cash' ? null : sel,
+        sender_name:     sel === 'cash' ? '' : (f.sender_name || ''),
+        reference_no:    sel === 'cash' ? '' : (f.reference_no || ''),
+      }
+    }
+    await api(`/admin/broadband/${subId.value}/credits`, { method: 'POST', data })
     toast('تم تسجيل الدفعة')
     showWalletCreditModal.value = false
+    walletCreditFile.value = null
     load()
   } catch(e) { fail(e) } finally { saving.value = false }
 }
@@ -951,7 +1017,9 @@ loadPayAccounts()
 .ledger-row    { display:grid; grid-template-columns:90px 1fr 110px 110px 32px; gap:8px; padding:9px 12px; border-bottom:1px solid var(--line); align-items:center; font-size:13px }
 .ledger-row:last-child { border-bottom:none }
 .ledger-day    { font-size:12px; color:var(--muted) }
-.ledger-note   { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+.ledger-note   { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0 }
+.ledger-note-main { font-weight:500 }
+.ledger-meta   { font-size:11px; color:var(--muted) }
 .ledger-badge  { font-size:10px; border-radius:4px; padding:1px 5px; font-weight:700 }
 .badge-credit  { background:color-mix(in srgb,var(--ok) 15%,transparent); color:var(--ok) }
 .badge-debit   { background:color-mix(in srgb,var(--danger) 12%,transparent); color:var(--danger) }
