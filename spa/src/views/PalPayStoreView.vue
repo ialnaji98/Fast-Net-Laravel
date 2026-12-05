@@ -1,113 +1,418 @@
 <template>
-  <div class="pp-page">
-    <header class="pp-hd">
-      <div class="pp-hd-inner">
-        <div class="pp-brand">
-          <span class="pp-brand-ic" v-html="palPayIcon" />
+  <div class="pp-wrap">
+
+    <!-- ══ HEADER ══ -->
+    <header class="pp-nav">
+      <div class="pp-nav-inner">
+        <div class="pp-logo">
+          <div class="pp-logo-ic">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+            </svg>
+          </div>
           <div>
-            <div class="pp-brand-name">متجر بال باي</div>
-            <div class="pp-brand-sub">اختر بطاقاتك وأتمّ الدفع</div>
+            <div class="pp-logo-title">متجر شبكة فاست نت</div>
+            <div class="pp-logo-sub" v-if="step === 'catalog'">شراء بطاقات الانترنت بسرعة و أمان</div>
+            <div class="pp-logo-sub" v-else>تأكيد الدفع عبر Jawwal Pay</div>
           </div>
         </div>
       </div>
     </header>
 
-    <div class="pp-body">
+    <!-- ══ STEP 1: CATALOG ══ -->
+    <div v-if="step === 'catalog'" class="pp-body">
+      <button class="lookup-btn" @click="goLookup">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        البحث عن بطاقاتي
+      </button>
 
-      <div v-if="loading" class="pp-empty">جاري تحميل المتجر…</div>
-      <div v-else-if="!catalog.length" class="pp-empty">لا توجد بطاقات متاحة حالياً.</div>
+      <div class="pp-layout">
 
-      <template v-else>
-        <div class="cat-grid">
-          <div
-            v-for="cat in catalog" :key="cat.id"
-            class="cat-card"
-            :class="{ selected: (cart[cat.id] || 0) > 0 }"
-          >
-            <div class="cat-banner">
-              <span class="cat-banner-ic" v-html="cardSvg" />
-              <div v-if="cart[cat.id]" class="cat-qty-badge">{{ cart[cat.id] }}</div>
-            </div>
-            <div class="cat-body">
-              <div class="cat-name">{{ cat.name }}</div>
-              <div class="cat-price" v-if="cat.store_price != null">
-                <span class="cat-price-num">{{ fMoney(cat.store_price) }}</span>
-                <span class="cat-price-unit"> / بطاقة</span>
+        <!-- CATALOG -->
+        <div class="pp-catalog">
+          <div class="section-title">البطاقات المتاحة</div>
+
+          <div v-if="loading" class="pp-loading">جاري التحميل…</div>
+          <div v-else-if="!catalog.length" class="pp-empty">لا توجد بطاقات متاحة حالياً.</div>
+
+          <div v-else class="cat-grid">
+            <div v-for="(cat, idx) in catalog" :key="cat.id" class="cat-card">
+              <div class="cat-head" :style="{ background: COLORS[idx % COLORS.length] }">
+                {{ cat.name }}
               </div>
-              <div class="cat-avail">
-                {{ Math.min(cat.available, MAX_PER_CAT) }} متاحة
-                <span v-if="cat.available > MAX_PER_CAT" class="cat-avail-cap">(حد {{ MAX_PER_CAT }})</span>
+              <div class="cat-info">
+                <div v-if="cat.speed" class="cat-info-row">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                  <span>سرعة {{ cat.speed }}</span>
+                </div>
+                <div v-if="cat.store_price != null" class="cat-price">
+                  <span class="cat-price-num">{{ fMoney(cat.store_price) }}</span>
+                  <span class="cat-price-unit"> شيكل</span>
+                </div>
+                <div v-else class="cat-price-na">السعر عند الطلب</div>
               </div>
-            </div>
-            <div class="cat-footer">
-              <button class="qty-btn" @click="dec(cat)" :disabled="!(cart[cat.id] > 0)">−</button>
-              <span class="qty-val">{{ cart[cat.id] || 0 }}</span>
-              <button class="qty-btn add" @click="inc(cat)"
-                :disabled="(cart[cat.id] || 0) >= Math.min(cat.available, MAX_PER_CAT)">+</button>
+              <div class="cat-foot">
+                <button class="cat-add-btn" @click="inc(cat)"
+                  :disabled="(cart[cat.id]||0) >= Math.min(cat.available, MAX_QTY)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+                <div class="cat-controls">
+                  <button class="ctrl-btn minus" @click="dec(cat)" :disabled="!(cart[cat.id]>0)">−</button>
+                  <span class="ctrl-qty">{{ cart[cat.id] || 0 }}</span>
+                  <button class="ctrl-btn plus" @click="inc(cat)"
+                    :disabled="(cart[cat.id]||0) >= Math.min(cat.available, MAX_QTY)">+</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Summary -->
-        <div v-if="cartTotal > 0" class="summary-box">
-          <div class="summary-title">ملخص الطلب</div>
-          <div v-for="cat in selectedItems" :key="cat.id" class="summary-row">
-            <span>{{ cat.name }} × {{ cart[cat.id] }}</span>
-            <span v-if="cat.store_price != null">{{ fMoney(cat.store_price * cart[cat.id]) }}</span>
-            <span v-else class="muted-price">—</span>
+        <!-- SUMMARY SIDEBAR -->
+        <div class="pp-sidebar">
+          <div class="sidebar-box">
+            <div class="sidebar-title">ملخص الطلب</div>
+
+            <div v-if="!selectedItems.length" class="sidebar-empty">لم تختر أي بطاقة بعد</div>
+
+            <template v-else>
+              <div v-for="cat in selectedItems" :key="cat.id" class="summary-item">
+                <div class="summary-item-top">
+                  <button class="item-del" @click="removeItem(cat)" title="إزالة">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                  </button>
+                  <button class="item-ctrl" @click="dec(cat)">−</button>
+                  <span class="item-qty">{{ cart[cat.id] }}</span>
+                  <button class="item-ctrl" @click="inc(cat)"
+                    :disabled="cart[cat.id] >= Math.min(cat.available, MAX_QTY)">+</button>
+                </div>
+                <div class="summary-item-name">{{ cat.name }}</div>
+                <div class="summary-item-sub" v-if="cat.store_price != null">
+                  {{ cart[cat.id] }} بطاقة × {{ fMoney(cat.store_price) }}
+                </div>
+              </div>
+
+              <div class="summary-stats">
+                <div class="summary-stat">
+                  <span>عدد البطاقات المختارة</span>
+                  <span class="stat-val">{{ cartCount }}</span>
+                </div>
+                <div class="summary-stat total">
+                  <span>المبلغ الإجمالي</span>
+                  <span class="stat-val">{{ fMoney(cartTotal) }}</span>
+                </div>
+              </div>
+            </template>
+
+            <div class="mobile-field">
+              <label class="mobile-label">أدخل رقم محفظة جوال بي</label>
+              <input
+                v-model="mobile"
+                class="mobile-input"
+                type="tel"
+                placeholder="05xxxxxxxxx"
+                maxlength="15"
+                dir="ltr"
+              />
+            </div>
+
+            <div v-if="orderError" class="order-err">{{ orderError }}</div>
+
+            <button
+              class="send-btn"
+              :disabled="!selectedItems.length || !mobile.trim() || submitting"
+              @click="sendOtp"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>
+              {{ submitting ? 'جاري الإرسال…' : 'إرسال كود التحقق' }}
+            </button>
           </div>
-          <div v-if="cartTotal > 0" class="summary-total">
-            <span>الإجمالي</span>
-            <span>{{ fMoney(cartTotal) }}</span>
-          </div>
-          <button class="pp-btn primary" @click="checkout">إتمام الطلب عبر بال باي</button>
         </div>
-      </template>
+
+      </div><!-- /pp-layout -->
+    </div><!-- /catalog step -->
+
+    <!-- ══ STEP 2: OTP ══ -->
+    <div v-else-if="step === 'otp'" class="pp-body otp-body">
+      <button class="back-btn" @click="step = 'catalog'">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        العودة للمتجر
+      </button>
+
+      <div class="otp-card">
+        <div class="otp-card-head">
+          <div class="otp-head-title">إتمام الدفع</div>
+          <div class="otp-head-sub">أدخل الرمز المرسل إلى {{ order.mobile_masked }}</div>
+        </div>
+
+        <div class="otp-meta-grid">
+          <div class="otp-meta-cell">
+            <span class="otp-meta-label">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.42 2 2 0 0 1 3.6 1.26h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.96a16 16 0 0 0 6.09 6.09l.95-1.95a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.73 15.3z"/></svg>
+              رقم الجوال
+            </span>
+            <span class="otp-meta-val" dir="ltr">{{ order.mobile_masked }}</span>
+          </div>
+          <div class="otp-meta-cell">
+            <span class="otp-meta-label">رقم الطلب</span>
+            <span class="otp-meta-val ref" dir="ltr">{{ order.order_ref }}</span>
+          </div>
+          <div class="otp-meta-cell">
+            <span class="otp-meta-label">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              المبلغ
+            </span>
+            <span class="otp-meta-val price">{{ fMoney(order.total) }}</span>
+          </div>
+          <div class="otp-meta-cell">
+            <span class="otp-meta-label">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              الوقت المتبقي
+            </span>
+            <span class="otp-meta-val timer" :class="{ urgent: countdown < 60 }">{{ countdownDisplay }}</span>
+          </div>
+        </div>
+
+        <div class="otp-sent-msg">تم إرسال رمز التحقق أدخل الرمز لإكمال الدفع.</div>
+
+        <div class="otp-section">
+          <div class="otp-label">رمز التحقق OTP</div>
+          <div class="otp-boxes" dir="ltr">
+            <input
+              v-for="(_, i) in otpDigits"
+              :key="i"
+              :ref="el => { if (el) otpRefs[i] = el }"
+              class="otp-box"
+              type="text"
+              inputmode="numeric"
+              maxlength="1"
+              :value="otpDigits[i]"
+              @input="onOtpInput(i, $event)"
+              @keydown="onOtpKey(i, $event)"
+              @paste="onOtpPaste($event)"
+            />
+          </div>
+          <div class="otp-hint">أدخل الرمز المكون من 5 أرقام</div>
+        </div>
+
+        <div v-if="otpError" class="otp-err">{{ otpError }}</div>
+
+        <button class="confirm-btn" :disabled="otpFull.length < 5 || verifying" @click="verifyOtp">
+          <svg v-if="!verifying" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+          {{ verifying ? 'جاري التحقق…' : 'تأكيد الدفع' }}
+        </button>
+
+        <button class="resend-link" :disabled="countdown > 540" @click="resendOtp">
+          {{ countdown > 540 ? `إعادة الإرسال بعد ${countdown - 540} ث` : 'إعادة إرسال الرمز' }}
+        </button>
+      </div>
     </div>
+
+    <!-- ══ STEP 3: SUCCESS ══ -->
+    <div v-else-if="step === 'success'" class="pp-body success-body">
+      <div class="success-card">
+        <div class="success-ic">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="success-title">تم الشراء بنجاح!</div>
+        <div class="success-sub">إجمالي الطلب: {{ fMoney(order.total) }}</div>
+
+        <div v-for="(group, name) in groupedCards" :key="name" class="card-group">
+          <div class="card-group-title">{{ name }}</div>
+          <div v-for="(c, ci) in group" :key="ci" class="card-row">
+            <div class="card-row-num">{{ ci + 1 }}</div>
+            <div class="card-creds">
+              <span class="cred-label">اسم المستخدم</span>
+              <span class="cred-val" dir="ltr">{{ c.username }}</span>
+            </div>
+            <div class="card-creds">
+              <span class="cred-label">كلمة المرور</span>
+              <span class="cred-val" dir="ltr">{{ c.password }}</span>
+            </div>
+          </div>
+        </div>
+
+        <button class="new-order-btn" @click="resetAll">طلب جديد</button>
+      </div>
+    </div>
+
+    <!-- FOOTER -->
+    <footer class="pp-footer">جميع الحقوق محفوظة © {{ new Date().getFullYear() }} fast-net.ps</footer>
+
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 
-const MAX_PER_CAT = 5
-
-const cardSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><path d="M6 15h4"/><path d="M14 15h4"/></svg>`
-const palPayIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>`
+const MAX_QTY = 5
+const COLORS  = ['#3b82f6', '#8b5cf6', '#22c55e', '#f97316', '#ef4444', '#06b6d4']
 
 const BASE = (import.meta.env.VITE_API_URL || '') + '/api'
 
-async function apiFetch(url) {
-  const r = await fetch(BASE + url, { headers: { Accept: 'application/json' } })
+async function apiFetch(url, opts = {}) {
+  const r    = await fetch(BASE + url, { headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, ...opts })
   const data = await r.json()
-  if (!r.ok) throw new Error(data.error || 'خطأ')
+  if (!r.ok) throw new Error(data.error || 'خطأ في الاتصال')
   return data
 }
 
 function fMoney(v) { return '₪' + Number(v || 0).toFixed(2) }
 
-const loading = ref(true)
-const catalog = ref([])
-const cart    = ref({})
+// ── State ──
+const step      = ref('catalog')
+const loading   = ref(true)
+const catalog   = ref([])
+const cart      = ref({})
+const mobile    = ref('')
+const submitting = ref(false)
+const orderError = ref('')
+const order     = ref({})
+const verifying  = ref(false)
+const otpError   = ref('')
+const otpDigits  = ref(['', '', '', '', ''])
+const otpRefs    = ref([])
+const countdown  = ref(600)
+const cards      = ref([])
 
+let countdownTimer = null
+
+// ── Computed ──
 const selectedItems = computed(() => catalog.value.filter(c => (cart.value[c.id] || 0) > 0))
 const cartTotal     = computed(() => selectedItems.value.reduce((s, c) => s + (c.store_price ?? 0) * (cart.value[c.id] || 0), 0))
+const cartCount     = computed(() => selectedItems.value.reduce((s, c) => s + (cart.value[c.id] || 0), 0))
+const otpFull       = computed(() => otpDigits.value.join(''))
+const countdownDisplay = computed(() => {
+  const m = Math.floor(countdown.value / 60)
+  const s = countdown.value % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+})
+const groupedCards = computed(() => {
+  const g = {}
+  for (const c of cards.value) {
+    if (!g[c.cat_name]) g[c.cat_name] = []
+    g[c.cat_name].push(c)
+  }
+  return g
+})
 
+// ── Cart ──
 function inc(cat) {
   const cur = cart.value[cat.id] || 0
-  if (cur >= Math.min(cat.available, MAX_PER_CAT)) return
+  if (cur >= Math.min(cat.available, MAX_QTY)) return
   cart.value = { ...cart.value, [cat.id]: cur + 1 }
 }
-
 function dec(cat) {
   const cur = cart.value[cat.id] || 0
   if (!cur) return
   cart.value = { ...cart.value, [cat.id]: cur - 1 }
 }
+function removeItem(cat) {
+  const c = { ...cart.value }
+  delete c[cat.id]
+  cart.value = c
+}
 
-function checkout() {
-  // TODO: implement PalPay payment flow
-  alert('سيتم تفعيل الدفع عبر بال باي قريباً')
+// ── OTP input ──
+function onOtpInput(i, e) {
+  const v = e.target.value.replace(/\D/g, '').slice(-1)
+  otpDigits.value[i] = v
+  if (v && i < 4) nextTick(() => otpRefs.value[i + 1]?.focus())
+}
+function onOtpKey(i, e) {
+  if (e.key === 'Backspace' && !otpDigits.value[i] && i > 0) {
+    nextTick(() => otpRefs.value[i - 1]?.focus())
+  }
+}
+function onOtpPaste(e) {
+  const text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 5)
+  if (!text) return
+  e.preventDefault()
+  for (let i = 0; i < 5; i++) {
+    otpDigits.value[i] = text[i] || ''
+  }
+  nextTick(() => otpRefs.value[Math.min(text.length, 4)]?.focus())
+}
+
+// ── API ──
+async function sendOtp() {
+  orderError.value = ''
+  submitting.value = true
+  try {
+    const items = selectedItems.value.map(c => ({ cat_id: c.id, qty: cart.value[c.id] }))
+    const res = await apiFetch('/store/palpay/orders', {
+      method: 'POST',
+      body: JSON.stringify({ mobile: mobile.value.trim(), items }),
+    })
+    order.value = res
+    otpDigits.value = ['', '', '', '', '']
+    otpError.value  = ''
+    countdown.value = 600
+    step.value      = 'otp'
+    startCountdown()
+    nextTick(() => otpRefs.value[0]?.focus())
+  } catch (e) {
+    orderError.value = e.message
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function verifyOtp() {
+  if (otpFull.value.length < 5) return
+  otpError.value = ''
+  verifying.value = true
+  try {
+    const res = await apiFetch(`/store/palpay/orders/${order.value.token}/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ otp: otpFull.value }),
+    })
+    clearInterval(countdownTimer)
+    cards.value = res.cards || []
+    order.value = { ...order.value, total: res.total }
+    step.value  = 'success'
+  } catch (e) {
+    otpError.value = e.message
+    otpDigits.value = ['', '', '', '', '']
+    nextTick(() => otpRefs.value[0]?.focus())
+  } finally {
+    verifying.value = false
+  }
+}
+
+async function resendOtp() {
+  try {
+    const res = await apiFetch(`/store/palpay/orders/${order.value.token}/resend`, { method: 'POST' })
+    countdown.value = 600
+    order.value = { ...order.value, expires_at: res.expires_at }
+    otpDigits.value = ['', '', '', '', '']
+    otpError.value  = ''
+  } catch (e) {
+    otpError.value = e.message
+  }
+}
+
+function startCountdown() {
+  clearInterval(countdownTimer)
+  countdownTimer = setInterval(() => {
+    if (countdown.value > 0) countdown.value--
+    else clearInterval(countdownTimer)
+  }, 1000)
+}
+
+function resetAll() {
+  cart.value      = {}
+  mobile.value    = ''
+  otpDigits.value = ['', '', '', '', '']
+  otpError.value  = ''
+  orderError.value = ''
+  order.value     = {}
+  cards.value     = []
+  step.value      = 'catalog'
+  clearInterval(countdownTimer)
+}
+
+function goLookup() {
+  window.location.hash = '/store'
 }
 
 onMounted(async () => {
@@ -117,77 +422,177 @@ onMounted(async () => {
   } catch { /* silent */ }
   finally { loading.value = false }
 })
+
+onUnmounted(() => clearInterval(countdownTimer))
 </script>
 
 <style scoped>
-.pp-page { min-height: 100vh; background: #f0f4ff; font-family: 'IBM Plex Sans Arabic', sans-serif; direction: rtl }
+/* ── Base ── */
+.pp-wrap { min-height: 100vh; background: #f1f5f9; font-family: 'IBM Plex Sans Arabic', sans-serif; direction: rtl; display: flex; flex-direction: column }
 
-.pp-hd { background: #6d28d9; color: #fff; padding: 0 16px }
-.pp-hd-inner { max-width: 700px; margin: 0 auto; padding: 16px 0; display: flex; align-items: center }
-.pp-brand { display: flex; align-items: center; gap: 12px }
-.pp-brand-ic { opacity: .9 }
-.pp-brand-name { font-size: 20px; font-weight: 700 }
-.pp-brand-sub { font-size: 12px; opacity: .75; margin-top: 2px }
+/* ── Nav ── */
+.pp-nav { background: #fff; border-bottom: 1px solid #e2e8f0; padding: 0 20px }
+.pp-nav-inner { max-width: 1100px; margin: 0 auto; padding: 14px 0; display: flex; align-items: center; justify-content: space-between }
+.pp-logo { display: flex; align-items: center; gap: 12px }
+.pp-logo-ic { width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(135deg, #22c55e, #16a34a); display: flex; align-items: center; justify-content: center }
+.pp-logo-title { font-size: 17px; font-weight: 700; color: #0f172a }
+.pp-logo-sub { font-size: 12px; color: #64748b; margin-top: 1px }
 
-.pp-body { max-width: 700px; margin: 0 auto; padding: 20px 16px 60px }
-.pp-empty { text-align: center; color: #6b7280; padding: 60px 0; font-size: 15px }
+/* ── Body ── */
+.pp-body { flex: 1; max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px 16px 40px }
+.pp-loading, .pp-empty { text-align: center; color: #94a3b8; padding: 60px 0 }
 
-/* Category grid */
-.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 14px; margin-bottom: 20px }
+/* ── Lookup button ── */
+.lookup-btn { display: inline-flex; align-items: center; gap: 7px; background: #22c55e; color: #fff; border: none; border-radius: 10px; padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 18px; transition: background .15s }
+.lookup-btn:hover { background: #16a34a }
 
-.cat-card {
-  background: #fff; border-radius: 16px; overflow: hidden;
-  border: 2px solid #e5e7eb; transition: border-color .2s, box-shadow .2s;
+/* ── Layout ── */
+.pp-layout { display: grid; grid-template-columns: 1fr 320px; gap: 20px; align-items: start }
+
+/* ── Catalog ── */
+.section-title { font-size: 18px; font-weight: 700; color: #0f172a; margin-bottom: 16px; text-align: left }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px }
+
+.cat-card { background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.07); border: 1px solid #e2e8f0; display: flex; flex-direction: column }
+.cat-head { padding: 18px 14px; color: #fff; font-size: 16px; font-weight: 700; text-align: center; line-height: 1.3 }
+.cat-info { padding: 12px 14px 8px; flex: 1 }
+.cat-info-row { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #64748b; margin-bottom: 8px }
+.cat-price { display: flex; align-items: baseline; gap: 3px }
+.cat-price-num { font-size: 22px; font-weight: 800; color: #0f172a }
+.cat-price-unit { font-size: 12px; color: #94a3b8 }
+.cat-price-na { font-size: 12px; color: #94a3b8; font-style: italic }
+
+.cat-foot { padding: 10px 14px 14px; display: flex; align-items: center; gap: 8px }
+.cat-add-btn {
+  width: 36px; height: 36px; border-radius: 10px; border: none;
+  background: #22c55e; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; transition: background .15s;
 }
-.cat-card.selected { border-color: #7c3aed; box-shadow: 0 0 0 3px color-mix(in srgb,#7c3aed 15%,transparent) }
-
-.cat-banner {
-  position: relative; background: color-mix(in srgb,#7c3aed 10%,transparent);
-  padding: 20px; display: flex; justify-content: center; color: #7c3aed;
+.cat-add-btn:hover:not(:disabled) { background: #16a34a }
+.cat-add-btn:disabled { opacity: .35; cursor: default }
+.cat-controls { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: center }
+.ctrl-btn {
+  width: 28px; height: 28px; border-radius: 8px; border: 1.5px solid #e2e8f0;
+  background: #f8fafc; cursor: pointer; font-size: 15px; color: #374151;
+  display: flex; align-items: center; justify-content: center; line-height: 1; transition: all .12s;
 }
-.cat-qty-badge {
-  position: absolute; top: 8px; left: 8px;
-  background: #7c3aed; color: #fff;
-  width: 24px; height: 24px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 700;
+.ctrl-btn.plus { border-color: #22c55e; color: #22c55e }
+.ctrl-btn:disabled { opacity: .3; cursor: default }
+.ctrl-qty { font-size: 15px; font-weight: 700; color: #0f172a; min-width: 20px; text-align: center }
+
+/* ── Sidebar ── */
+.sidebar-box { background: #fff; border-radius: 16px; padding: 18px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,.06); position: sticky; top: 20px }
+.sidebar-title { font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9 }
+.sidebar-empty { font-size: 13px; color: #94a3b8; text-align: center; padding: 16px 0; margin-bottom: 10px }
+
+.summary-item { background: #f8fafc; border-radius: 10px; padding: 10px 11px; margin-bottom: 8px }
+.summary-item-top { display: flex; align-items: center; gap: 5px; margin-bottom: 6px }
+.item-del { width: 24px; height: 24px; border: none; background: none; cursor: pointer; color: #f87171; display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 6px; transition: background .12s }
+.item-del:hover { background: #fee2e2 }
+.item-ctrl { width: 24px; height: 24px; border: 1px solid #e2e8f0; background: #fff; border-radius: 6px; cursor: pointer; font-size: 13px; display: flex; align-items: center; justify-content: center }
+.item-ctrl:disabled { opacity: .3; cursor: default }
+.item-qty { font-size: 14px; font-weight: 700; color: #0f172a; min-width: 18px; text-align: center }
+.summary-item-name { font-size: 13px; font-weight: 600; color: #0f172a }
+.summary-item-sub { font-size: 11px; color: #64748b; margin-top: 2px }
+
+.summary-stats { margin: 10px 0 14px; border-top: 1px dashed #e2e8f0; padding-top: 10px }
+.summary-stat { display: flex; justify-content: space-between; font-size: 12px; color: #64748b; margin-bottom: 5px }
+.summary-stat.total { font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 4px }
+.stat-val { font-weight: 700; color: #0f172a }
+
+.mobile-field { margin-bottom: 10px }
+.mobile-label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 6px }
+.mobile-input { width: 100%; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; font-size: 14px; color: #0f172a; background: #f8fafc; outline: none; box-sizing: border-box; transition: border-color .15s; text-align: left }
+.mobile-input:focus { border-color: #22c55e }
+.mobile-input::placeholder { color: #cbd5e1 }
+
+.order-err { font-size: 12px; color: #ef4444; text-align: center; margin-bottom: 8px; background: #fef2f2; padding: 8px; border-radius: 8px }
+
+.send-btn {
+  width: 100%; padding: 11px; border: none; border-radius: 11px;
+  background: #22c55e; color: #fff; font-size: 14px; font-weight: 700;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px;
+  transition: background .15s;
 }
+.send-btn:hover:not(:disabled) { background: #16a34a }
+.send-btn:disabled { opacity: .45; cursor: default }
 
-.cat-body { padding: 12px 14px 8px }
-.cat-name { font-size: 14px; font-weight: 700; color: #111; margin-bottom: 6px }
-.cat-price { display: flex; align-items: baseline; gap: 2px }
-.cat-price-num { font-size: 20px; font-weight: 800; color: #7c3aed }
-.cat-price-unit { font-size: 11px; color: #9ca3af }
-.cat-avail { font-size: 11px; color: #6b7280; margin-top: 4px }
-.cat-avail-cap { color: #9ca3af }
-
-.cat-footer { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 10px 14px 14px }
-.qty-btn {
-  width: 34px; height: 34px; border-radius: 50%; border: 2px solid #e5e7eb;
-  background: #fff; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center;
-  color: #374151; transition: all .15s; line-height: 1;
+/* ── OTP Step ── */
+.otp-body { display: flex; flex-direction: column; align-items: center }
+.back-btn {
+  align-self: flex-start; display: flex; align-items: center; gap: 7px; flex-direction: row-reverse;
+  background: none; border: 1px solid #e2e8f0; border-radius: 9px; padding: 7px 14px;
+  font-size: 13px; color: #374151; cursor: pointer; margin-bottom: 24px; transition: all .12s;
 }
-.qty-btn:hover:not(:disabled) { border-color: #7c3aed; color: #7c3aed }
-.qty-btn.add { border-color: #7c3aed; color: #7c3aed }
-.qty-btn.add:hover:not(:disabled) { background: #7c3aed; color: #fff }
-.qty-btn:disabled { opacity: .3; cursor: default }
-.qty-val { font-size: 18px; font-weight: 700; color: #111; min-width: 24px; text-align: center }
+.back-btn:hover { border-color: #94a3b8; background: #f8fafc }
 
-/* Summary */
-.summary-box { background: #fff; border-radius: 16px; padding: 18px; border: 1px solid #e5e7eb }
-.summary-title { font-size: 14px; font-weight: 700; color: #374151; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #f3f4f6 }
-.summary-row { display: flex; justify-content: space-between; font-size: 13px; color: #6b7280; margin-bottom: 7px }
-.muted-price { color: #d1d5db }
-.summary-total { display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; color: #111; padding-top: 10px; border-top: 1px solid #f3f4f6; margin-top: 6px; margin-bottom: 16px }
+.otp-card { background: #fff; border-radius: 20px; padding: 28px; width: 100%; max-width: 480px; box-shadow: 0 4px 20px rgba(0,0,0,.08); border: 1px solid #e2e8f0 }
+.otp-card-head { text-align: center; margin-bottom: 20px }
+.otp-head-title { font-size: 20px; font-weight: 700; color: #0f172a }
+.otp-head-sub { font-size: 13px; color: #64748b; margin-top: 4px }
 
-.pp-btn {
+.otp-meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: #f8fafc; border-radius: 12px; padding: 14px; margin-bottom: 16px }
+.otp-meta-cell { display: flex; flex-direction: column; gap: 3px }
+.otp-meta-label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #64748b }
+.otp-meta-val { font-size: 13px; font-weight: 700; color: #0f172a }
+.otp-meta-val.ref { font-size: 11px; color: #3b82f6 }
+.otp-meta-val.price { color: #22c55e; font-size: 15px }
+.otp-meta-val.timer { color: #0f172a; font-size: 15px }
+.otp-meta-val.timer.urgent { color: #ef4444 }
+
+.otp-sent-msg { font-size: 13px; color: #64748b; text-align: center; background: #f0fdf4; border-radius: 10px; padding: 10px; margin-bottom: 20px }
+
+.otp-section { margin-bottom: 16px }
+.otp-label { font-size: 14px; font-weight: 700; color: #0f172a; text-align: center; margin-bottom: 14px }
+.otp-boxes { display: flex; justify-content: center; gap: 10px; margin-bottom: 8px }
+.otp-box {
+  width: 52px; height: 60px; border: 2px solid #e2e8f0; border-radius: 12px;
+  font-size: 24px; font-weight: 700; text-align: center; color: #0f172a;
+  background: #f8fafc; outline: none; transition: border-color .15s; caret-color: transparent;
+}
+.otp-box:focus { border-color: #22c55e; background: #f0fdf4 }
+.otp-hint { font-size: 11px; color: #94a3b8; text-align: center }
+
+.otp-err { font-size: 13px; color: #ef4444; text-align: center; background: #fef2f2; padding: 10px; border-radius: 10px; margin-bottom: 12px }
+
+.confirm-btn {
   width: 100%; padding: 13px; border: none; border-radius: 12px;
-  font-size: 14px; font-weight: 700; cursor: pointer; transition: background .15s;
+  background: #22c55e; color: #fff; font-size: 15px; font-weight: 700;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+  transition: background .15s; margin-bottom: 10px;
 }
-.pp-btn.primary { background: #7c3aed; color: #fff }
-.pp-btn.primary:hover { background: #6d28d9 }
+.confirm-btn:hover:not(:disabled) { background: #16a34a }
+.confirm-btn:disabled { opacity: .45; cursor: default }
 
-@media (max-width: 400px) {
+.resend-link { display: block; width: 100%; text-align: center; background: none; border: none; color: #3b82f6; font-size: 13px; cursor: pointer; padding: 6px }
+.resend-link:disabled { color: #94a3b8; cursor: default }
+
+/* ── Success Step ── */
+.success-body { display: flex; justify-content: center }
+.success-card { background: #fff; border-radius: 20px; padding: 28px; width: 100%; max-width: 540px; box-shadow: 0 4px 20px rgba(0,0,0,.08) }
+.success-ic { display: flex; justify-content: center; margin-bottom: 12px }
+.success-title { font-size: 20px; font-weight: 700; color: #0f172a; text-align: center }
+.success-sub { font-size: 14px; color: #64748b; text-align: center; margin-bottom: 20px }
+
+.card-group { margin-bottom: 16px }
+.card-group-title { font-size: 14px; font-weight: 700; color: #0f172a; padding: 8px 0; border-bottom: 2px solid #22c55e; margin-bottom: 8px }
+.card-row { display: flex; align-items: center; gap: 10px; background: #f8fafc; border-radius: 10px; padding: 10px 12px; margin-bottom: 6px }
+.card-row-num { width: 24px; height: 24px; border-radius: 50%; background: #22c55e; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
+.card-creds { flex: 1 }
+.cred-label { display: block; font-size: 10px; color: #94a3b8 }
+.cred-val { font-size: 13px; font-weight: 700; color: #0f172a }
+
+.new-order-btn { width: 100%; padding: 12px; border: none; border-radius: 12px; background: #22c55e; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 16px; transition: background .15s }
+.new-order-btn:hover { background: #16a34a }
+
+/* ── Footer ── */
+.pp-footer { text-align: center; font-size: 12px; color: #94a3b8; padding: 20px 0 }
+
+/* ── Responsive ── */
+@media (max-width: 700px) {
+  .pp-layout { grid-template-columns: 1fr }
+  .pp-sidebar { order: -1 }
   .cat-grid { grid-template-columns: repeat(2, 1fr) }
+  .sidebar-box { position: static }
 }
 </style>

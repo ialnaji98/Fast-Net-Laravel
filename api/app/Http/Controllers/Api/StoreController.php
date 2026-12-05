@@ -51,25 +51,203 @@ class StoreController extends BaseApiController
             return response()->json(['items' => []]);
         }
 
-        // All categories that have available palpay cards — no store_enabled/store_price restriction
         $rows = DB::table('isp_cards as ic')
             ->join('card_categories as cc', 'cc.id', '=', 'ic.category_id')
             ->whereIn('ic.batch_id', $batchIds)
             ->where('ic.status', 'available')
             ->where('cc.active', 1)
-            ->selectRaw('cc.id, cc.name, cc.store_price, count(*) as qty')
-            ->groupBy('cc.id', 'cc.name', 'cc.store_price')
+            ->selectRaw('cc.id, cc.name, cc.store_price, cc.speed, count(*) as qty')
+            ->groupBy('cc.id', 'cc.name', 'cc.store_price', 'cc.speed')
             ->orderBy('cc.name')
             ->get();
 
         $result = $rows->map(fn($r) => [
             'id'          => $r->id,
             'name'        => $r->name,
+            'speed'       => $r->speed,
             'store_price' => $r->store_price !== null ? (float) $r->store_price : null,
             'available'   => (int) $r->qty,
         ])->values();
 
         return response()->json(['items' => $result]);
+    }
+
+    // POST /store/palpay/orders
+    public function palPayCreateOrder(Request $request)
+    {
+        $request->validate([
+            'mobile'         => 'required|string|min:8|max:15',
+            'items'          => 'required|array|min:1',
+            'items.*.cat_id' => 'required|integer',
+            'items.*.qty'    => 'required|integer|min:1|max:5',
+        ]);
+
+        $mobile   = preg_replace('/\s+/', '', $this->str($request->mobile, 15));
+        $batchIds = DB::table('card_batches')->where('destination', 'palpay_store')->pluck('id');
+
+        if ($batchIds->isEmpty()) {
+            return response()->json(['error' => 'لا توجد بطاقات متاحة.'], 422);
+        }
+
+        $orderItems = [];
+        $total = 0.0;
+
+        foreach ($request->items as $item) {
+            $cat = DB::table('card_categories')
+                ->where('id', (int) $item['cat_id'])
+                ->where('active', 1)
+                ->first(['id', 'name', 'store_price']);
+
+            if (!$cat) {
+                return response()->json(['error' => 'فئة بطاقة غير صالحة.'], 422);
+            }
+
+            $qty = (int) $item['qty'];
+            $available = DB::table('isp_cards')
+                ->where('category_id', $cat->id)
+                ->whereIn('batch_id', $batchIds)
+                ->where('status', 'available')
+                ->count();
+
+            if ($available < $qty) {
+                return response()->json([
+                    'error' => "الكمية المطلوبة من \"{$cat->name}\" غير متوفرة. المتاح: {$available}"
+                ], 422);
+            }
+
+            $unitPrice = $cat->store_price !== null ? (float) $cat->store_price : 0.0;
+            $orderItems[] = ['cat_id' => $cat->id, 'cat_name' => $cat->name, 'qty' => $qty, 'unit_price' => $unitPrice];
+            $total += $qty * $unitPrice;
+        }
+
+        $otp   = str_pad((string) random_int(0, 99999), 5, '0', STR_PAD_LEFT);
+        $token = Str::random(48);
+        $now   = D::now();
+        $ref   = 'ORD-' . date('Ymd') . date('His') . '-' . strtoupper(substr($token, 0, 4));
+
+        $orderId = DB::table('store_orders')->insertGetId([
+            'token'          => $token,
+            'mobile'         => $mobile,
+            'otp'            => hash('sha256', $otp),
+            'otp_expires_at' => $now + 600000,
+            'otp_attempts'   => 0,
+            'status'         => 'pending_otp',
+            'total'          => $total,
+            'created_at'     => $now,
+            'completed_at'   => null,
+        ]);
+
+        foreach ($orderItems as $oi) {
+            DB::table('store_order_items')->insert([
+                'order_id'    => $orderId,
+                'card_cat_id' => $oi['cat_id'],
+                'cat_name'    => $oi['cat_name'],
+                'quantity'    => $oi['qty'],
+                'unit_price'  => $oi['unit_price'],
+            ]);
+        }
+
+        $this->sendOtp($mobile, $otp);
+
+        return response()->json([
+            'token'         => $token,
+            'order_ref'     => $ref,
+            'expires_at'    => $now + 600000,
+            'total'         => $total,
+            'mobile_masked' => substr($mobile, 0, 4) . '***' . substr($mobile, -2),
+        ]);
+    }
+
+    // POST /store/palpay/orders/{token}/verify
+    public function palPayVerifyOtp(Request $request, string $token)
+    {
+        $request->validate(['otp' => 'required|string|size:5']);
+
+        $order = DB::table('store_orders')->where('token', $token)->first();
+        if (!$order) return response()->json(['error' => 'طلب غير موجود.'], 404);
+        if ($order->status === 'completed') return response()->json(['error' => 'هذا الطلب مكتمل بالفعل.'], 422);
+        if ($order->status !== 'pending_otp') return response()->json(['error' => 'انتهت صلاحية هذا الطلب.'], 422);
+        if (D::now() > $order->otp_expires_at) {
+            DB::table('store_orders')->where('id', $order->id)->update(['status' => 'expired']);
+            return response()->json(['error' => 'انتهت صلاحية رمز التحقق. أنشئ طلباً جديداً.'], 422);
+        }
+        if ($order->otp_attempts >= 5) {
+            DB::table('store_orders')->where('id', $order->id)->update(['status' => 'failed']);
+            return response()->json(['error' => 'تجاوزت الحد الأقصى للمحاولات.'], 422);
+        }
+        if (!hash_equals($order->otp, hash('sha256', trim($request->otp)))) {
+            DB::table('store_orders')->where('id', $order->id)
+                ->update(['otp_attempts' => $order->otp_attempts + 1]);
+            return response()->json([
+                'error' => 'رمز التحقق غير صحيح. المحاولات المتبقية: ' . (5 - $order->otp_attempts - 1)
+            ], 422);
+        }
+
+        $batchIds = DB::table('card_batches')->where('destination', 'palpay_store')->pluck('id');
+
+        try {
+            $cards = DB::transaction(function () use ($order, $batchIds) {
+                $items    = DB::table('store_order_items')->where('order_id', $order->id)->get();
+                $allCards = [];
+
+                foreach ($items as $item) {
+                    $picked = DB::table('isp_cards')
+                        ->where('category_id', $item->card_cat_id)
+                        ->whereIn('batch_id', $batchIds)
+                        ->where('status', 'available')
+                        ->limit($item->quantity)
+                        ->lockForUpdate()
+                        ->get(['id', 'username', 'password']);
+
+                    if ($picked->count() < $item->quantity) {
+                        throw new \RuntimeException("نفذت الكمية من {$item->cat_name}. تواصل مع الدعم.");
+                    }
+
+                    foreach ($picked as $card) {
+                        DB::table('isp_cards')->where('id', $card->id)->update(['status' => 'used']);
+                        DB::table('store_order_cards')->insert([
+                            'order_id' => $order->id,
+                            'card_id'  => $card->id,
+                            'cat_name' => $item->cat_name,
+                            'username' => $card->username,
+                            'password' => $card->password,
+                        ]);
+                        $allCards[] = ['cat_name' => $item->cat_name, 'username' => $card->username, 'password' => $card->password];
+                    }
+                }
+
+                DB::table('store_orders')->where('id', $order->id)->update([
+                    'status'       => 'completed',
+                    'completed_at' => D::now(),
+                ]);
+
+                return $allCards;
+            });
+        } catch (\RuntimeException $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['cards' => $cards, 'total' => (float) $order->total]);
+    }
+
+    // POST /store/palpay/orders/{token}/resend
+    public function palPayResendOtp(string $token)
+    {
+        $order = DB::table('store_orders')->where('token', $token)->first();
+        if (!$order || $order->status !== 'pending_otp') {
+            return response()->json(['error' => 'غير متاح.'], 422);
+        }
+
+        $otp = str_pad((string) random_int(0, 99999), 5, '0', STR_PAD_LEFT);
+        $exp = D::now() + 600000;
+        DB::table('store_orders')->where('id', $order->id)->update([
+            'otp'            => hash('sha256', $otp),
+            'otp_expires_at' => $exp,
+            'otp_attempts'   => 0,
+        ]);
+
+        $this->sendOtp($order->mobile, $otp);
+        return response()->json(['expires_at' => $exp]);
     }
 
     // POST /store/orders
