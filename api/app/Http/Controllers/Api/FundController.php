@@ -17,17 +17,17 @@ class FundController extends BaseApiController
         $funds    = [];
 
         // Cash fund (account_id = NULL)
-        $funds[] = $this->buildFund(null, 'cash', 'النقد');
+        $funds[] = $this->buildFund(null, 'cash', 'النقد', '');
 
         // Electronic account funds
         foreach ($accounts as $acct) {
-            $funds[] = $this->buildFund($acct->id, $acct->type, $acct->name);
+            $funds[] = $this->buildFund($acct->id, $acct->type, $acct->name, $acct->bank ?? '');
         }
 
         return response()->json(['funds' => $funds]);
     }
 
-    private function buildFund(?int $accountId, string $type, string $name): array
+    private function buildFund(?int $accountId, string $type, string $name, string $bank = ''): array
     {
         $isNull = $accountId === null;
 
@@ -103,6 +103,7 @@ class FundController extends BaseApiController
             'id'      => $accountId,
             'type'    => $type,
             'name'    => $name,
+            'bank'    => $bank,
             'in'      => round($totalIn, 2),
             'out'     => round($totalOut, 2),
             'balance' => round($totalIn - $totalOut, 2),

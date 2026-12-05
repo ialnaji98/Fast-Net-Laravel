@@ -15,7 +15,7 @@
         <div class="fund-header">
           <div>
             <div class="fund-name">{{ f.name }}</div>
-            <span class="type-badge" :class="f.type">{{ f.id == null ? typeLabel(f.type) : f.name }}</span>
+            <span class="type-badge" :class="f.type">{{ f.id == null ? typeLabel(f.type) : (f.bank || typeLabel(f.type)) }}</span>
           </div>
           <div class="fund-balance" :class="{ neg: f.balance < 0 }">
             {{ fMoney(f.balance) }}
