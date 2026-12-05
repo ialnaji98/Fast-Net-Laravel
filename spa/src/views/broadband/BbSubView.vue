@@ -189,7 +189,7 @@
       <div v-else-if="tab==='wallet'">
         <div class="wallet-card">
           <div class="wallet-kpis">
-            <div class="wallet-kpi">
+            <div v-if="!ledger.length" class="wallet-kpi">
               <span class="wallet-kpi-lbl">الرصيد الافتتاحي</span>
               <span class="wallet-kpi-val">{{ fMoney(wallet?.opening ?? 0) }}</span>
             </div>
