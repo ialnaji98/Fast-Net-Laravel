@@ -316,34 +316,36 @@ class BroadbandController extends BaseApiController
             'created_at'     => D::now(),
         ]);
 
-        // Receipt file goes to wallet credit, not to bb_payments
-        $receiptPath = null;
-        if ($request->hasFile('receipt')) {
-            $file = $request->file('receipt');
-            $ext  = $file->getClientOriginalExtension();
-            $name = 'bb-pay-' . $pid . '-' . time() . '.' . $ext;
-            $file->move(public_path('uploads/bb-receipts'), $name);
-            $receiptPath = rtrim(config('app.url'), '/') . '/uploads/bb-receipts/' . $name;
-        }
+        $isWallet = $this->str($request->method ?? '') === 'wallet';
 
-        // bb_credits stores payment financial data (amount paid, method, receipt…)
-        DB::table('bb_credits')->insert([
-            'bb_payment_id'  => $pid,
-            'subscriber_id'  => $id,
-            'amount'         => $payAmt,
-            'day'            => $payDay,
-            'note'           => $payNote ?: 'دفعة اشتراك',
-            'method'         => $this->str($request->method ?? 'cash'),
-            'pay_account_id' => $request->pay_account_id ? (int)$request->pay_account_id : null,
-            'sender_name'    => $this->str($request->sender_name ?? ''),
-            'reference_no'   => $this->str($request->reference_no ?? ''),
-            'receipt_path'   => $receiptPath,
-            'created_at'     => D::now(),
-        ]);
+        // bb_credits: skip for wallet payments (no incoming money, cost deducted directly)
+        if (!$isWallet) {
+            $receiptPath = null;
+            if ($request->hasFile('receipt')) {
+                $file = $request->file('receipt');
+                $ext  = $file->getClientOriginalExtension();
+                $name = 'bb-pay-' . $pid . '-' . time() . '.' . $ext;
+                $file->move(public_path('uploads/bb-receipts'), $name);
+                $receiptPath = rtrim(config('app.url'), '/') . '/uploads/bb-receipts/' . $name;
+            }
+            DB::table('bb_credits')->insert([
+                'bb_payment_id'  => $pid,
+                'subscriber_id'  => $id,
+                'amount'         => $payAmt,
+                'day'            => $payDay,
+                'note'           => $payNote ?: 'دفعة اشتراك',
+                'method'         => $this->str($request->method ?? 'cash'),
+                'pay_account_id' => $request->pay_account_id ? (int)$request->pay_account_id : null,
+                'sender_name'    => $this->str($request->sender_name ?? ''),
+                'reference_no'   => $this->str($request->reference_no ?? ''),
+                'receipt_path'   => $receiptPath,
+                'created_at'     => D::now(),
+            ]);
+        }
 
         // bb_charges deducts subscription cost from wallet
         if ($subCost > 0) {
-            $chargeNote = $months > 1 ? "اشتراك {$months} أشهر" : ('اشتراك ' . $forMonth);
+            $chargeNote = 'اشتراك ' . $forMonth;
             DB::table('bb_charges')->insert([
                 'bb_payment_id' => $pid,
                 'subscriber_id' => $id,

@@ -333,20 +333,13 @@
           <button class="icon-btn" @click="showPayModal=false" v-html="icon('close',22)" />
         </header>
         <div class="modal-body">
-          <div v-if="wallet && wallet.balance !== 0" class="balance-hint" :class="wallet.balance > 0 ? 'credit' : 'debt'">
+          <div v-if="wallet && wallet.balance !== 0 && payForm.paySelector !== 'wallet'" class="balance-hint" :class="wallet.balance > 0 ? 'credit' : 'debt'">
             <span v-html="icon(wallet.balance > 0 ? 'check' : 'warn', 13)" />
             {{ wallet.balance > 0
               ? `رصيد المحفظة: ${fMoney(wallet.balance)} — المبلغ المقترح أقل من السعر الشهري`
               : `مديونية: ${fMoney(Math.abs(wallet.balance))} — المبلغ المقترح يشمل المديونية` }}
           </div>
           <div class="form cols">
-            <label>المبلغ (₪)
-              <input v-model.number="payForm.amount" type="number" min="0.01" step="0.01" />
-              <small v-if="suggestedAmount !== null" class="field-hint">
-                مقترح: {{ fMoney(suggestedAmount) }}
-                <button type="button" class="link-btn" @click="payForm.amount = suggestedAmount">تطبيق</button>
-              </small>
-            </label>
             <label>بداية الفترة
               <input v-model="payForm.period_start" type="date" />
             </label>
@@ -356,29 +349,45 @@
             <label>طريقة الدفع
               <select v-model="payForm.paySelector">
                 <option value="cash">نقداً</option>
+                <option value="wallet">خصم من المحفظة</option>
                 <option v-for="a in payAccounts" :key="a.id" :value="a.id">
                   {{ a.name }}{{ a.bank ? ' - ' + a.bank : '' }}
                 </option>
               </select>
             </label>
+            <template v-if="payForm.paySelector !== 'wallet'">
+              <label>المبلغ (₪)
+                <input v-model.number="payForm.amount" type="number" min="0.01" step="0.01" />
+                <small v-if="suggestedAmount !== null" class="field-hint">
+                  مقترح: {{ fMoney(suggestedAmount) }}
+                  <button type="button" class="link-btn" @click="payForm.amount = suggestedAmount">تطبيق</button>
+                </small>
+              </label>
+            </template>
+            <div v-else class="wallet-pay-hint">
+              <span v-html="icon('info', 13)" />
+              سيُخصم سعر الاشتراك مباشرة من المحفظة دون تسجيل حركة واردة
+            </div>
             <label>تاريخ الدفعة<input v-model="payForm.day" type="date" /></label>
-            <template v-if="payForm.paySelector !== 'cash'">
+            <template v-if="payForm.paySelector !== 'cash' && payForm.paySelector !== 'wallet'">
               <label>اسم المحوِّل<input v-model="payForm.sender_name" placeholder="اسم صاحب الحساب المرسِل" /></label>
               <label>الرقم المرجعي<input v-model="payForm.reference_no" placeholder="رقم الحوالة" dir="ltr" /></label>
             </template>
             <label class="span2">ملاحظة<input v-model="payForm.note" /></label>
-            <label class="span2 receipt-label">
-              إشعار الدفع (اختياري)
-              <div class="receipt-pick">
-                <label class="btn sm secondary" style="cursor:pointer;margin:0">
-                  <span v-html="icon('paperclip',14)" />
-                  {{ receiptFile ? receiptFile.name : 'اختر صورة أو PDF' }}
-                  <input type="file" accept="image/*,application/pdf" style="display:none"
-                    @change="receiptFile = $event.target.files[0] || null" />
-                </label>
-                <button v-if="receiptFile" class="icon-btn xs" @click="receiptFile=null" v-html="icon('close',13)" title="إزالة" />
-              </div>
-            </label>
+            <template v-if="payForm.paySelector !== 'wallet'">
+              <label class="span2 receipt-label">
+                إشعار الدفع (اختياري)
+                <div class="receipt-pick">
+                  <label class="btn sm secondary" style="cursor:pointer;margin:0">
+                    <span v-html="icon('paperclip',14)" />
+                    {{ receiptFile ? receiptFile.name : 'اختر صورة أو PDF' }}
+                    <input type="file" accept="image/*,application/pdf" style="display:none"
+                      @change="receiptFile = $event.target.files[0] || null" />
+                  </label>
+                  <button v-if="receiptFile" class="icon-btn xs" @click="receiptFile=null" v-html="icon('close',13)" title="إزالة" />
+                </div>
+              </label>
+            </template>
           </div>
         </div>
         <footer>
@@ -742,12 +751,21 @@ async function del() {
 }
 
 async function addPayment() {
-  if (!payForm.value.amount) return
+  const sel = payForm.value.paySelector
+  if (sel !== 'wallet' && !payForm.value.amount) return
   saving.value = true
   try {
-    const sel = payForm.value.paySelector
     let data
-    if (receiptFile.value) {
+    if (sel === 'wallet') {
+      data = {
+        period_start: payForm.value.period_start || '',
+        period_end:   payForm.value.period_end || '',
+        day:          payForm.value.day,
+        note:         payForm.value.note,
+        method:       'wallet',
+        amount:       0,
+      }
+    } else if (receiptFile.value) {
       data = new FormData()
       data.append('amount',         payForm.value.amount)
       data.append('period_start',   payForm.value.period_start || '')
@@ -989,6 +1007,7 @@ loadPayAccounts()
 .period-badge    { display:inline-flex; align-items:center; gap:3px; background:color-mix(in srgb,var(--primary) 10%,transparent); color:var(--primary); border-radius:4px; padding:1px 7px; font-size:11px; font-weight:600; margin-left:4px }
 .receipt-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted) }
 .receipt-pick  { display: flex; align-items: center; gap: 6px }
+.wallet-pay-hint { grid-column:1/-1; display:flex; align-items:center; gap:6px; padding:9px 12px; border-radius:8px; font-size:12px; color:var(--primary); background:color-mix(in srgb,var(--primary) 8%,transparent); border:1px solid color-mix(in srgb,var(--primary) 20%,transparent) }
 .balance-hint  { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 10px }
 .balance-hint.credit { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok) }
 .balance-hint.debt   { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger) }
