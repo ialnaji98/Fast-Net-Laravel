@@ -140,8 +140,9 @@
                 وجهة الدفعة
                 <select v-model="importForm.destination">
                   <option value="">— غير محدد —</option>
-                  <option value="store">متجر</option>
-                  <option value="distributors">موزعين</option>
+                  <option value="jawwal_store">متجر جوال باي</option>
+                  <option value="palpay_store">متجر بال باي</option>
+                  <option value="distributors">الموزعون</option>
                 </select>
               </label>
             </div>
@@ -190,8 +191,8 @@
                     <template v-if="b.importer_name"> · {{ b.importer_name }}</template>
                   </small>
                 </div>
-                <span v-if="b.destination" class="badge" :class="b.destination === 'store' ? 'green' : 'amber'">
-                  {{ b.destination === 'store' ? 'متجر' : 'موزعين' }}
+                <span v-if="b.destination" class="badge" :class="destClass(b.destination)">
+                  {{ destLabel(b.destination) }}
                 </span>
                 <div style="display:flex;gap:6px;align-items:center">
                   <select
@@ -396,6 +397,11 @@ async function loadBatches() {
 
 // ── Import ──────────────────────────────────────────────────────
 function onFileSelect(e) { importFile.value = e.target.files[0] || null; importResult.value = null }
+
+const DEST_LABELS = { jawwal_store: 'متجر جوال باي', palpay_store: 'متجر بال باي', distributors: 'الموزعون', store: 'متجر' }
+const DEST_CLASSES = { jawwal_store: 'amber', palpay_store: 'purple', distributors: 'green', store: 'green' }
+const destLabel = (d) => DEST_LABELS[d] || d
+const destClass = (d) => DEST_CLASSES[d] || 'gray'
 
 function closeImport() {
   showImport.value = false; importFile.value = null; importResult.value = null
