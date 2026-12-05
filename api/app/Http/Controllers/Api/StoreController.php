@@ -49,7 +49,7 @@ class StoreController extends BaseApiController
             ->pluck('id');
 
         if ($batchIds->isEmpty()) {
-            return response()->json(['items' => []]);
+            return response()->json(['items' => [], 'theme' => 'purple']);
         }
 
         $rows = DB::table('isp_cards as ic')
@@ -71,7 +71,9 @@ class StoreController extends BaseApiController
             'available'   => (int) $r->qty,
         ])->values();
 
-        return response()->json(['items' => $result]);
+        $theme = DB::table('settings')->where('key', 'palpay_theme')->value('value') ?? 'purple';
+
+        return response()->json(['items' => $result, 'theme' => $theme]);
     }
 
     // POST /store/palpay/orders
@@ -609,7 +611,9 @@ class StoreController extends BaseApiController
                 'warn_stock'     => ($stocks[$c->id] ?? 0) > 200 && ($stocks[$c->id] ?? 0) <= 500,
             ])->values();
 
-        return response()->json(['items' => $result]);
+        $theme = DB::table('settings')->where('key', 'palpay_theme')->value('value') ?? 'purple';
+
+        return response()->json(['items' => $result, 'theme' => $theme]);
     }
 
     // PATCH /admin/palpay-catalog/{id}/toggle

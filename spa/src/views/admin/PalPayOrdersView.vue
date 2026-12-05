@@ -107,6 +107,28 @@
 
     <!-- ══ TAB: CATALOG ══ -->
     <template v-if="tab === 'catalog'">
+
+      <!-- Theme selector -->
+      <div class="theme-panel">
+        <div class="theme-panel-title">مظهر المتجر</div>
+        <div class="theme-swatches">
+          <button
+            v-for="(t, key) in THEMES" :key="key"
+            class="theme-swatch"
+            :class="{ active: selectedTheme === key }"
+            @click="pickTheme(key)"
+            :title="t.label"
+          >
+            <span class="swatch-grad" :style="{ background: t.navGrad }" />
+            <span class="swatch-label">{{ t.label }}</span>
+            <span v-if="selectedTheme === key" class="swatch-check">✓</span>
+          </button>
+        </div>
+        <button v-if="selectedTheme !== savedTheme" class="btn primary sm" :disabled="savingTheme" @click="saveTheme">
+          {{ savingTheme ? 'جاري الحفظ…' : 'حفظ المظهر' }}
+        </button>
+      </div>
+
       <div v-if="catalogLoading" class="empty-state">جاري التحميل…</div>
       <div v-else-if="!catalog.length" class="empty-state">لا توجد فئات مرتبطة بدفعات PalPay</div>
       <div v-else class="catalog-table">
@@ -152,6 +174,19 @@ import { fMoney, fDT } from '../../composables/format'
 import { fail, toast } from '../../composables/toast'
 
 const { api } = useApi()
+
+const THEMES = {
+  purple:  { label: 'بنفسجي',  navGrad: 'linear-gradient(100deg,#1a0820 60%,#921e8e)' },
+  blue:    { label: 'أزرق',    navGrad: 'linear-gradient(100deg,#071428 60%,#1565c0)' },
+  emerald: { label: 'أخضر',    navGrad: 'linear-gradient(100deg,#022c1e 60%,#047857)' },
+  crimson: { label: 'قرمزي',   navGrad: 'linear-gradient(100deg,#1a0505 60%,#b91c1c)' },
+  gold:    { label: 'ذهبي',    navGrad: 'linear-gradient(100deg,#1a0f00 60%,#b45309)' },
+}
+
+const selectedTheme = ref('purple')
+const savedTheme    = ref('purple')
+const savingTheme   = ref(false)
+
 const tab          = ref('orders')
 const loading      = ref(true)
 const rows         = ref([])
@@ -225,7 +260,19 @@ async function loadCatalog() {
   try {
     const d = await api('/admin/palpay-catalog')
     catalog.value = (d.items || []).map(c => ({ ...c, toggling: false }))
+    if (d.theme) { selectedTheme.value = d.theme; savedTheme.value = d.theme }
   } catch (e) { fail(e) } finally { catalogLoading.value = false }
+}
+
+function pickTheme(key) { selectedTheme.value = key }
+
+async function saveTheme() {
+  savingTheme.value = true
+  try {
+    await api('/admin/settings', { method: 'PUT', data: { palpay_theme: selectedTheme.value } })
+    savedTheme.value = selectedTheme.value
+    toast('تم حفظ المظهر')
+  } catch (e) { fail(e) } finally { savingTheme.value = false }
 }
 
 async function toggleCat(c) {
@@ -326,4 +373,19 @@ onMounted(load)
   .cat-stock { grid-column: 1 }
   .cat-toggle { grid-row: 1; grid-column: 2; align-items: flex-start }
 }
+
+/* Theme panel */
+.theme-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px }
+.theme-panel-title { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .04em; margin-bottom: 12px }
+.theme-swatches { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px }
+.theme-swatch {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  border: 2px solid var(--line); border-radius: 10px; padding: 8px 12px;
+  cursor: pointer; background: var(--bg, #fff); transition: border-color .15s; position: relative; min-width: 80px;
+}
+.theme-swatch:hover { border-color: #94a3b8 }
+.theme-swatch.active { border-color: #921e8e }
+.swatch-grad { display: block; width: 56px; height: 28px; border-radius: 6px; flex-shrink: 0 }
+.swatch-label { font-size: 11px; font-weight: 600; color: var(--ink) }
+.swatch-check { position: absolute; top: -7px; left: -7px; width: 18px; height: 18px; border-radius: 50%; background: #921e8e; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center }
 </style>

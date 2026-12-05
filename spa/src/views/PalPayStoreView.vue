@@ -1,5 +1,5 @@
 <template>
-  <div class="pp-wrap">
+  <div class="pp-wrap" :style="cssVars">
 
     <!-- ══ HEADER ══ -->
     <header class="pp-nav">
@@ -215,7 +215,7 @@
     <div v-else-if="step === 'success'" class="pp-body success-body">
       <div class="success-card">
         <div class="success-ic">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#921e8e" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="20 6 9 17 4 12"/></svg>
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" :stroke="themeConfig.primary" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="20 6 9 17 4 12"/></svg>
         </div>
         <div class="success-title">تم الشراء بنجاح!</div>
         <div class="success-sub">إجمالي الطلب: {{ fMoney(order.total) }}</div>
@@ -339,7 +339,14 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 
 const MAX_QTY = 5
-const COLORS  = ['#921e8e', '#c33b9a', '#3b82f6', '#fd8002', '#8b5cf6', '#06b6d4']
+
+const THEMES = {
+  purple:  { primary: '#921e8e', primaryDark: '#6e1a7a', navGrad: 'linear-gradient(100deg,#1a0820 60%,#921e8e)',  tint: '#fdf0ff', colors: ['#921e8e','#c33b9a','#3b82f6','#fd8002','#8b5cf6','#06b6d4'] },
+  blue:    { primary: '#1565c0', primaryDark: '#0d47a1', navGrad: 'linear-gradient(100deg,#071428 60%,#1565c0)',  tint: '#eff6ff', colors: ['#1565c0','#0891b2','#7c3aed','#059669','#d97706','#db2777'] },
+  emerald: { primary: '#047857', primaryDark: '#065f46', navGrad: 'linear-gradient(100deg,#022c1e 60%,#047857)',  tint: '#ecfdf5', colors: ['#047857','#0891b2','#1565c0','#7c3aed','#d97706','#db2777'] },
+  crimson: { primary: '#b91c1c', primaryDark: '#991b1b', navGrad: 'linear-gradient(100deg,#1a0505 60%,#b91c1c)',  tint: '#fff1f2', colors: ['#b91c1c','#c2410c','#d97706','#7c3aed','#1565c0','#047857'] },
+  gold:    { primary: '#b45309', primaryDark: '#92400e', navGrad: 'linear-gradient(100deg,#1a0f00 60%,#b45309)',  tint: '#fffbeb', colors: ['#b45309','#d97706','#059669','#1565c0','#7c3aed','#db2777'] },
+}
 
 const BASE = (import.meta.env.VITE_API_URL || '') + '/api'
 
@@ -367,8 +374,19 @@ const otpDigits  = ref(['', '', '', '', ''])
 const otpRefs    = ref([])
 const countdown  = ref(600)
 const cards      = ref([])
+const theme      = ref('purple')
 
 let countdownTimer = null
+
+// ── Theme ──
+const themeConfig = computed(() => THEMES[theme.value] || THEMES.purple)
+const COLORS      = computed(() => themeConfig.value.colors)
+const cssVars     = computed(() => ({
+  '--pp-primary':      themeConfig.value.primary,
+  '--pp-primary-dark': themeConfig.value.primaryDark,
+  '--pp-nav-grad':     themeConfig.value.navGrad,
+  '--pp-tint':         themeConfig.value.tint,
+}))
 
 // ── Computed ──
 const selectedItems = computed(() => catalog.value.filter(c => (cart.value[c.id] || 0) > 0))
@@ -550,6 +568,7 @@ onMounted(async () => {
   try {
     const res = await apiFetch('/store/palpay/catalog')
     catalog.value = res.items || []
+    if (res.theme && THEMES[res.theme]) theme.value = res.theme
   } catch { /* silent */ }
   finally { loading.value = false }
 })
@@ -562,7 +581,7 @@ onUnmounted(() => clearInterval(countdownTimer))
 .pp-wrap { min-height: 100vh; background: #f1f5f9; font-family: 'IBM Plex Sans Arabic', sans-serif; direction: rtl; display: flex; flex-direction: column }
 
 /* ── Nav ── */
-.pp-nav { background: linear-gradient(100deg, #1a0820 60%, #921e8e); border-bottom: none; padding: 0 20px }
+.pp-nav { background: var(--pp-nav-grad); border-bottom: none; padding: 0 20px }
 .pp-nav-inner { max-width: 1100px; margin: 0 auto; padding: 14px 0; display: flex; align-items: center; justify-content: space-between }
 .pp-logo { display: flex; align-items: center; gap: 12px }
 .pp-logo-ic { width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,.15); display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
@@ -574,8 +593,8 @@ onUnmounted(() => clearInterval(countdownTimer))
 .pp-loading, .pp-empty { text-align: center; color: #94a3b8; padding: 60px 0 }
 
 /* ── Lookup button ── */
-.lookup-btn { display: inline-flex; align-items: center; gap: 7px; background: #921e8e; color: #fff; border: none; border-radius: 10px; padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 18px; transition: background .15s }
-.lookup-btn:hover { background: #6e1a7a }
+.lookup-btn { display: inline-flex; align-items: center; gap: 7px; background: var(--pp-primary); color: #fff; border: none; border-radius: 10px; padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 18px; transition: background .15s }
+.lookup-btn:hover { background: var(--pp-primary-dark) }
 
 /* ── Layout ── */
 .pp-layout { display: grid; grid-template-columns: 1fr 320px; gap: 20px; align-items: start }
@@ -596,11 +615,11 @@ onUnmounted(() => clearInterval(countdownTimer))
 .cat-foot { padding: 10px 14px 14px }
 .cat-add-btn {
   border-radius: 10px; border: none;
-  background: #921e8e; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  background: var(--pp-primary); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;
   transition: background .15s;
 }
 .cat-add-full { width: 100%; height: 36px; gap: 6px; font-size: 14px; font-weight: 600 }
-.cat-add-btn:hover:not(:disabled) { background: #6e1a7a }
+.cat-add-btn:hover:not(:disabled) { background: var(--pp-primary-dark) }
 .cat-add-btn:disabled { opacity: .35; cursor: default }
 .cat-controls { display: flex; align-items: center; gap: 6px; justify-content: center }
 .cat-controls-full { width: 100% }
@@ -609,7 +628,7 @@ onUnmounted(() => clearInterval(countdownTimer))
   background: #f8fafc; cursor: pointer; font-size: 15px; color: #374151;
   display: flex; align-items: center; justify-content: center; line-height: 1; transition: all .12s;
 }
-.ctrl-btn.plus { border-color: #921e8e; color: #921e8e }
+.ctrl-btn.plus { border-color: var(--pp-primary); color: var(--pp-primary) }
 .ctrl-btn:disabled { opacity: .3; cursor: default }
 .ctrl-qty { font-size: 15px; font-weight: 700; color: #0f172a; min-width: 20px; text-align: center }
 
@@ -636,18 +655,18 @@ onUnmounted(() => clearInterval(countdownTimer))
 .mobile-field { margin-bottom: 10px }
 .mobile-label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 6px }
 .mobile-input { width: 100%; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; font-size: 14px; color: #0f172a; background: #f8fafc; outline: none; box-sizing: border-box; transition: border-color .15s; text-align: left }
-.mobile-input:focus { border-color: #921e8e }
+.mobile-input:focus { border-color: var(--pp-primary) }
 .mobile-input::placeholder { color: #cbd5e1 }
 
 .order-err { font-size: 12px; color: #ef4444; text-align: center; margin-bottom: 8px; background: #fef2f2; padding: 8px; border-radius: 8px }
 
 .send-btn {
   width: 100%; padding: 11px; border: none; border-radius: 11px;
-  background: #921e8e; color: #fff; font-size: 14px; font-weight: 700;
+  background: var(--pp-primary); color: #fff; font-size: 14px; font-weight: 700;
   cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px;
   transition: background .15s;
 }
-.send-btn:hover:not(:disabled) { background: #6e1a7a }
+.send-btn:hover:not(:disabled) { background: var(--pp-primary-dark) }
 .send-btn:disabled { opacity: .45; cursor: default }
 
 /* ── OTP Step ── */
@@ -669,11 +688,11 @@ onUnmounted(() => clearInterval(countdownTimer))
 .otp-meta-label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #64748b }
 .otp-meta-val { font-size: 13px; font-weight: 700; color: #0f172a }
 .otp-meta-val.ref { font-size: 11px; color: #3b82f6 }
-.otp-meta-val.price { color: #921e8e; font-size: 15px }
+.otp-meta-val.price { color: var(--pp-primary); font-size: 15px }
 .otp-meta-val.timer { color: #0f172a; font-size: 15px }
 .otp-meta-val.timer.urgent { color: #ef4444 }
 
-.otp-sent-msg { font-size: 13px; color: #64748b; text-align: center; background: #fdf0ff; border-radius: 10px; padding: 10px; margin-bottom: 20px }
+.otp-sent-msg { font-size: 13px; color: #64748b; text-align: center; background: var(--pp-tint); border-radius: 10px; padding: 10px; margin-bottom: 20px }
 
 .otp-section { margin-bottom: 16px }
 .otp-label { font-size: 14px; font-weight: 700; color: #0f172a; text-align: center; margin-bottom: 14px }
@@ -683,18 +702,18 @@ onUnmounted(() => clearInterval(countdownTimer))
   font-size: 24px; font-weight: 700; text-align: center; color: #0f172a;
   background: #f8fafc; outline: none; transition: border-color .15s; caret-color: transparent;
 }
-.otp-box:focus { border-color: #921e8e; background: #fdf0ff }
+.otp-box:focus { border-color: var(--pp-primary); background: var(--pp-tint) }
 .otp-hint { font-size: 11px; color: #94a3b8; text-align: center }
 
 .otp-err { font-size: 13px; color: #ef4444; text-align: center; background: #fef2f2; padding: 10px; border-radius: 10px; margin-bottom: 12px }
 
 .confirm-btn {
   width: 100%; padding: 13px; border: none; border-radius: 12px;
-  background: #921e8e; color: #fff; font-size: 15px; font-weight: 700;
+  background: var(--pp-primary); color: #fff; font-size: 15px; font-weight: 700;
   cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
   transition: background .15s; margin-bottom: 10px;
 }
-.confirm-btn:hover:not(:disabled) { background: #6e1a7a }
+.confirm-btn:hover:not(:disabled) { background: var(--pp-primary-dark) }
 .confirm-btn:disabled { opacity: .45; cursor: default }
 
 .resend-link { display: block; width: 100%; text-align: center; background: none; border: none; color: #3b82f6; font-size: 13px; cursor: pointer; padding: 6px }
@@ -708,15 +727,15 @@ onUnmounted(() => clearInterval(countdownTimer))
 .success-sub { font-size: 14px; color: #64748b; text-align: center; margin-bottom: 20px }
 
 .card-group { margin-bottom: 16px }
-.card-group-title { font-size: 14px; font-weight: 700; color: #0f172a; padding: 8px 0; border-bottom: 2px solid #921e8e; margin-bottom: 8px }
+.card-group-title { font-size: 14px; font-weight: 700; color: #0f172a; padding: 8px 0; border-bottom: 2px solid var(--pp-primary); margin-bottom: 8px }
 .card-row { display: flex; align-items: center; gap: 10px; background: #f8fafc; border-radius: 10px; padding: 10px 12px; margin-bottom: 6px }
-.card-row-num { width: 24px; height: 24px; border-radius: 50%; background: #921e8e; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
+.card-row-num { width: 24px; height: 24px; border-radius: 50%; background: var(--pp-primary); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
 .card-creds { flex: 1 }
 .cred-label { display: block; font-size: 10px; color: #94a3b8 }
 .cred-val { font-size: 13px; font-weight: 700; color: #0f172a }
 
-.new-order-btn { width: 100%; padding: 12px; border: none; border-radius: 12px; background: #921e8e; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 16px; transition: background .15s }
-.new-order-btn:hover { background: #6e1a7a }
+.new-order-btn { width: 100%; padding: 12px; border: none; border-radius: 12px; background: var(--pp-primary); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 16px; transition: background .15s }
+.new-order-btn:hover { background: var(--pp-primary-dark) }
 
 /* ── Footer ── */
 .pp-footer { text-align: center; font-size: 12px; color: #94a3b8; padding: 20px 0 }
@@ -730,16 +749,16 @@ onUnmounted(() => clearInterval(countdownTimer))
 .lookup-field label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 6px }
 .req { color: #ef4444 }
 .lk-input { width: 100%; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; font-size: 14px; color: #0f172a; background: #f8fafc; outline: none; box-sizing: border-box; transition: border-color .15s; text-align: left }
-.lk-input:focus { border-color: #921e8e }
+.lk-input:focus { border-color: var(--pp-primary) }
 .lk-input::placeholder { color: #cbd5e1 }
 .lookup-err { font-size: 13px; color: #ef4444; background: #fef2f2; padding: 10px; border-radius: 10px; text-align: center; margin-bottom: 12px }
-.lk-search-btn { width: 100%; padding: 11px; border: none; border-radius: 11px; background: #921e8e; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: background .15s }
-.lk-search-btn:hover:not(:disabled) { background: #6e1a7a }
+.lk-search-btn { width: 100%; padding: 11px; border: none; border-radius: 11px; background: var(--pp-primary); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: background .15s }
+.lk-search-btn:hover:not(:disabled) { background: var(--pp-primary-dark) }
 .lk-search-btn:disabled { opacity: .45; cursor: default }
 
 .lookup-result { margin-top: 20px; border-top: 1px solid #f1f5f9; padding-top: 16px }
 .lr-status { font-size: 14px; font-weight: 700; padding: 10px 14px; border-radius: 10px; margin-bottom: 8px }
-.lr-status.completed { background: #fdf0ff; color: #6e1a7a }
+.lr-status.completed { background: var(--pp-tint); color: var(--pp-primary-dark) }
 .lr-status.pending_otp { background: #fefce8; color: #ca8a04 }
 .lr-total { font-size: 13px; color: #64748b; margin-bottom: 12px }
 
