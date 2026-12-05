@@ -63,6 +63,7 @@
           الدفعات
           <span v-if="payments.length" class="tab-cnt">{{ payments.length }}</span>
         </button>
+        <button :class="{on:tab==='wallet'}" @click="tab='wallet'">المحفظة</button>
       </nav>
 
       <!-- Tab: المعلومات -->
@@ -183,6 +184,56 @@
           </div>
         </div>
       </div>
+
+      <!-- Tab: المحفظة -->
+      <div v-else-if="tab==='wallet'">
+        <div class="wallet-card">
+          <div class="wallet-kpis">
+            <div class="wallet-kpi">
+              <span class="wallet-kpi-lbl">الرصيد الافتتاحي</span>
+              <span class="wallet-kpi-val">{{ fMoney(wallet?.opening ?? 0) }}</span>
+            </div>
+            <div class="wallet-kpi">
+              <span class="wallet-kpi-lbl">إجمالي الوارد</span>
+              <span class="wallet-kpi-val txt-ok">{{ fMoney(wallet?.total_in ?? 0) }}</span>
+            </div>
+            <div class="wallet-kpi">
+              <span class="wallet-kpi-lbl">إجمالي الصادر</span>
+              <span class="wallet-kpi-val" style="color:var(--danger)">{{ fMoney(wallet?.total_out ?? 0) }}</span>
+            </div>
+            <div class="wallet-kpi">
+              <span class="wallet-kpi-lbl">الرصيد الحالي</span>
+              <span class="wallet-kpi-val" :class="balanceClass">{{ fMoney(wallet?.balance ?? 0) }}</span>
+            </div>
+          </div>
+          <div v-if="wallet?.credit_limit" class="wallet-limit">
+            الحد المسموح: <b>{{ fMoney(wallet.credit_limit) }}</b>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-bottom:12px">
+          <button class="btn primary sm" @click="openWalletCredit"><span v-html="icon('plus',14)" /> دفعة واردة</button>
+          <button class="btn sm" @click="openWalletDebit"><span v-html="icon('minus',14)" /> خصم / اشتراك</button>
+        </div>
+
+        <div v-if="!ledger.length" class="empty-state">لا توجد حركات</div>
+        <div v-else class="ledger-list">
+          <div class="ledger-head">
+            <span>التاريخ</span>
+            <span>البيان</span>
+            <span>المبلغ</span>
+            <span>الرصيد</span>
+            <span></span>
+          </div>
+          <div v-for="e in ledger" :key="e.type+e.id" class="ledger-row">
+            <span class="ledger-day">{{ fDay(e.day) }}</span>
+            <span class="ledger-note">{{ e.note || '—' }} <span class="ledger-badge" :class="e.type==='credit'?'badge-credit':'badge-debit'">{{ e.type==='credit'?'وارد':'صادر' }}</span></span>
+            <span :style="{color: e.type==='credit'?'var(--ok)':'var(--danger)'}">{{ e.type==='credit'?'+':'-' }}{{ fMoney(e.amount) }}</span>
+            <span :class="e.runBalance>=0?'txt-ok':(Math.abs(e.runBalance)<=(wallet?.credit_limit||0)?'txt-warn':'txt-danger')">{{ fMoney(e.runBalance) }}</span>
+            <button class="icon-btn xs danger" @click="delWalletEntry(e)" v-html="icon('trash',13)" />
+          </div>
+        </div>
+      </div>
     </template>
 
     <!-- Packages datalist -->
@@ -232,6 +283,11 @@
           <div class="form cols">
             <label>اسم الشبكة (SSID)<input v-model="editForm.wifi_ssid" dir="ltr" /></label>
             <label>كلمة المرور<input v-model="editForm.wifi_password" dir="ltr" /></label>
+          </div>
+          <div class="form-section">المحفظة</div>
+          <div class="form cols">
+            <label>الرصيد الافتتاحي (₪)<input v-model.number="editForm.wallet_opening" type="number" step="0.01" /></label>
+            <label>الحد المسموح بالسالب (₪)<input v-model.number="editForm.credit_limit" type="number" min="0" step="0.01" /></label>
           </div>
           <div class="form" style="margin-top:4px">
             <label>ملاحظات<textarea v-model="editForm.notes" rows="2" /></label>
@@ -391,6 +447,48 @@
       </div>
     </div>
 
+    <!-- Wallet credit modal -->
+    <div v-if="showWalletCreditModal" class="modal-wrap in" @click.self="showWalletCreditModal=false">
+      <div class="modal" style="max-width:340px">
+        <header>
+          <h3>دفعة واردة</h3>
+          <button class="icon-btn" @click="showWalletCreditModal=false" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <div class="form cols">
+            <label>المبلغ (₪)<input v-model.number="walletCreditForm.amount" type="number" min="0.01" step="0.01" /></label>
+            <label>التاريخ<input v-model="walletCreditForm.day" type="date" /></label>
+            <label class="span2">ملاحظة<input v-model="walletCreditForm.note" /></label>
+          </div>
+        </div>
+        <footer>
+          <button class="btn" @click="showWalletCreditModal=false">إلغاء</button>
+          <button class="btn primary" @click="addWalletCredit" :disabled="saving">{{ saving?'جاري…':'تسجيل' }}</button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Wallet debit modal -->
+    <div v-if="showWalletDebitModal" class="modal-wrap in" @click.self="showWalletDebitModal=false">
+      <div class="modal" style="max-width:340px">
+        <header>
+          <h3>خصم / اشتراك</h3>
+          <button class="icon-btn" @click="showWalletDebitModal=false" v-html="icon('close',22)" />
+        </header>
+        <div class="modal-body">
+          <div class="form cols">
+            <label>المبلغ (₪)<input v-model.number="walletDebitForm.amount" type="number" min="0.01" step="0.01" /></label>
+            <label>التاريخ<input v-model="walletDebitForm.day" type="date" /></label>
+            <label class="span2">ملاحظة<input v-model="walletDebitForm.note" /></label>
+          </div>
+        </div>
+        <footer>
+          <button class="btn" @click="showWalletDebitModal=false">إلغاء</button>
+          <button class="btn primary" @click="addWalletDebit" :disabled="saving">{{ saving?'جاري…':'خصم' }}</button>
+        </footer>
+      </div>
+    </div>
+
     <!-- Extend modal -->
     <div v-if="showExtend" class="modal-wrap in" @click.self="showExtend=false">
       <div class="modal" style="max-width:340px">
@@ -437,9 +535,16 @@ const loading      = ref(false)
 const saving       = ref(false)
 const sub          = ref(null)
 const payments     = ref([])
+const credits      = ref([])
+const charges      = ref([])
+const wallet       = ref(null)
 const packages     = ref([])
 const payAccounts  = ref([])
 const tab          = ref('info')
+const showWalletCreditModal = ref(false)
+const showWalletDebitModal  = ref(false)
+const walletCreditForm = ref({ amount: 0, day: today, note: '' })
+const walletDebitForm  = ref({ amount: 0, day: today, note: '' })
 const showEdit     = ref(false)
 const showPayModal   = ref(false)
 
@@ -507,6 +612,9 @@ async function load() {
     const r = await api(`/admin/broadband/${subId.value}`)
     sub.value      = r.subscriber
     payments.value = r.payments || []
+    credits.value  = r.credits  || []
+    charges.value  = r.charges  || []
+    wallet.value   = r.wallet   || null
   } catch(e) { fail(e) } finally { loading.value = false }
 }
 
@@ -722,6 +830,75 @@ async function delPayment(p) {
   try { await api(`/admin/broadband-payments/${p.id}`, { method:'DELETE' }); load() } catch(e) { fail(e) }
 }
 
+const ledger = computed(() => {
+  const rows = [
+    ...credits.value.map(c => ({ ...c, type: 'credit' })),
+    ...charges.value.map(c => ({ ...c, type: 'charge' })),
+  ]
+  rows.sort((a, b) => {
+    const d = a.day.localeCompare(b.day)
+    return d !== 0 ? d : (Number(a.created_at) - Number(b.created_at))
+  })
+  const opening = wallet.value?.opening ?? 0
+  let bal = Number(opening)
+  for (const r of rows) {
+    bal = r.type === 'credit' ? bal + Number(r.amount) : bal - Number(r.amount)
+    r.runBalance = Math.round(bal * 100) / 100
+  }
+  return [...rows].reverse()
+})
+
+const balanceClass = computed(() => {
+  const b   = wallet.value?.balance ?? 0
+  const lim = wallet.value?.credit_limit ?? 0
+  if (b >= 0) return 'txt-ok'
+  if (Math.abs(b) <= lim) return 'txt-warn'
+  return 'txt-danger'
+})
+
+function openWalletCredit() {
+  walletCreditForm.value = { amount: 0, day: today, note: '' }
+  showWalletCreditModal.value = true
+}
+
+function openWalletDebit() {
+  walletDebitForm.value = { amount: sub.value?.price || 0, day: today, note: '' }
+  showWalletDebitModal.value = true
+}
+
+async function addWalletCredit() {
+  if (!walletCreditForm.value.amount) return
+  saving.value = true
+  try {
+    await api(`/admin/broadband/${subId.value}/credits`, { method: 'POST', data: walletCreditForm.value })
+    toast('تم تسجيل الدفعة')
+    showWalletCreditModal.value = false
+    load()
+  } catch(e) { fail(e) } finally { saving.value = false }
+}
+
+async function addWalletDebit() {
+  if (!walletDebitForm.value.amount) return
+  saving.value = true
+  try {
+    await api(`/admin/broadband/${subId.value}/charges`, { method: 'POST', data: walletDebitForm.value })
+    toast('تم الخصم')
+    showWalletDebitModal.value = false
+    load()
+  } catch(e) { fail(e) } finally { saving.value = false }
+}
+
+async function delWalletEntry(e) {
+  if (!confirm('حذف هذه الحركة؟')) return
+  try {
+    const url = e.type === 'credit'
+      ? `/admin/broadband-credits/${e.id}`
+      : `/admin/broadband-charges/${e.id}`
+    await api(url, { method: 'DELETE' })
+    load()
+  } catch(err) { fail(err) }
+}
+
 watch(subId, (id) => { if (id) { tab.value = 'info'; showPass.value = {bb:false,router:false,wifi:false}; load() } else { router.push({name:'abb'}) } }, { immediate: true })
 
 loadPackages()
@@ -762,4 +939,23 @@ loadPayAccounts()
 .field-hint    { font-size: 11px; color: var(--muted); margin-top: 3px; display: flex; align-items: center; gap: 4px }
 .link-btn      { background: none; border: none; padding: 0; color: var(--primary); cursor: pointer; font-size: 11px; text-decoration: underline }
 .badge.gray    { background: var(--surface); color: var(--muted); border: 1px solid var(--line) }
+.wallet-card   { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px }
+.wallet-kpis   { display:grid; grid-template-columns:repeat(4,1fr); gap:12px }
+@media (max-width:540px) { .wallet-kpis { grid-template-columns:repeat(2,1fr) } }
+.wallet-kpi    { display:flex; flex-direction:column; gap:4px }
+.wallet-kpi-lbl { font-size:11px; color:var(--muted); font-weight:600 }
+.wallet-kpi-val { font-size:18px; font-weight:700 }
+.wallet-limit  { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); font-size:13px; color:var(--muted) }
+.ledger-list   { border:1px solid var(--line); border-radius:12px; overflow:hidden }
+.ledger-head   { display:grid; grid-template-columns:90px 1fr 110px 110px 32px; gap:8px; padding:8px 12px; background:var(--surface); font-size:11px; font-weight:700; color:var(--muted); border-bottom:1px solid var(--line) }
+.ledger-row    { display:grid; grid-template-columns:90px 1fr 110px 110px 32px; gap:8px; padding:9px 12px; border-bottom:1px solid var(--line); align-items:center; font-size:13px }
+.ledger-row:last-child { border-bottom:none }
+.ledger-day    { font-size:12px; color:var(--muted) }
+.ledger-note   { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+.ledger-badge  { font-size:10px; border-radius:4px; padding:1px 5px; font-weight:700 }
+.badge-credit  { background:color-mix(in srgb,var(--ok) 15%,transparent); color:var(--ok) }
+.badge-debit   { background:color-mix(in srgb,var(--danger) 12%,transparent); color:var(--danger) }
+.txt-ok        { color:var(--ok) }
+.txt-warn      { color:#f59e0b }
+.txt-danger    { color:var(--danger) }
 </style>

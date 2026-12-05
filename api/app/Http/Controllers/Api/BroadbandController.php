@@ -151,12 +151,38 @@ class BroadbandController extends BaseApiController
                   ->select('s.*', 'nd.name as device_name')
                   ->where('s.id', $id)->first();
         if (!$sub) return response()->json(['error' => 'غير موجود.'], 404);
+
         $payments = DB::table('bb_payments as p')
             ->leftJoin('payment_accounts as pa', 'pa.id', '=', 'p.pay_account_id')
             ->select('p.*', 'pa.name as pay_account_name')
             ->where('p.subscriber_id', $id)
             ->orderByDesc('p.day')->get();
-        return response()->json(['subscriber' => $sub, 'payments' => $payments]);
+
+        $credits = DB::table('bb_credits')
+            ->where('subscriber_id', $id)
+            ->orderByDesc('day')->get();
+
+        $charges = DB::table('bb_charges')
+            ->where('subscriber_id', $id)
+            ->orderByDesc('day')->get();
+
+        $totalIn  = (float) $credits->sum('amount');
+        $totalOut = (float) $charges->sum('amount');
+        $balance  = (float)($sub->wallet_opening ?? 0) + $totalIn - $totalOut;
+
+        return response()->json([
+            'subscriber' => $sub,
+            'payments'   => $payments,
+            'credits'    => $credits,
+            'charges'    => $charges,
+            'wallet'     => [
+                'opening'      => (float)($sub->wallet_opening ?? 0),
+                'credit_limit' => (float)($sub->credit_limit   ?? 0),
+                'total_in'     => $totalIn,
+                'total_out'    => $totalOut,
+                'balance'      => $balance,
+            ],
+        ]);
     }
 
     public function store(Request $request)
@@ -208,6 +234,8 @@ class BroadbandController extends BaseApiController
         if ($request->has('active'))            $data['active']            = $request->active ? 1 : 0;
         if ($request->has('is_free'))           $data['is_free']           = $request->is_free ? 1 : 0;
         if ($request->has('network_device_id')) $data['network_device_id'] = $request->network_device_id ? (int)$request->network_device_id : null;
+        if ($request->has('wallet_opening'))    $data['wallet_opening']    = $this->num($request->wallet_opening);
+        if ($request->has('credit_limit'))      $data['credit_limit']      = max(0, $this->num($request->credit_limit));
         DB::table('bb_subscribers')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
     }
@@ -216,6 +244,8 @@ class BroadbandController extends BaseApiController
     {
         $this->requirePerm('broadband', 'delete');
         DB::table('bb_payments')->where('subscriber_id', $id)->delete();
+        DB::table('bb_credits')->where('subscriber_id', $id)->delete();
+        DB::table('bb_charges')->where('subscriber_id', $id)->delete();
         DB::table('bb_subscribers')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
@@ -446,6 +476,50 @@ class BroadbandController extends BaseApiController
     {
         $this->requirePerm('broadband', 'delete');
         DB::table('router_credentials')->where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    }
+
+    // Wallet credits (money received)
+    public function storeCredit(Request $request, int $id)
+    {
+        $this->requirePerm('broadband', 'add');
+        $request->validate(['amount' => 'required|numeric|min:0.01']);
+        $cid = DB::table('bb_credits')->insertGetId([
+            'subscriber_id' => $id,
+            'amount'        => $this->num($request->amount),
+            'day'           => $this->str($request->day ?? D::today()),
+            'note'          => $this->str($request->note ?? ''),
+            'created_at'    => D::now(),
+        ]);
+        return response()->json(['id' => $cid]);
+    }
+
+    public function destroyCredit(int $id)
+    {
+        $this->requirePerm('broadband', 'delete');
+        DB::table('bb_credits')->where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    }
+
+    // Wallet charges (subscription deductions)
+    public function storeCharge(Request $request, int $id)
+    {
+        $this->requirePerm('broadband', 'add');
+        $request->validate(['amount' => 'required|numeric|min:0.01']);
+        $cid = DB::table('bb_charges')->insertGetId([
+            'subscriber_id' => $id,
+            'amount'        => $this->num($request->amount),
+            'day'           => $this->str($request->day ?? D::today()),
+            'note'          => $this->str($request->note ?? ''),
+            'created_at'    => D::now(),
+        ]);
+        return response()->json(['id' => $cid]);
+    }
+
+    public function destroyCharge(int $id)
+    {
+        $this->requirePerm('broadband', 'delete');
+        DB::table('bb_charges')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
 }

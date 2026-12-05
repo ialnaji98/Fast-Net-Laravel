@@ -233,6 +233,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/broadband/{id}/balance',      [BroadbandController::class, 'adjustBalance']);
         Route::put('/broadband-payments/{id}',     [BroadbandController::class, 'updatePayment']);
         Route::delete('/broadband-payments/{id}',  [BroadbandController::class, 'destroyPayment']);
+        Route::post('/broadband/{id}/credits',     [BroadbandController::class, 'storeCredit']);
+        Route::delete('/broadband-credits/{id}',   [BroadbandController::class, 'destroyCredit']);
+        Route::post('/broadband/{id}/charges',     [BroadbandController::class, 'storeCharge']);
+        Route::delete('/broadband-charges/{id}',   [BroadbandController::class, 'destroyCharge']);
         Route::get('/router-credentials',          [BroadbandController::class, 'credentials']);
         Route::post('/router-credentials',         [BroadbandController::class, 'storeCredential']);
         Route::put('/router-credentials/{id}',     [BroadbandController::class, 'updateCredential']);
