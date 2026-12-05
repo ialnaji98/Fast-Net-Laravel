@@ -341,11 +341,13 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 const MAX_QTY = 5
 
 const THEMES = {
-  purple:  { primary: '#921e8e', primaryDark: '#6e1a7a', navGrad: 'linear-gradient(100deg,#1a0820 60%,#921e8e)',  tint: '#fdf0ff', colors: ['#921e8e','#c33b9a','#3b82f6','#fd8002','#8b5cf6','#06b6d4'] },
-  blue:    { primary: '#1565c0', primaryDark: '#0d47a1', navGrad: 'linear-gradient(100deg,#071428 60%,#1565c0)',  tint: '#eff6ff', colors: ['#1565c0','#0891b2','#7c3aed','#059669','#d97706','#db2777'] },
-  emerald: { primary: '#047857', primaryDark: '#065f46', navGrad: 'linear-gradient(100deg,#022c1e 60%,#047857)',  tint: '#ecfdf5', colors: ['#047857','#0891b2','#1565c0','#7c3aed','#d97706','#db2777'] },
-  crimson: { primary: '#b91c1c', primaryDark: '#991b1b', navGrad: 'linear-gradient(100deg,#1a0505 60%,#b91c1c)',  tint: '#fff1f2', colors: ['#b91c1c','#c2410c','#d97706','#7c3aed','#1565c0','#047857'] },
-  gold:    { primary: '#b45309', primaryDark: '#92400e', navGrad: 'linear-gradient(100deg,#1a0f00 60%,#b45309)',  tint: '#fffbeb', colors: ['#b45309','#d97706','#059669','#1565c0','#7c3aed','#db2777'] },
+  purple:    { primary: '#921e8e', primaryDark: '#6e1a7a', navGrad: 'linear-gradient(100deg,#1a0820 60%,#921e8e)',  tint: '#fdf0ff', colors: ['#921e8e','#c33b9a','#3b82f6','#fd8002','#8b5cf6','#06b6d4'] },
+  fastBlue:  { primary: '#0d9fd8', primaryDark: '#0882b3', navGrad: 'linear-gradient(100deg,#061520 60%,#0d9fd8)',  tint: '#f0f9ff', colors: ['#0d9fd8','#4db87e','#1565c0','#8b5cf6','#f59e0b','#ef4444'] },
+  fastGreen: { primary: '#4db87e', primaryDark: '#3a9466', navGrad: 'linear-gradient(100deg,#071a0f 60%,#4db87e)',  tint: '#f0fff4', colors: ['#4db87e','#0d9fd8','#1565c0','#8b5cf6','#f59e0b','#ef4444'] },
+  blue:      { primary: '#1565c0', primaryDark: '#0d47a1', navGrad: 'linear-gradient(100deg,#071428 60%,#1565c0)',  tint: '#eff6ff', colors: ['#1565c0','#0891b2','#7c3aed','#059669','#d97706','#db2777'] },
+  emerald:   { primary: '#047857', primaryDark: '#065f46', navGrad: 'linear-gradient(100deg,#022c1e 60%,#047857)',  tint: '#ecfdf5', colors: ['#047857','#0891b2','#1565c0','#7c3aed','#d97706','#db2777'] },
+  crimson:   { primary: '#b91c1c', primaryDark: '#991b1b', navGrad: 'linear-gradient(100deg,#1a0505 60%,#b91c1c)',  tint: '#fff1f2', colors: ['#b91c1c','#c2410c','#d97706','#7c3aed','#1565c0','#047857'] },
+  gold:      { primary: '#b45309', primaryDark: '#92400e', navGrad: 'linear-gradient(100deg,#1a0f00 60%,#b45309)',  tint: '#fffbeb', colors: ['#b45309','#d97706','#059669','#1565c0','#7c3aed','#db2777'] },
 }
 
 const BASE = (import.meta.env.VITE_API_URL || '') + '/api'

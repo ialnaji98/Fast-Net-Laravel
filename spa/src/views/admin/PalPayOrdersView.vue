@@ -176,11 +176,13 @@ import { fail, toast } from '../../composables/toast'
 const { api } = useApi()
 
 const THEMES = {
-  purple:  { label: 'بنفسجي',  navGrad: 'linear-gradient(100deg,#1a0820 60%,#921e8e)' },
-  blue:    { label: 'أزرق',    navGrad: 'linear-gradient(100deg,#071428 60%,#1565c0)' },
-  emerald: { label: 'أخضر',    navGrad: 'linear-gradient(100deg,#022c1e 60%,#047857)' },
-  crimson: { label: 'قرمزي',   navGrad: 'linear-gradient(100deg,#1a0505 60%,#b91c1c)' },
-  gold:    { label: 'ذهبي',    navGrad: 'linear-gradient(100deg,#1a0f00 60%,#b45309)' },
+  purple:    { label: 'بنفسجي',          navGrad: 'linear-gradient(100deg,#1a0820 60%,#921e8e)' },
+  fastBlue:  { label: 'فاست نت — أزرق', navGrad: 'linear-gradient(100deg,#061520 60%,#0d9fd8)' },
+  fastGreen: { label: 'فاست نت — أخضر', navGrad: 'linear-gradient(100deg,#071a0f 60%,#4db87e)' },
+  blue:      { label: 'أزرق داكن',       navGrad: 'linear-gradient(100deg,#071428 60%,#1565c0)' },
+  emerald:   { label: 'زمردي',           navGrad: 'linear-gradient(100deg,#022c1e 60%,#047857)' },
+  crimson:   { label: 'قرمزي',           navGrad: 'linear-gradient(100deg,#1a0505 60%,#b91c1c)' },
+  gold:      { label: 'ذهبي',            navGrad: 'linear-gradient(100deg,#1a0f00 60%,#b45309)' },
 }
 
 const selectedTheme = ref('purple')
