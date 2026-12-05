@@ -56,6 +56,7 @@ class StoreController extends BaseApiController
             ->whereIn('ic.batch_id', $batchIds)
             ->where('ic.status', 'available')
             ->where('cc.active', 1)
+            ->where('cc.palpay_enabled', 1)
             ->selectRaw('cc.id, cc.name, COALESCE(cc.store_price, cc.price) as store_price, cc.speed, count(*) as qty')
             ->groupBy('cc.id', 'cc.name', 'cc.store_price', 'cc.price', 'cc.speed')
             ->orderBy('cc.name')
@@ -566,6 +567,56 @@ class StoreController extends BaseApiController
         ]));
 
         return response()->json(['rows' => $rows, 'total' => $total, 'stats' => $stats]);
+    }
+
+    // GET /admin/palpay-catalog  — stock + enabled status
+    public function palPayAdminCatalog()
+    {
+        $this->requireAdmin();
+
+        $batchIds = DB::table('card_batches')->where('destination', 'palpay_store')->pluck('id');
+
+        // All categories that ever had palpay_store cards
+        $cats = DB::table('card_categories as cc')
+            ->where('cc.active', 1)
+            ->orderBy('cc.name')
+            ->get(['cc.id', 'cc.name', 'cc.speed', 'cc.price', 'cc.store_price', 'cc.palpay_enabled']);
+
+        $stocks = $batchIds->isNotEmpty()
+            ? DB::table('isp_cards')
+                ->whereIn('batch_id', $batchIds)
+                ->where('status', 'available')
+                ->selectRaw('category_id, count(*) as qty')
+                ->groupBy('category_id')
+                ->pluck('qty', 'category_id')
+            : collect();
+
+        $LOW_STOCK = 5;
+
+        $result = $cats
+            ->filter(fn($c) => isset($stocks[$c->id]))   // only categories with palpay stock
+            ->map(fn($c) => [
+                'id'             => $c->id,
+                'name'           => $c->name,
+                'speed'          => $c->speed,
+                'store_price'    => $c->store_price !== null ? (float) $c->store_price : (float) $c->price,
+                'palpay_enabled' => (bool) ($c->palpay_enabled ?? true),
+                'stock'          => (int) ($stocks[$c->id] ?? 0),
+                'low_stock'      => ($stocks[$c->id] ?? 0) <= $LOW_STOCK,
+            ])->values();
+
+        return response()->json(['items' => $result]);
+    }
+
+    // PATCH /admin/palpay-catalog/{id}/toggle
+    public function palPayToggleCategory(int $id)
+    {
+        $this->requireAdmin();
+        $cat = DB::table('card_categories')->where('id', $id)->first(['id', 'palpay_enabled']);
+        if (!$cat) return response()->json(['error' => 'not found'], 404);
+        $new = $cat->palpay_enabled ? 0 : 1;
+        DB::table('card_categories')->where('id', $id)->update(['palpay_enabled' => $new]);
+        return response()->json(['palpay_enabled' => (bool) $new]);
     }
 
     private function sendOtp(string $mobile, string $otp): void

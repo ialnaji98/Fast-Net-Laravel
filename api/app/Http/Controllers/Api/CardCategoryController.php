@@ -40,10 +40,11 @@ class CardCategoryController extends BaseApiController
         if ($request->has('sheet_size'))    $data['sheet_size']    = max(1, (int) $request->sheet_size);
         if ($request->has('speed'))         $data['speed']         = $this->str($request->speed ?? '') ?: null;
         if ($request->has('active'))        $data['active']        = $request->active ? 1 : 0;
-        if ($request->has('store_enabled')) $data['store_enabled'] = $request->store_enabled ? 1 : 0;
-        if ($request->has('store_price'))   $data['store_price']   = $request->store_price !== null
-                                                                        ? $this->num($request->store_price)
-                                                                        : null;
+        if ($request->has('store_enabled'))   $data['store_enabled']   = $request->store_enabled ? 1 : 0;
+        if ($request->has('store_price'))    $data['store_price']    = $request->store_price !== null
+                                                                         ? $this->num($request->store_price)
+                                                                         : null;
+        if ($request->has('palpay_enabled')) $data['palpay_enabled'] = $request->palpay_enabled ? 1 : 0;
         DB::table('card_categories')->where('id', $id)->update($data);
         return response()->json(['ok' => true]);
     }

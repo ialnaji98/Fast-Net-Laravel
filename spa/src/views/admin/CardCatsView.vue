@@ -31,6 +31,13 @@
               عرض هذا النوع في المتجر العام
             </label>
             <label>سعر البيع في المتجر (₪)<input v-model.number="form.store_price" type="number" min="0" step="0.01" placeholder="اتركه فارغاً لإخفائه" /></label>
+            <div class="span2" style="border-top:1px solid var(--line);padding-top:14px;margin-top:4px">
+              <b style="font-size:13px;color:var(--muted)">إعدادات متجر PalPay</b>
+            </div>
+            <label class="span2" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" v-model="form.palpay_enabled" style="width:auto" />
+              عرض هذا النوع في متجر PalPay
+            </label>
           </div>
         </div>
         <footer><button class="btn primary" @click="save" :disabled="saving">{{ saving?'جاري…':'حفظ' }}</button></footer>
@@ -47,13 +54,14 @@ import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi(); const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const showAdd = ref(false); const editing = ref(null)
-const emptyForm = () => ({ name:'', price:0, speed:'', store_enabled:false, store_price:null })
+const emptyForm = () => ({ name:'', price:0, speed:'', store_enabled:false, store_price:null, palpay_enabled:true })
 const form = ref(emptyForm())
 
 function startEdit(c) {
   editing.value = c
   form.value = { name: c.name, price: c.price, speed: c.speed ?? '',
-    store_enabled: !!c.store_enabled, store_price: c.store_price ?? null }
+    store_enabled: !!c.store_enabled, store_price: c.store_price ?? null,
+    palpay_enabled: c.palpay_enabled !== 0 }
 }
 function cancel() { showAdd.value=false; editing.value=null; form.value=emptyForm() }
 

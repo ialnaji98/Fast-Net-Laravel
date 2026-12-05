@@ -316,6 +316,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Store orders (admin)
         Route::get('/store-orders',       [StoreController::class, 'adminOrders']);
-        Route::get('/palpay-orders',      [StoreController::class, 'palPayAdminOrders']);
+        Route::get('/palpay-orders',                  [StoreController::class, 'palPayAdminOrders']);
+        Route::get('/palpay-catalog',                 [StoreController::class, 'palPayAdminCatalog']);
+        Route::patch('/palpay-catalog/{id}/toggle',   [StoreController::class, 'palPayToggleCategory']);
     });
 });
