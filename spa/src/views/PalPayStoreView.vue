@@ -13,7 +13,7 @@
           <div>
             <div class="pp-logo-title">متجر شبكة فاست نت</div>
             <div class="pp-logo-sub" v-if="step === 'catalog'">شراء بطاقات الانترنت بسرعة و أمان</div>
-            <div class="pp-logo-sub" v-else>تأكيد الدفع عبر Jawwal Pay</div>
+            <div class="pp-logo-sub" v-else>تأكيد الدفع عبر PalPay</div>
           </div>
         </div>
       </div>
@@ -104,7 +104,7 @@
             </template>
 
             <div class="mobile-field">
-              <label class="mobile-label">أدخل رقم محفظة جوال بي</label>
+              <label class="mobile-label">أدخل رقم محفظة بال باي</label>
               <input
                 v-model="mobile"
                 class="mobile-input"
