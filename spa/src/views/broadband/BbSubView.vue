@@ -384,19 +384,7 @@
             <label>نهاية الفترة
               <input v-model="editPayForm.period_end" type="date" :min="editPayForm.period_start" />
             </label>
-            <label>طريقة الدفع
-              <select v-model="editPayForm.paySelector">
-                <option value="cash">نقداً</option>
-                <option v-for="a in payAccounts" :key="a.id" :value="a.id">
-                  {{ a.name }}{{ a.bank ? ' - ' + a.bank : '' }}
-                </option>
-              </select>
-            </label>
             <label>تاريخ الدفعة<input v-model="editPayForm.day" type="date" /></label>
-            <template v-if="editPayForm.paySelector !== 'cash'">
-              <label>اسم المحوِّل<input v-model="editPayForm.sender_name" /></label>
-              <label>الرقم المرجعي<input v-model="editPayForm.reference_no" dir="ltr" /></label>
-            </template>
             <label class="span2">ملاحظة<input v-model="editPayForm.note" /></label>
             <label class="span2 receipt-label">
               إشعار الدفع
@@ -810,7 +798,6 @@ function openEditPay(p) {
     reference_no:   p.reference_no || '',
     receipt_path:   p.receipt_path || null,
     remove_receipt: false,
-    paySelector:    p.pay_account_id ? p.pay_account_id : 'cash',
   }
   showEditPayModal.value = true
 }
@@ -823,21 +810,16 @@ async function saveEditPay() {
     const sel  = f.paySelector
     let   data
 
-    const isCash  = sel === 'cash'
     if (editPayFile.value) {
       // PHP ignores multipart body on PUT — use POST + _method spoofing
       data = new FormData()
-      data.append('_method',        'PUT')
-      data.append('amount',         f.amount)
-      data.append('period_start',   f.period_start || '')
-      data.append('period_end',     f.period_end || '')
-      data.append('day',            f.day)
-      data.append('note',           f.note || '')
-      data.append('method',         isCash ? 'cash' : 'transfer')
-      data.append('pay_account_id', isCash ? '' : sel)
-      data.append('sender_name',    isCash ? '' : (f.sender_name || ''))
-      data.append('reference_no',   isCash ? '' : (f.reference_no || ''))
-      data.append('receipt',        editPayFile.value)
+      data.append('_method',      'PUT')
+      data.append('amount',       f.amount)
+      data.append('period_start', f.period_start || '')
+      data.append('period_end',   f.period_end || '')
+      data.append('day',          f.day)
+      data.append('note',         f.note || '')
+      data.append('receipt',      editPayFile.value)
       await api(`/admin/broadband-payments/${editPayId.value}`, { method: 'POST', data })
     } else {
       data = {
@@ -846,10 +828,6 @@ async function saveEditPay() {
         period_end:     f.period_end || '',
         day:            f.day,
         note:           f.note,
-        method:         isCash ? 'cash' : 'transfer',
-        pay_account_id: isCash ? null : sel,
-        sender_name:    isCash ? '' : (f.sender_name || ''),
-        reference_no:   isCash ? '' : (f.reference_no || ''),
         remove_receipt: f.remove_receipt ? 1 : 0,
       }
       await api(`/admin/broadband-payments/${editPayId.value}`, { method: 'PUT', data })
