@@ -3,14 +3,8 @@
     <!-- Sidebar -->
     <aside class="side">
       <div class="brand">
-        <svg width="36" height="36" viewBox="0 0 48 48" style="flex:none">
-          <circle cx="24" cy="24" r="22" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="2"/>
-          <text x="24" y="31" text-anchor="middle" font-size="22" font-weight="700" fill="var(--primary)">ف</text>
-        </svg>
-        <div>
-          <b>{{ settings.networkName }}</b>
-          <small>{{ auth.isAdmin ? 'لوحة الإدارة' : 'بوابة الموظف' }}</small>
-        </div>
+        <img src="../assets/logo.png" alt="Fast Net" class="brand-logo" />
+        <small class="brand-role">{{ auth.isAdmin ? 'لوحة الإدارة' : 'بوابة الموظف' }}</small>
       </div>
       <nav>
         <!-- Search -->

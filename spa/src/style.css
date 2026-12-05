@@ -109,9 +109,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 .auth-top { position: absolute; top: 14px; inset-inline-end: 14px; }
 .auth-brand { display: grid; justify-items: center; gap: 4px; text-align: center; }
 .auth-brand small { color: var(--muted); font-weight: 600; }
-.brand { display: flex; align-items: center; gap: 10px; color: var(--primary); }
+.brand { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--primary); }
 .brand b { display: block; color: var(--ink); font-size: 16px; }
 .brand small { display: block; color: var(--muted); }
+.brand-logo { width: 120px; height: auto; display: block; }
+.brand-role { font-size: 11px; color: var(--muted); font-weight: 600; }
 
 /* ---------- shell ---------- */
 body { background: radial-gradient(1200px 380px at 100% -80px, color-mix(in srgb, var(--primary) 9%, transparent), transparent 70%), var(--bg); background-attachment: fixed; }
@@ -120,7 +122,7 @@ body { background: radial-gradient(1200px 380px at 100% -80px, color-mix(in srgb
 .shell.emp .view { max-width: 780px; }
 .side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 12px; padding: 22px 14px; border-inline-start: 1px solid var(--line); background: var(--surface); overflow: hidden; }
 .side > .brand, .side > .side-theme, .side > .side-me { flex: none; }
-.side .brand { padding: 0 8px 14px; border-bottom: 1px solid var(--line); }
+.side .brand { padding: 0 8px 14px; border-bottom: 1px solid var(--line); align-items: center; }
 .side .brand b { font-size: 15px; }
 .side nav { flex: 1 1 auto; min-height: 0; display: grid; gap: 3px; align-content: start; overflow-y: auto; overscroll-behavior: contain;
   margin-inline: -14px; padding: 2px 14px 10px; scrollbar-width: thin; scrollbar-color: transparent transparent; scrollbar-gutter: stable; }

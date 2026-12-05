@@ -1,0 +1,1 @@
+var e=`/assets/logo-BHx5se0O.png`;export{e as t};

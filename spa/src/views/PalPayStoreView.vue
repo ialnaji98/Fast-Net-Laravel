@@ -5,15 +5,10 @@
     <header class="pp-nav">
       <div class="pp-nav-inner">
         <div class="pp-logo">
-          <div class="pp-logo-ic">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
-          </div>
-          <div>
-            <div class="pp-logo-title">فاست نت</div>
-            <div class="pp-logo-sub" v-if="step === 'catalog'">متجر بطاقات الإنترنت | الدفع عبر PalPay</div>
-            <div class="pp-logo-sub" v-else-if="step === 'lookup'">البحث عن بطاقاتي</div>
-            <div class="pp-logo-sub" v-else>تأكيد الدفع عبر PalPay</div>
-          </div>
+          <img src="../assets/logo.png" alt="Fast Net" class="pp-logo-img" />
+          <div class="pp-logo-sub" v-if="step === 'catalog'">متجر بطاقات الإنترنت | الدفع عبر PalPay</div>
+          <div class="pp-logo-sub" v-else-if="step === 'lookup'">البحث عن بطاقاتي</div>
+          <div class="pp-logo-sub" v-else>تأكيد الدفع عبر PalPay</div>
         </div>
       </div>
     </header>
@@ -584,11 +579,10 @@ onUnmounted(() => clearInterval(countdownTimer))
 
 /* ── Nav ── */
 .pp-nav { background: var(--pp-nav-grad); border-bottom: none; padding: 0 20px }
-.pp-nav-inner { max-width: 1100px; margin: 0 auto; padding: 14px 0; display: flex; align-items: center; justify-content: space-between }
-.pp-logo { display: flex; align-items: center; gap: 12px }
-.pp-logo-ic { width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,.15); display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
-.pp-logo-title { font-size: 18px; font-weight: 700; color: #fff; letter-spacing: .3px }
-.pp-logo-sub { font-size: 12px; color: rgba(255,255,255,.60); margin-top: 1px }
+.pp-nav-inner { max-width: 1100px; margin: 0 auto; padding: 10px 0; display: flex; align-items: center; justify-content: space-between }
+.pp-logo { display: flex; align-items: center; gap: 14px }
+.pp-logo-img { height: 54px; width: auto; display: block; background: #fff; border-radius: 10px; padding: 4px 8px; box-shadow: 0 2px 8px rgba(0,0,0,.18) }
+.pp-logo-sub { font-size: 12px; color: rgba(255,255,255,.75); font-weight: 500 }
 
 /* ── Body ── */
 .pp-body { flex: 1; max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px 16px 40px }
