@@ -5,17 +5,10 @@
     <header class="pp-nav">
       <div class="pp-nav-inner">
         <div class="pp-logo">
-          <div class="pp-logo-ic">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-            </svg>
-          </div>
-          <div>
-            <div class="pp-logo-title">متجر شبكة فاست نت</div>
-            <div class="pp-logo-sub" v-if="step === 'catalog'">شراء بطاقات الانترنت بسرعة و أمان</div>
-            <div class="pp-logo-sub" v-else-if="step === 'lookup'">البحث عن بطاقاتي</div>
-            <div class="pp-logo-sub" v-else>تأكيد الدفع عبر PalPay</div>
-          </div>
+          <span class="pp-logo-svg" v-html="PALPAY_SVG" />
+          <div class="pp-logo-sub" v-if="step === 'catalog'">شراء بطاقات الانترنت بسرعة و أمان</div>
+          <div class="pp-logo-sub" v-else-if="step === 'lookup'">البحث عن بطاقاتي</div>
+          <div class="pp-logo-sub" v-else>تأكيد الدفع عبر PalPay</div>
         </div>
       </div>
     </header>
@@ -212,7 +205,7 @@
     <div v-else-if="step === 'success'" class="pp-body success-body">
       <div class="success-card">
         <div class="success-ic">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="20 6 9 17 4 12"/></svg>
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#921e8e" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="20 6 9 17 4 12"/></svg>
         </div>
         <div class="success-title">تم الشراء بنجاح!</div>
         <div class="success-sub">إجمالي الطلب: {{ fMoney(order.total) }}</div>
@@ -336,7 +329,9 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 
 const MAX_QTY = 5
-const COLORS  = ['#3b82f6', '#8b5cf6', '#22c55e', '#f97316', '#ef4444', '#06b6d4']
+const COLORS  = ['#921e8e', '#c33b9a', '#3b82f6', '#fd8002', '#8b5cf6', '#06b6d4']
+
+const PALPAY_SVG = `<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 234.4 39.2" width="150" height="25"><g><g><g><path fill="#fff" d="M62.6,19.1c-.2-2.8-2.4-5.3-5.1-6-.8-.2-1.6-.2-2.3-.3-.5,0-.9,0-1.3-.1-2-.3-3.8-2-4.3-4,0-.4-.1-.8-.2-1.2,0-.7-.2-1.3-.4-2-.9-2.7-3.6-4.7-6.5-4.7s-.6,0-.8,0c-3.1.4-5.7,3.2-5.9,6.4-.1,2.8,1.7,5.5,4.2,6.5-1.3.8-2.3,1.9-2.8,3.2-.8-1.6-2.2-2.8-3.8-3.4-.6-.2-1.1-.3-1.6-.4h-.6c-.4-.2-.9-.2-1.2-.3-2-.5-3.6-2.3-3.9-4.3,0-.4,0-.8-.1-1.3,0-.7,0-1.4-.3-2.2-.7-2.9-3.5-5.1-6.5-5.1-2.9,0-5.7,2.1-6.5,4.9-.2.8-.3,1.5-.3,2.3,0,.5,0,.9-.1,1.3-.4,2-2.1,3.8-4.1,4.2-.4,0-.8.1-1.2.2-.7,0-1.4.2-2.1.4C1.8,14.2-.3,17.4,0,20.5c.4,3.1,3.1,5.8,6.3,6,.1,0,.3,0,.4,0,2.7,0,5.2-1.7,6.3-4.2.8,1.6,2.1,2.9,3.7,3.4.6.2,1.2.3,1.6.4h.6c.4.2.9.2,1.3.3,2,.5,3.6,2.3,3.9,4.3,0,.4,0,.8.1,1.2,0,.7,0,1.4.3,2.2.5,1.8,1.7,3.5,3.4,4.3.9.5,2,.7,3,.7,2.7,0,5.2-1.6,6.3-3.9.4.6.8,1.2,1.3,1.7,1.2,1.1,2.8,1.7,4.4,1.7,2.9,0,5.5-1.8,6.4-4.4.2-.6.3-1.3.4-1.8v-.5c.1-.5.2-.9.3-1.3.4-1.8,1.9-3.4,3.8-3.9.5-.1,1.1-.2,1.7-.3,1-.1,2-.2,3-.7,2.6-1.1,4.3-3.9,4.1-6.7Z"/><g><path fill="#fff" d="M70.3,5.1h12.7c2.1,0,4.9,0,7.2,1.5,2.3,1.5,3.9,4,3.9,7.8s-3.1,7.2-4.2,7.8c-2.1,1.2-5.5,1.2-6.9,1.2h-5v10.4h-7.7V5.1ZM77.9,18h3.4c1.9,0,4.9,0,4.9-3.9s-2.7-3.7-4.9-3.7h-3.4v7.6Z"/><path fill="#fff" d="M103.1,5.1h9.3l10.9,28.7h-8.6l-1.9-5.8h-11l-1.9,5.8h-7.6l10.9-28.7ZM111,22.7l-3.6-12h-.1l-3.8,12h7.5Z"/><path fill="#fff" d="M125.5,5.1h7.8v23h12.4v5.6h-20.1V5.1Z"/><path fill="#fff" d="M148.1,5.1h12.7c2.1,0,4.9,0,7.2,1.5,2.3,1.5,3.9,4,3.9,7.8s-3.1,7.2-4.1,7.8c-2.1,1.2-5.5,1.2-7,1.2h-5v10.4h-7.7V5.1ZM155.7,18h3.4c1.9,0,4.9,0,4.9-3.9s-2.7-3.7-4.9-3.7h-3.4v7.6Z"/><path fill="#fff" d="M180.9,5.1h9.3l10.9,28.7h-8.6l-1.9-5.8h-11l-1.9,5.8h-7.6l10.9-28.7ZM188.8,22.7l-3.5-12h-.1l-3.8,12h7.5Z"/><path fill="#fff" d="M206,5.1l6,12,6.2-12h7.9l-10.8,18.5v10.1h-7.7v-10.5l-10.5-18.2h8.9Z"/><path fill="#fff" d="M234.4,9.2c0,2.2-1.7,4-3.9,4s-3.9-1.8-3.9-4,1.8-4.1,3.9-4.1,3.9,1.8,3.9,4.1ZM227.3,9.2c0,1.8,1.4,3.3,3.2,3.3s3.2-1.5,3.2-3.3-1.5-3.4-3.2-3.4-3.2,1.5-3.2,3.4ZM228.7,6.9h2c.7,0,1.6,0,1.6,1.2s-.2,1-1,1.1h0c.8,0,.9.5.9.9.1,1,.1,1,.2,1.3h-1.3c0-.3-.1-.6-.1-1,0-.5,0-.7-.6-.7h-.5v1.8h-1.2v-4.5ZM229.9,8.8h.5c.4,0,.8,0,.8-.6s-.5-.6-.8-.6h-.5v1.1Z"/></g><g><path fill="#921e8e" d="M31.6,14.7c-.7-.1-1.3-.2-2-.4-2.6-.7-4.6-2.9-5.1-5.6-.2-1.1,0-2.2-.4-3.3-.5-2.2-2.7-3.9-4.9-3.9s-4.4,1.6-5,3.8c-.3,1.1-.2,2.3-.5,3.5-.5,2.6-2.7,4.9-5.3,5.5-1.1.2-2.2.2-3.3.5-2.3.7-3.9,3.2-3.6,5.5s2.4,4.4,4.8,4.5c2.4.2,4.8-1.6,5.3-3.9.3-1.1.2-2.2.4-3.2.5-3.2,3.6-5.8,6.9-5.8s6.3,2.7,6.8,5.9c.2,1.1,0,2.2.3,3.3.3,1.4,1.3,2.6,2.6,3.3,3.4,1.7,7.6-.9,7.6-4.7,0-2.1-1.5-4.1-3.4-4.8-.4-.1-.9-.2-1.3-.3Z"/><path fill="#c33b9a" d="M18.6,24.6c.7.1,1.4.2,2,.4,2.6.7,4.6,3,5,5.6.2,1.1,0,2.2.4,3.3.4,1.4,1.3,2.6,2.6,3.3,2.6,1.4,6.2,0,7.2-2.8.4-1.1.3-2.3.4-3.5.4-2.8,2.7-5.2,5.4-5.8,1.1-.2,2.2-.2,3.2-.5,2.3-.7,3.9-3.1,3.6-5.5-.3-2.4-2.4-4.4-4.8-4.6s-4.8,1.6-5.3,3.9c-.3,1.1-.2,2.2-.4,3.3-.5,3.2-3.6,5.8-6.9,5.8-3.3,0-6.3-2.7-6.8-5.9-.2-1.1,0-2.2-.3-3.2-.5-2.3-2.8-4.1-5.2-4s-4.5,2-4.9,4.4,1.1,4.8,3.3,5.6c.4.2.9.3,1.3.3Z"/><path fill="#fd8002" d="M48.2,32.2c0-.7.2-1.3.3-2,.6-2.4,2.5-4.4,4.9-5,1.5-.4,3.1-.3,4.5-.9,2-.8,3.3-3,3.1-5.1s-1.8-4-3.9-4.6c-1.1-.3-2.4-.2-3.5-.4-2.6-.4-4.9-2.6-5.5-5.2-.2-1-.2-2.1-.6-3.1-.7-2.3-3.2-3.9-5.6-3.5-2.4.3-4.4,2.5-4.5,4.9-.1,2.4,1.7,4.7,4,5.3,1.1.2,2.2.1,3.3.3,3.3.5,5.9,3.5,6,6.8,0,3.3-2.6,6.4-5.8,6.9-1,.2-2.1.1-3.1.4-1.8.4-3.3,2-3.8,3.8s.2,3.9,1.6,5.1c2.6,2.3,7.1,1.3,8.3-2.1.2-.5.3-1,.3-1.5Z"/></g></g></g></g></svg>`
 
 const BASE = (import.meta.env.VITE_API_URL || '') + '/api'
 
@@ -559,20 +554,19 @@ onUnmounted(() => clearInterval(countdownTimer))
 .pp-wrap { min-height: 100vh; background: #f1f5f9; font-family: 'IBM Plex Sans Arabic', sans-serif; direction: rtl; display: flex; flex-direction: column }
 
 /* ── Nav ── */
-.pp-nav { background: #fff; border-bottom: 1px solid #e2e8f0; padding: 0 20px }
+.pp-nav { background: linear-gradient(100deg, #1a0820 60%, #921e8e); border-bottom: none; padding: 0 20px }
 .pp-nav-inner { max-width: 1100px; margin: 0 auto; padding: 14px 0; display: flex; align-items: center; justify-content: space-between }
 .pp-logo { display: flex; align-items: center; gap: 12px }
-.pp-logo-ic { width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(135deg, #22c55e, #16a34a); display: flex; align-items: center; justify-content: center }
-.pp-logo-title { font-size: 17px; font-weight: 700; color: #0f172a }
-.pp-logo-sub { font-size: 12px; color: #64748b; margin-top: 1px }
+.pp-logo-svg { display: flex; align-items: center }
+.pp-logo-sub { font-size: 12px; color: rgba(255,255,255,.65); margin-top: 1px }
 
 /* ── Body ── */
 .pp-body { flex: 1; max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px 16px 40px }
 .pp-loading, .pp-empty { text-align: center; color: #94a3b8; padding: 60px 0 }
 
 /* ── Lookup button ── */
-.lookup-btn { display: inline-flex; align-items: center; gap: 7px; background: #22c55e; color: #fff; border: none; border-radius: 10px; padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 18px; transition: background .15s }
-.lookup-btn:hover { background: #16a34a }
+.lookup-btn { display: inline-flex; align-items: center; gap: 7px; background: #921e8e; color: #fff; border: none; border-radius: 10px; padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 18px; transition: background .15s }
+.lookup-btn:hover { background: #6e1a7a }
 
 /* ── Layout ── */
 .pp-layout { display: grid; grid-template-columns: 1fr 320px; gap: 20px; align-items: start }
@@ -593,10 +587,10 @@ onUnmounted(() => clearInterval(countdownTimer))
 .cat-foot { padding: 10px 14px 14px; display: flex; align-items: center; gap: 8px }
 .cat-add-btn {
   width: 36px; height: 36px; border-radius: 10px; border: none;
-  background: #22c55e; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  background: #921e8e; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;
   flex-shrink: 0; transition: background .15s;
 }
-.cat-add-btn:hover:not(:disabled) { background: #16a34a }
+.cat-add-btn:hover:not(:disabled) { background: #6e1a7a }
 .cat-add-btn:disabled { opacity: .35; cursor: default }
 .cat-controls { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: center }
 .ctrl-btn {
@@ -604,7 +598,7 @@ onUnmounted(() => clearInterval(countdownTimer))
   background: #f8fafc; cursor: pointer; font-size: 15px; color: #374151;
   display: flex; align-items: center; justify-content: center; line-height: 1; transition: all .12s;
 }
-.ctrl-btn.plus { border-color: #22c55e; color: #22c55e }
+.ctrl-btn.plus { border-color: #921e8e; color: #921e8e }
 .ctrl-btn:disabled { opacity: .3; cursor: default }
 .ctrl-qty { font-size: 15px; font-weight: 700; color: #0f172a; min-width: 20px; text-align: center }
 
@@ -631,18 +625,18 @@ onUnmounted(() => clearInterval(countdownTimer))
 .mobile-field { margin-bottom: 10px }
 .mobile-label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 6px }
 .mobile-input { width: 100%; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; font-size: 14px; color: #0f172a; background: #f8fafc; outline: none; box-sizing: border-box; transition: border-color .15s; text-align: left }
-.mobile-input:focus { border-color: #22c55e }
+.mobile-input:focus { border-color: #921e8e }
 .mobile-input::placeholder { color: #cbd5e1 }
 
 .order-err { font-size: 12px; color: #ef4444; text-align: center; margin-bottom: 8px; background: #fef2f2; padding: 8px; border-radius: 8px }
 
 .send-btn {
   width: 100%; padding: 11px; border: none; border-radius: 11px;
-  background: #22c55e; color: #fff; font-size: 14px; font-weight: 700;
+  background: #921e8e; color: #fff; font-size: 14px; font-weight: 700;
   cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px;
   transition: background .15s;
 }
-.send-btn:hover:not(:disabled) { background: #16a34a }
+.send-btn:hover:not(:disabled) { background: #6e1a7a }
 .send-btn:disabled { opacity: .45; cursor: default }
 
 /* ── OTP Step ── */
@@ -664,11 +658,11 @@ onUnmounted(() => clearInterval(countdownTimer))
 .otp-meta-label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #64748b }
 .otp-meta-val { font-size: 13px; font-weight: 700; color: #0f172a }
 .otp-meta-val.ref { font-size: 11px; color: #3b82f6 }
-.otp-meta-val.price { color: #22c55e; font-size: 15px }
+.otp-meta-val.price { color: #921e8e; font-size: 15px }
 .otp-meta-val.timer { color: #0f172a; font-size: 15px }
 .otp-meta-val.timer.urgent { color: #ef4444 }
 
-.otp-sent-msg { font-size: 13px; color: #64748b; text-align: center; background: #f0fdf4; border-radius: 10px; padding: 10px; margin-bottom: 20px }
+.otp-sent-msg { font-size: 13px; color: #64748b; text-align: center; background: #fdf0ff; border-radius: 10px; padding: 10px; margin-bottom: 20px }
 
 .otp-section { margin-bottom: 16px }
 .otp-label { font-size: 14px; font-weight: 700; color: #0f172a; text-align: center; margin-bottom: 14px }
@@ -678,18 +672,18 @@ onUnmounted(() => clearInterval(countdownTimer))
   font-size: 24px; font-weight: 700; text-align: center; color: #0f172a;
   background: #f8fafc; outline: none; transition: border-color .15s; caret-color: transparent;
 }
-.otp-box:focus { border-color: #22c55e; background: #f0fdf4 }
+.otp-box:focus { border-color: #921e8e; background: #fdf0ff }
 .otp-hint { font-size: 11px; color: #94a3b8; text-align: center }
 
 .otp-err { font-size: 13px; color: #ef4444; text-align: center; background: #fef2f2; padding: 10px; border-radius: 10px; margin-bottom: 12px }
 
 .confirm-btn {
   width: 100%; padding: 13px; border: none; border-radius: 12px;
-  background: #22c55e; color: #fff; font-size: 15px; font-weight: 700;
+  background: #921e8e; color: #fff; font-size: 15px; font-weight: 700;
   cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
   transition: background .15s; margin-bottom: 10px;
 }
-.confirm-btn:hover:not(:disabled) { background: #16a34a }
+.confirm-btn:hover:not(:disabled) { background: #6e1a7a }
 .confirm-btn:disabled { opacity: .45; cursor: default }
 
 .resend-link { display: block; width: 100%; text-align: center; background: none; border: none; color: #3b82f6; font-size: 13px; cursor: pointer; padding: 6px }
@@ -703,15 +697,15 @@ onUnmounted(() => clearInterval(countdownTimer))
 .success-sub { font-size: 14px; color: #64748b; text-align: center; margin-bottom: 20px }
 
 .card-group { margin-bottom: 16px }
-.card-group-title { font-size: 14px; font-weight: 700; color: #0f172a; padding: 8px 0; border-bottom: 2px solid #22c55e; margin-bottom: 8px }
+.card-group-title { font-size: 14px; font-weight: 700; color: #0f172a; padding: 8px 0; border-bottom: 2px solid #921e8e; margin-bottom: 8px }
 .card-row { display: flex; align-items: center; gap: 10px; background: #f8fafc; border-radius: 10px; padding: 10px 12px; margin-bottom: 6px }
-.card-row-num { width: 24px; height: 24px; border-radius: 50%; background: #22c55e; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
+.card-row-num { width: 24px; height: 24px; border-radius: 50%; background: #921e8e; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
 .card-creds { flex: 1 }
 .cred-label { display: block; font-size: 10px; color: #94a3b8 }
 .cred-val { font-size: 13px; font-weight: 700; color: #0f172a }
 
-.new-order-btn { width: 100%; padding: 12px; border: none; border-radius: 12px; background: #22c55e; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 16px; transition: background .15s }
-.new-order-btn:hover { background: #16a34a }
+.new-order-btn { width: 100%; padding: 12px; border: none; border-radius: 12px; background: #921e8e; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 16px; transition: background .15s }
+.new-order-btn:hover { background: #6e1a7a }
 
 /* ── Footer ── */
 .pp-footer { text-align: center; font-size: 12px; color: #94a3b8; padding: 20px 0 }
@@ -725,16 +719,16 @@ onUnmounted(() => clearInterval(countdownTimer))
 .lookup-field label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 6px }
 .req { color: #ef4444 }
 .lk-input { width: 100%; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; font-size: 14px; color: #0f172a; background: #f8fafc; outline: none; box-sizing: border-box; transition: border-color .15s; text-align: left }
-.lk-input:focus { border-color: #22c55e }
+.lk-input:focus { border-color: #921e8e }
 .lk-input::placeholder { color: #cbd5e1 }
 .lookup-err { font-size: 13px; color: #ef4444; background: #fef2f2; padding: 10px; border-radius: 10px; text-align: center; margin-bottom: 12px }
-.lk-search-btn { width: 100%; padding: 11px; border: none; border-radius: 11px; background: #22c55e; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: background .15s }
-.lk-search-btn:hover:not(:disabled) { background: #16a34a }
+.lk-search-btn { width: 100%; padding: 11px; border: none; border-radius: 11px; background: #921e8e; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: background .15s }
+.lk-search-btn:hover:not(:disabled) { background: #6e1a7a }
 .lk-search-btn:disabled { opacity: .45; cursor: default }
 
 .lookup-result { margin-top: 20px; border-top: 1px solid #f1f5f9; padding-top: 16px }
 .lr-status { font-size: 14px; font-weight: 700; padding: 10px 14px; border-radius: 10px; margin-bottom: 8px }
-.lr-status.completed { background: #f0fdf4; color: #16a34a }
+.lr-status.completed { background: #fdf0ff; color: #6e1a7a }
 .lr-status.pending_otp { background: #fefce8; color: #ca8a04 }
 .lr-total { font-size: 13px; color: #64748b; margin-bottom: 12px }
 
