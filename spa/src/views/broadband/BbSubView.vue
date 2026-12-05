@@ -329,19 +329,10 @@
                 <button type="button" class="link-btn" @click="payForm.amount = suggestedAmount">تطبيق</button>
               </small>
             </label>
-            <label class="span2">نوع الفترة
-              <div class="type-toggle">
-                <button type="button" class="toggle-btn" :class="{active: payForm.payMode==='month'}" @click="payForm.payMode='month'">شهر واحد</button>
-                <button type="button" class="toggle-btn" :class="{active: payForm.payMode==='range'}" @click="payForm.payMode='range'">من تاريخ إلى تاريخ</button>
-              </div>
-            </label>
             <label>بداية الفترة
               <input v-model="payForm.period_start" type="date" />
             </label>
-            <label v-if="payForm.payMode==='month'">نهاية الفترة
-              <input :value="payPeriodEnd" type="date" disabled style="opacity:.6" />
-            </label>
-            <label v-else>نهاية الفترة
+            <label>نهاية الفترة
               <input v-model="payForm.period_end" type="date" :min="payForm.period_start" />
             </label>
             <label>طريقة الدفع
@@ -387,19 +378,10 @@
         <div class="modal-body">
           <div class="form cols">
             <label>المبلغ (₪)<input v-model.number="editPayForm.amount" type="number" min="0.01" step="0.01" /></label>
-            <label class="span2">نوع الفترة
-              <div class="type-toggle">
-                <button type="button" class="toggle-btn" :class="{active: editPayForm.payMode==='month'}" @click="editPayForm.payMode='month'">شهر واحد</button>
-                <button type="button" class="toggle-btn" :class="{active: editPayForm.payMode==='range'}" @click="editPayForm.payMode='range'">من تاريخ إلى تاريخ</button>
-              </div>
-            </label>
             <label>بداية الفترة
               <input v-model="editPayForm.period_start" type="date" />
             </label>
-            <label v-if="editPayForm.payMode==='month'">نهاية الفترة
-              <input :value="editPayPeriodEnd" type="date" disabled style="opacity:.6" />
-            </label>
-            <label v-else>نهاية الفترة
+            <label>نهاية الفترة
               <input v-model="editPayForm.period_end" type="date" :min="editPayForm.period_start" />
             </label>
             <label>طريقة الدفع
@@ -613,8 +595,13 @@ function calcPeriodEnd(start, months = 1) {
   return `${ty}-${tm}-${tdd}`
 }
 
-const payPeriodEnd     = computed(() => calcPeriodEnd(payForm.value.period_start, 1))
-const editPayPeriodEnd = computed(() => calcPeriodEnd(editPayForm.value.period_start, 1))
+// Auto-update period_end when period_start changes (user can still override)
+watch(() => payForm.value.period_start, (start) => {
+  if (start) payForm.value.period_end = calcPeriodEnd(start, 1)
+})
+watch(() => editPayForm.value.period_start, (start) => {
+  if (start) editPayForm.value.period_end = calcPeriodEnd(start, 1)
+})
 const showExtend         = ref(false)
 const extendDays         = ref(3)
 const showAdjustBalance  = ref(false)
@@ -735,7 +722,8 @@ function openPay() {
   const price   = sub.value?.price || 0
   const walBal  = wallet.value?.balance ?? 0
   const suggested = Math.max(0, Math.round((price - walBal) * 100) / 100)
-  payForm.value = { amount: suggested || price, payMode: 'month', period_start: defaultPeriodStart(), period_end: '', paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
+  const pStart = defaultPeriodStart()
+  payForm.value = { amount: suggested || price, period_start: pStart, period_end: calcPeriodEnd(pStart, 1), paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
   receiptFile.value = null
   showPayModal.value = true
 }
@@ -772,12 +760,11 @@ async function addPayment() {
   try {
     const sel = payForm.value.paySelector
     let data
-    const periodEnd = payForm.value.payMode === 'range' ? (payForm.value.period_end || '') : ''
     if (receiptFile.value) {
       data = new FormData()
       data.append('amount',         payForm.value.amount)
       data.append('period_start',   payForm.value.period_start || '')
-      data.append('period_end',     periodEnd)
+      data.append('period_end',     payForm.value.period_end || '')
       data.append('day',            payForm.value.day)
       data.append('note',           payForm.value.note || '')
       data.append('method',         sel === 'cash' ? 'cash' : 'transfer')
@@ -791,7 +778,7 @@ async function addPayment() {
       data = {
         amount:         payForm.value.amount,
         period_start:   payForm.value.period_start || '',
-        period_end:     periodEnd,
+        period_end:     payForm.value.period_end || '',
         day:            payForm.value.day,
         note:           payForm.value.note,
         method:         sel === 'cash' ? 'cash' : 'transfer',
@@ -812,11 +799,9 @@ function openEditPay(p) {
   editPayId.value   = p.id
   editPayFile.value = null
   const pStart = p.period_start || (p.for_month ? p.for_month + '-01' : '')
-  const pEnd   = p.new_expires ? p.new_expires.slice(0, 10) : ''
-  const autoEnd = pStart ? calcPeriodEnd(pStart, 1) : ''
+  const pEnd   = p.new_expires ? p.new_expires.slice(0, 10) : (pStart ? calcPeriodEnd(pStart, 1) : '')
   editPayForm.value = {
     amount:         p.amount,
-    payMode:        (pEnd && pEnd !== autoEnd) ? 'range' : 'month',
     period_start:   pStart,
     period_end:     pEnd,
     day:            p.day,
@@ -839,14 +824,13 @@ async function saveEditPay() {
     let   data
 
     const isCash  = sel === 'cash'
-    const editEnd = f.payMode === 'range' ? (f.period_end || '') : ''
     if (editPayFile.value) {
       // PHP ignores multipart body on PUT — use POST + _method spoofing
       data = new FormData()
       data.append('_method',        'PUT')
       data.append('amount',         f.amount)
       data.append('period_start',   f.period_start || '')
-      data.append('period_end',     editEnd)
+      data.append('period_end',     f.period_end || '')
       data.append('day',            f.day)
       data.append('note',           f.note || '')
       data.append('method',         isCash ? 'cash' : 'transfer')
@@ -859,7 +843,7 @@ async function saveEditPay() {
       data = {
         amount:         f.amount,
         period_start:   f.period_start || '',
-        period_end:     editEnd,
+        period_end:     f.period_end || '',
         day:            f.day,
         note:           f.note,
         method:         isCash ? 'cash' : 'transfer',
