@@ -286,6 +286,16 @@ class BroadbandController extends BaseApiController
             $newExp = $this->withEOD($this->calcPeriodEnd($periodStart, 1));
         }
 
+        $newExpDate = $this->expDate($newExp);
+        $overlap = DB::table('bb_payments')
+            ->where('subscriber_id', $id)
+            ->where('period_start', '<=', $newExpDate)
+            ->whereRaw("SUBSTR(new_expires, 1, 10) >= ?", [$periodStart])
+            ->exists();
+        if ($overlap) {
+            return response()->json(['error' => 'الفترة المحددة تتعارض مع دفعة موجودة'], 422);
+        }
+
         $payAmt    = $this->num($request->amount);
         $payDay    = $this->str($request->day ?? $nowDay);
         $payNote   = $this->str($request->note ?? '');
@@ -401,6 +411,17 @@ class BroadbandController extends BaseApiController
             $newExpires = $this->withEOD($this->str($request->input('period_end')));
         } else {
             $newExpires = $this->withEOD($this->calcPeriodEnd($newPeriodStart, 1));
+        }
+
+        $newExpDate = $this->expDate($newExpires);
+        $overlap = DB::table('bb_payments')
+            ->where('subscriber_id', $p->subscriber_id)
+            ->where('id', '!=', $id)
+            ->where('period_start', '<=', $newExpDate)
+            ->whereRaw("SUBSTR(new_expires, 1, 10) >= ?", [$newPeriodStart])
+            ->exists();
+        if ($overlap) {
+            return response()->json(['error' => 'الفترة المحددة تتعارض مع دفعة موجودة'], 422);
         }
 
         $newSubCost   = $sub ? round((float)($sub->price ?? 0), 2) : 0;
