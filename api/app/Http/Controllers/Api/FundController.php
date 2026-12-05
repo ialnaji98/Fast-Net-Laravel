@@ -59,8 +59,15 @@ class FundController extends BaseApiController
             ->sum('amount');
 
         $salaryOut = (float) DB::table('salaries')
-            ->when($isNull, fn($q) => $q->whereNull('pay_account_id'),
-                           fn($q) => $q->where('pay_account_id', $accountId))
+            ->when($isNull,
+                fn($q) => $q->where(fn($q2) => $q2
+                    ->whereNull('pay_account_id')->where(fn($q3) => $q3->where('method', 'cash')->orWhere('method', ''))
+                ),
+                fn($q) => $q->where(fn($q2) => $q2
+                    ->where('pay_account_id', $accountId)
+                    ->orWhere(fn($q3) => $q3->whereNull('pay_account_id')->where('method', $type))
+                )
+            )
             ->sum('net');
 
         $totalIn  = $bbIn + $manualIn;
@@ -156,8 +163,18 @@ class FundController extends BaseApiController
                 's.net as debit',
                 DB::raw("CONCAT('راتب - ', u.name) as note")
             );
-        if ($isCash) $salQ->whereNull('s.pay_account_id');
-        else         $salQ->where('s.pay_account_id', $id);
+        if ($isCash) {
+            $salQ->where(fn($q) => $q
+                ->whereNull('s.pay_account_id')
+                ->where(fn($q2) => $q2->where('s.method', 'cash')->orWhere('s.method', ''))
+            );
+        } else {
+            $acctType = $acct->type ?? '';
+            $salQ->where(fn($q) => $q
+                ->where('s.pay_account_id', $id)
+                ->orWhere(fn($q2) => $q2->whereNull('s.pay_account_id')->where('s.method', $acctType))
+            );
+        }
 
         $rows = collect()
             ->merge($bbQ->get())
