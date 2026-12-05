@@ -51,29 +51,23 @@ class StoreController extends BaseApiController
             return response()->json(['items' => []]);
         }
 
-        $cats = DB::table('card_categories')
-            ->where('active', 1)
-            ->where('store_enabled', 1)
-            ->whereNotNull('store_price')
-            ->get(['id', 'name', 'store_price']);
+        // All categories that have available palpay cards — no store_enabled/store_price restriction
+        $rows = DB::table('isp_cards as ic')
+            ->join('card_categories as cc', 'cc.id', '=', 'ic.category_id')
+            ->whereIn('ic.batch_id', $batchIds)
+            ->where('ic.status', 'available')
+            ->where('cc.active', 1)
+            ->selectRaw('cc.id, cc.name, cc.store_price, count(*) as qty')
+            ->groupBy('cc.id', 'cc.name', 'cc.store_price')
+            ->orderBy('cc.name')
+            ->get();
 
-        $catIds = $cats->pluck('id')->all();
-        $stocks = $catIds
-            ? DB::table('isp_cards')
-                ->whereIn('category_id', $catIds)
-                ->whereIn('batch_id', $batchIds)
-                ->where('status', 'available')
-                ->selectRaw('category_id, count(*) as qty')
-                ->groupBy('category_id')
-                ->pluck('qty', 'category_id')
-            : collect();
-
-        $result = $cats->map(fn($c) => [
-            'id'          => $c->id,
-            'name'        => $c->name,
-            'store_price' => (float) $c->store_price,
-            'available'   => (int) ($stocks[$c->id] ?? 0),
-        ])->filter(fn($c) => $c['available'] > 0)->values();
+        $result = $rows->map(fn($r) => [
+            'id'          => $r->id,
+            'name'        => $r->name,
+            'store_price' => $r->store_price !== null ? (float) $r->store_price : null,
+            'available'   => (int) $r->qty,
+        ])->values();
 
         return response()->json(['items' => $result]);
     }

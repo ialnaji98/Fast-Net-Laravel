@@ -30,7 +30,7 @@
             </div>
             <div class="cat-body">
               <div class="cat-name">{{ cat.name }}</div>
-              <div class="cat-price">
+              <div class="cat-price" v-if="cat.store_price != null">
                 <span class="cat-price-num">{{ fMoney(cat.store_price) }}</span>
                 <span class="cat-price-unit"> / بطاقة</span>
               </div>
@@ -53,9 +53,10 @@
           <div class="summary-title">ملخص الطلب</div>
           <div v-for="cat in selectedItems" :key="cat.id" class="summary-row">
             <span>{{ cat.name }} × {{ cart[cat.id] }}</span>
-            <span>{{ fMoney(cat.store_price * cart[cat.id]) }}</span>
+            <span v-if="cat.store_price != null">{{ fMoney(cat.store_price * cart[cat.id]) }}</span>
+            <span v-else class="muted-price">—</span>
           </div>
-          <div class="summary-total">
+          <div v-if="cartTotal > 0" class="summary-total">
             <span>الإجمالي</span>
             <span>{{ fMoney(cartTotal) }}</span>
           </div>
@@ -90,7 +91,7 @@ const catalog = ref([])
 const cart    = ref({})
 
 const selectedItems = computed(() => catalog.value.filter(c => (cart.value[c.id] || 0) > 0))
-const cartTotal     = computed(() => selectedItems.value.reduce((s, c) => s + c.store_price * (cart.value[c.id] || 0), 0))
+const cartTotal     = computed(() => selectedItems.value.reduce((s, c) => s + (c.store_price ?? 0) * (cart.value[c.id] || 0), 0))
 
 function inc(cat) {
   const cur = cart.value[cat.id] || 0
@@ -176,6 +177,7 @@ onMounted(async () => {
 .summary-box { background: #fff; border-radius: 16px; padding: 18px; border: 1px solid #e5e7eb }
 .summary-title { font-size: 14px; font-weight: 700; color: #374151; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #f3f4f6 }
 .summary-row { display: flex; justify-content: space-between; font-size: 13px; color: #6b7280; margin-bottom: 7px }
+.muted-price { color: #d1d5db }
 .summary-total { display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; color: #111; padding-top: 10px; border-top: 1px solid #f3f4f6; margin-top: 6px; margin-bottom: 16px }
 
 .pp-btn {
