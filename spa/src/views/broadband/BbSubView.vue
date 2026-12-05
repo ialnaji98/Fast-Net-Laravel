@@ -157,6 +157,24 @@
 
       <!-- Tab: الدفعات -->
       <div v-else-if="tab==='payments'">
+
+        <!-- Recent payments strip -->
+        <div v-if="recentPayments.length" class="pay-strip">
+          <div
+            v-for="p in recentPayments" :key="p.id"
+            class="pay-strip-card"
+            :class="periodStatus(p)"
+          >
+            <div class="pay-strip-label" v-if="periodStatus(p)==='ps-active'">الفترة الحالية</div>
+            <div class="pay-strip-period">
+              <span>{{ fDay(p.period_start) }}</span>
+              <span class="pay-strip-sep">←</span>
+              <span>{{ fDay(p.new_expires ? p.new_expires.slice(0,10) : '') }}</span>
+            </div>
+            <div class="pay-strip-amount">{{ fMoney(p.amount) }}</div>
+          </div>
+        </div>
+
         <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
           <button class="btn primary sm" @click="openPay"><span v-html="icon('plus',14)" /> دفعة جديدة</button>
         </div>
@@ -842,6 +860,22 @@ const ledger = computed(() => {
   return [...rows].reverse()
 })
 
+const recentPayments = computed(() => {
+  return [...payments.value]
+    .filter(p => (p.period_start || '') <= today)
+    .sort((a, b) => (b.period_start || '').localeCompare(a.period_start || ''))
+    .slice(0, 5)
+})
+
+function periodStatus(p) {
+  const start = p.period_start || ''
+  const end   = p.new_expires ? p.new_expires.slice(0, 10) : ''
+  if (!start || !end) return 'ps-past'
+  if (end < today)    return 'ps-past'
+  if (start > today)  return 'ps-future'
+  return 'ps-active'
+}
+
 const balanceClass = computed(() => {
   const b   = wallet.value?.balance ?? 0
   const lim = wallet.value?.credit_limit ?? 0
@@ -982,4 +1016,27 @@ loadPayAccounts()
 .txt-ok        { color:var(--ok) }
 .txt-warn      { color:#f59e0b }
 .txt-danger    { color:var(--danger) }
+
+/* Payment strip */
+.pay-strip { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; margin-bottom:14px; scrollbar-width:thin }
+.pay-strip-card {
+  flex-shrink:0; min-width:155px; border-radius:10px; padding:10px 13px;
+  border:1px solid; display:flex; flex-direction:column; gap:5px;
+}
+.pay-strip-card.ps-active {
+  background:color-mix(in srgb,var(--ok) 10%,transparent);
+  border-color:color-mix(in srgb,var(--ok) 35%,transparent);
+}
+.pay-strip-card.ps-past   { background:var(--surface); border-color:var(--line) }
+.pay-strip-card.ps-future {
+  background:color-mix(in srgb,var(--primary) 8%,transparent);
+  border-color:color-mix(in srgb,var(--primary) 25%,transparent);
+}
+.pay-strip-label  { font-size:10px; font-weight:700; color:var(--ok); letter-spacing:.3px }
+.pay-strip-period { font-size:11px; color:var(--muted); display:flex; align-items:center; gap:4px; flex-wrap:wrap }
+.pay-strip-sep    { opacity:.5; font-size:10px }
+.pay-strip-amount { font-size:17px; font-weight:800 }
+.pay-strip-card.ps-active .pay-strip-amount { color:var(--ok) }
+.pay-strip-card.ps-past   .pay-strip-amount { color:var(--ink) }
+.pay-strip-card.ps-future .pay-strip-amount { color:var(--primary) }
 </style>
