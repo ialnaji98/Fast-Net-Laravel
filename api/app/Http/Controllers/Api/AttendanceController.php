@@ -233,10 +233,18 @@ class AttendanceController extends BaseApiController
             ->select('a.*', 'u.name')
             ->get();
 
+        // Exits that happened during the day, plus every exit that belongs to a
+        // listed attendance row (an overnight shift's exits can fall after midnight).
+        $attIds = $today->pluck('id')->all();
         $exits = DB::table('exits as e')
             ->join('users as u', 'u.id', '=', 'e.user_id')
-            ->where('e.out_at', '>=', D::gazaTime($day, '00:00'))
-            ->where('e.out_at', '<',  D::gazaTime(D::addDays($day, 1), '00:00'))
+            ->where(function ($q) use ($day, $attIds) {
+                $q->where(function ($q2) use ($day) {
+                    $q2->where('e.out_at', '>=', D::gazaTime($day, '00:00'))
+                       ->where('e.out_at', '<',  D::gazaTime(D::addDays($day, 1), '00:00'));
+                });
+                if ($attIds) $q->orWhereIn('e.attendance_id', $attIds);
+            })
             ->select('e.*', 'u.name')
             ->get();
 

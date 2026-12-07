@@ -212,8 +212,9 @@ function netWorkedMs(r) {
   const now   = Date.now()
   const end   = r.check_out || now
   const gross = end - r.check_in
+  // Only personal exits of this very shift are deducted (same rule as the API).
   const exitMs = exits.value
-    .filter(e => e.user_id === r.user_id)
+    .filter(e => e.attendance_id === r.id && e.kind === 'personal')
     .reduce((sum, e) => sum + ((e.back_at || now) - e.out_at), 0)
   return Math.max(0, gross - exitMs)
 }
