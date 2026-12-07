@@ -91,8 +91,8 @@ class DashboardController extends BaseApiController
         $exitsPending  = DB::table('exits')->where('status', 'pending')->count();
         $leavesPending = DB::table('leaves')->where('status', 'pending')->count();
 
-        // Salaries this month
-        $salariesWeek = DB::table('salaries')->where('month', $month)->sum('net');
+        // Salaries this month (monthly key YYYY-MM or weekly key YYYY-MM-DD)
+        $salariesWeek = DB::table('salaries')->where('month', 'like', $month . '%')->sum('net');
 
         // Submitted tasks
         $submittedTasks = DB::table('tasks as t')

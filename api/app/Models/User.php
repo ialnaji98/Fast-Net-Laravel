@@ -18,7 +18,7 @@ class User extends Authenticatable
         'job_title', 'avatar', 'active', 'role_id',
         'id_number', 'address', 'payout_type', 'bank_name',
         'bank_account', 'bank_iban', 'wallet_number',
-        'base_salary', 'start_date', 'notes',
+        'base_salary', 'pay_period', 'start_date', 'notes',
         'department_id', 'manager_id', 'perm_dist',
     ];
 

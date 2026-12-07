@@ -53,7 +53,7 @@
       <div v-if="!salaries.length" class="empty-state" style="min-height:80px">لا توجد رواتب</div>
       <div v-else class="list">
         <div v-for="s in salaries" :key="s.id" class="list-row">
-          <div class="list-info"><b>{{ s.week }}</b><small>{{ s.note }}</small></div>
+          <div class="list-info"><b>{{ fPeriod(s.month) }}</b><small>{{ s.note }}</small></div>
           <span>{{ fMoney(s.net) }}</span>
         </div>
       </div>
@@ -126,7 +126,7 @@
 import { ref, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
-import { fMoney } from '../../composables/format'
+import { fMoney, fPeriod } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi()

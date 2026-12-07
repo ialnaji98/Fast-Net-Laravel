@@ -93,7 +93,8 @@
           <div class="info-row"><span class="info-lbl">القسم</span><span class="info-val">{{ emp.dept_name || '—' }}</span></div>
           <div class="info-row"><span class="info-lbl">الدور</span><span class="info-val">{{ emp.role_name || '—' }}</span></div>
           <div class="info-row"><span class="info-lbl">تاريخ التعيين</span><span class="info-val">{{ emp.start_date ? fDay(emp.start_date) : '—' }}</span></div>
-          <div class="info-row"><span class="info-lbl">الراتب الأساسي</span><span class="info-val"><b>{{ fMoney(emp.base_salary) }}</b> / شهر</span></div>
+          <div class="info-row"><span class="info-lbl">الراتب الأساسي</span><span class="info-val"><b>{{ fMoney(emp.base_salary) }}</b> / {{ emp.pay_period === 'monthly' ? 'شهر' : 'أسبوع' }}</span></div>
+          <div class="info-row"><span class="info-lbl">دورة صرف الراتب</span><span class="info-val">{{ PAY_PERIOD[emp.pay_period] || PAY_PERIOD.weekly }}</span></div>
           <div class="info-row"><span class="info-lbl">المدير المباشر</span><span class="info-val">{{ emp.manager_name || '—' }}</span></div>
         </div>
         <div class="info-sec">
@@ -148,11 +149,11 @@
         <div v-if="!salaries.length" class="empty">لا توجد سجلات رواتب</div>
         <div v-else class="sal-table">
           <div class="sal-head">
-            <span>الشهر</span><span>الأساسي</span><span>الإضافي</span><span>المكافأة</span><span>الخصومات</span><span>الصافي</span><span>الحالة</span>
+            <span>الفترة</span><span>الأساسي</span><span>الإضافي</span><span>المكافأة</span><span>الخصومات</span><span>الصافي</span><span>الحالة</span>
           </div>
           <template v-for="s in salaries" :key="s.id">
             <div class="sal-row clickable" :class="{ 'sal-row-on': expandedSal === s.id }" @click="expandedSal = expandedSal === s.id ? null : s.id">
-              <span>{{ fMonth(s.month) }}</span>
+              <span>{{ fPeriod(s.month) }}</span>
               <span>{{ fNum(s.base) }}</span>
               <span>{{ s.overtime_pay > 0 ? '+' + fNum(s.overtime_pay) : '—' }}</span>
               <span>{{ s.bonus > 0 ? '+' + fNum(s.bonus) : '—' }}</span>
@@ -297,7 +298,15 @@
 
               <div class="edit-sec">الراتب والتعيين</div>
               <div class="cols">
-                <label>الراتب الأساسي (₪)<input v-model.number="editForm.base_salary" type="number" min="0" /></label>
+                <label>دورة صرف الراتب
+                  <select v-model="editForm.pay_period">
+                    <option value="weekly">أسبوعي</option>
+                    <option value="monthly">شهري</option>
+                  </select>
+                </label>
+                <label>الراتب الأساسي (₪ / {{ editForm.pay_period === 'monthly' ? 'شهر' : 'أسبوع' }})<input v-model.number="editForm.base_salary" type="number" min="0" /></label>
+              </div>
+              <div class="cols">
                 <label>تاريخ التعيين<input v-model="editForm.start_date" type="date" /></label>
               </div>
 
@@ -349,7 +358,7 @@ import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
-import { fTime, fDay, fDur, fNum, fMoney, fMonth, fDate, PAYOUT } from '../../composables/format'
+import { fTime, fDay, fDur, fNum, fMoney, fMonth, fDate, fPeriod, PAYOUT, PAY_PERIOD } from '../../composables/format'
 import TaskDetailModal from '../../components/TaskDetailModal.vue'
 import { toast, fail } from '../../composables/toast'
 
@@ -452,6 +461,7 @@ function openEdit() {
     role_id:       emp.value.role_id        || '',
     manager_id:    emp.value.manager_id     || '',
     base_salary:   emp.value.base_salary    || 0,
+    pay_period:    emp.value.pay_period     || 'weekly',
     start_date:    emp.value.start_date     || '',
     payout_type:   emp.value.payout_type    || 'cash',
     bank_name:     emp.value.bank_name      || '',

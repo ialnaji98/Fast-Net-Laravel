@@ -17,6 +17,10 @@ export const fExpiry   = (d) => {
 }
 export const fMonth    = (m) => mFmt.format(asDate(m + '-15'))
 export const fDate     = (t) => t ? dateFmt.format(new Date(t)) : ''
+
+// Salary pay cycles. Weekly salaries are keyed by the week's start date
+// (YYYY-MM-DD, see weekOf/fPeriod below), monthly ones by YYYY-MM.
+export const PAY_PERIOD = { weekly: 'أسبوعي', monthly: 'شهري' }
 export const fDT       = (t) => t ? dtFmt.format(new Date(t)) : ''
 export const fNum      = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })
 export const fMoney    = (n) => `${fNum(n)} ₪`

@@ -219,7 +219,8 @@ class FundController extends BaseApiController
             ->select(
                 DB::raw("'salary' as source"),
                 's.id as ref_id',
-                DB::raw("CONCAT(s.month, '-01') as day"),
+                // monthly key is YYYY-MM, weekly key is already a full date
+                DB::raw("CASE WHEN LENGTH(s.month) = 7 THEN CONCAT(s.month, '-01') ELSE s.month END as day"),
                 DB::raw('0.00 as credit'),
                 's.net as debit',
                 DB::raw("CONCAT('راتب - ', u.name) as note")

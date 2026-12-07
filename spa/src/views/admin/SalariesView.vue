@@ -3,11 +3,16 @@
     <div class="page-hd">
       <h2>الرواتب</h2>
       <div class="page-hd-actions">
-        <button class="btn sm" @click="shiftMonth(-1)" v-html="icon('arrow-right',16)" />
-        <span class="date-label">{{ fMonth(month) }}</span>
-        <button class="btn sm" @click="shiftMonth(1)" v-html="icon('arrow-left',16)" />
+        <button class="btn sm" @click="shiftPeriod(-1)" v-html="icon('arrow-right',16)" />
+        <span class="date-label">{{ fPeriod(month) }}</span>
+        <button class="btn sm" @click="shiftPeriod(1)" v-html="icon('arrow-left',16)" />
         <button class="btn sm" @click="load" v-html="icon('refresh',16)" />
       </div>
+    </div>
+
+    <!-- Pay cycle: weekly employees (default) or monthly employees -->
+    <div class="period-tabs">
+      <button v-for="(label, key) in PAY_PERIOD" :key="key" class="btn sm" :class="{ primary: period === key }" @click="setPeriod(key)">{{ label }}</button>
     </div>
 
     <div v-if="loading" class="empty-state">جاري التحميل…</div>
@@ -33,7 +38,7 @@
         <div v-for="emp in emps" :key="emp.id" class="list-row" style="align-items:center">
           <div class="list-info">
             <b>{{ emp.name }}</b>
-            <small>{{ emp.job_title || '—' }} · قاعدة {{ fMoney(emp.base_salary) }}</small>
+            <small>{{ emp.job_title || '—' }} · قاعدة {{ fMoney(emp.base_salary) }} / {{ period === 'monthly' ? 'شهر' : 'أسبوع' }}</small>
           </div>
           <template v-if="paidMap[emp.id]">
             <div style="text-align:left">
@@ -50,14 +55,14 @@
           <button v-else class="btn primary sm" @click="openPay(emp)">صرف الراتب</button>
         </div>
       </div>
-      <div v-if="!emps.length" class="empty-state">لا يوجد موظفون</div>
+      <div v-if="!emps.length" class="empty-state">لا يوجد موظفون برواتب {{ PAY_PERIOD[period] }}</div>
     </template>
 
     <!-- Pay modal -->
     <div v-if="showModal" class="modal-wrap in" @click.self="showModal=false">
       <div class="modal" style="max-width:420px">
         <header>
-          <h3>صرف راتب — {{ form.name }}</h3>
+          <h3>صرف راتب {{ PAY_PERIOD[period] }} — {{ form.name }}</h3>
           <button class="icon-btn" @click="showModal=false" v-html="icon('close',22)" />
         </header>
         <div class="modal-body">
@@ -133,7 +138,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useSettingsStore } from '../../stores/settings'
 import { icon } from '../../composables/icons'
-import { fMoney, fDate, fMonth } from '../../composables/format'
+import { fMoney, fDate, fPeriod, PAY_PERIOD, shiftWeek, weekOf } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi()
@@ -144,8 +149,13 @@ const saving    = ref(false)
 const suggesting = ref(false)
 const showModal  = ref(false)
 
-const month   = ref((settings.today || new Date().toISOString().slice(0,10)).slice(0,7))
-const emps    = ref([])
+const todayStr = settings.today || new Date().toISOString().slice(0,10)
+// Weekly employees (default) are paid per week, monthly ones per month.
+// `month` is the period key: week start date (weekly) or YYYY-MM (monthly).
+const period  = ref('weekly')
+const month   = ref(weekOf(todayStr))
+const allEmps = ref([])
+const emps    = computed(() => allEmps.value.filter(e => (e.pay_period || 'weekly') === period.value))
 const paid    = ref([])
 const accounts = ref([])
 const advances     = ref([])
@@ -158,13 +168,25 @@ const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 
 const form = ref({ user_id:0, name:'', base:0, overtime_hours:0, overtime_pay:0, bonus:0, deductions:0, net:0, pay_account_id:'', transfer_ref:'', transfer_account:'', transfer_note:'', note:'' })
 
 const paidMap   = computed(() => Object.fromEntries(paid.value.map(s => [s.user_id, s])))
-const paidCount = computed(() => paid.value.length)
-const totalNet  = computed(() => paid.value.reduce((s,r) => s + parseFloat(r.net), 0))
+// Only count payments of the employees listed for the selected pay cycle.
+const listedPaid = computed(() => emps.value.filter(e => paidMap.value[e.id]).map(e => paidMap.value[e.id]))
+const paidCount = computed(() => listedPaid.value.length)
+const totalNet  = computed(() => listedPaid.value.reduce((s,r) => s + parseFloat(r.net), 0))
 
-function shiftMonth(d) {
-  const [y, m] = month.value.split('-').map(Number)
-  const dt = new Date(Date.UTC(y, m - 1 + d, 1))
-  month.value = dt.toISOString().slice(0,7)
+function shiftPeriod(d) {
+  if (period.value === 'weekly') {
+    month.value = shiftWeek(month.value, d)
+  } else {
+    const [y, m] = month.value.split('-').map(Number)
+    month.value = new Date(Date.UTC(y, m - 1 + d, 1)).toISOString().slice(0,7)
+  }
+  load()
+}
+
+function setPeriod(p) {
+  if (period.value === p) return
+  period.value = p
+  month.value  = p === 'weekly' ? weekOf(todayStr) : todayStr.slice(0,7)
   load()
 }
 
@@ -173,10 +195,10 @@ async function load() {
   try {
     const [e, s, a] = await Promise.all([
       api('/admin/employees'),
-      api('/admin/salaries', { params: { month: month.value } }),
+      api('/admin/salaries', { params: { period: period.value, month: month.value } }),
       accounts.value.length ? Promise.resolve({ rows: accounts.value }) : api('/admin/pay-accounts'),
     ])
-    emps.value     = e.rows || []
+    allEmps.value  = e.rows || []
     paid.value     = s.rows || []
     accounts.value = a.rows || accounts.value
   } catch(e) { fail(e) } finally { loading.value = false }
@@ -190,7 +212,7 @@ async function openPay(emp) {
   showModal.value = true
   suggesting.value = true
   try {
-    const s = await api('/admin/salaries/suggest', { params: { user_id: emp.id, month: month.value } })
+    const s = await api('/admin/salaries/suggest', { params: { user_id: emp.id, period: period.value, month: month.value } })
     form.value.base           = s.base
     form.value.overtime_hours = s.overtime_hours
     overtimeRate.value        = s.overtime_rate
@@ -222,6 +244,7 @@ async function pay() {
   try {
     await api('/admin/salaries', { method:'POST', data: {
       user_id:        form.value.user_id,
+      period:         period.value,
       month:          month.value,
       base:           form.value.base,
       overtime_hours: form.value.overtime_hours,
@@ -251,6 +274,7 @@ onMounted(load)
 </script>
 
 <style scoped>
+.period-tabs    { display:flex; gap:8px; margin:0 0 12px }
 .advances-block { background:var(--bg-soft); border-radius:8px; padding:10px 12px; margin:4px 0 8px }
 .advances-hd    { font-size:12px; font-weight:600; color:var(--muted); margin-bottom:6px }
 .adv-row        { display:flex; align-items:center; gap:8px; font-size:13px; padding:3px 0; cursor:pointer; color:var(--text) }

@@ -112,10 +112,11 @@ class EmployeeController extends BaseApiController
                 ->where('user_id', $id)
                 ->where('status', 'approved')
                 ->count(),
-            'salary_net'       => (float)(DB::table('salaries')
+            // Monthly key is YYYY-MM, weekly key is a YYYY-MM-DD week start: both match.
+            'salary_net'       => (float)DB::table('salaries')
                 ->where('user_id', $id)
-                ->where('month', $thisMonth)
-                ->value('net') ?? 0),
+                ->where('month', 'like', $thisMonth . '%')
+                ->sum('net'),
         ];
 
         $arr = (array)$user;
@@ -161,6 +162,7 @@ class EmployeeController extends BaseApiController
             'bank_iban'     => $this->str($request->bank_iban ?? ''),
             'wallet_number' => $this->str($request->wallet_number ?? ''),
             'base_salary'   => $this->num($request->base_salary ?? 0),
+            'pay_period'    => $request->pay_period === 'monthly' ? 'monthly' : 'weekly',
             'start_date'    => $this->str($request->start_date ?? D::today()),
             'notes'         => $this->str($request->notes ?? ''),
             'department_id' => $request->department_id ? (int)$request->department_id : null,
@@ -208,6 +210,7 @@ class EmployeeController extends BaseApiController
         }
 
         if ($request->has('base_salary')) $data['base_salary'] = $this->num($request->base_salary);
+        if ($request->has('pay_period'))  $data['pay_period']  = $request->pay_period === 'monthly' ? 'monthly' : 'weekly';
         if ($request->has('department_id')) $data['department_id'] = $request->department_id ? (int)$request->department_id : null;
         if ($request->has('manager_id'))    $data['manager_id']    = $request->manager_id    ? (int)$request->manager_id    : null;
         if ($request->has('role_id'))       $data['role_id']       = $request->role_id       ? (int)$request->role_id       : null;

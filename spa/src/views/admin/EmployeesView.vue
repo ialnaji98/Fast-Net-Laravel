@@ -52,7 +52,13 @@
                 <option v-for="r in roles" :key="r.id" :value="r.id">{{ r.name }}</option>
               </select>
             </label>
-            <label>الراتب الأساسي (₪/أسبوع)<input v-model.number="form.base_salary" type="number" min="0" /></label>
+            <label>دورة صرف الراتب
+              <select v-model="form.pay_period">
+                <option value="weekly">أسبوعي</option>
+                <option value="monthly">شهري</option>
+              </select>
+            </label>
+            <label>الراتب الأساسي (₪ / {{ form.pay_period === 'monthly' ? 'شهر' : 'أسبوع' }})<input v-model.number="form.base_salary" type="number" min="0" /></label>
           </div>
         </div>
         <footer><button class="btn primary" @click="add" :disabled="saving">{{ saving?'جاري…':'حفظ' }}</button></footer>
@@ -73,7 +79,7 @@ const loading = ref(true); const saving = ref(false)
 const rows = ref([]); const roles = ref([]); const depts = ref([])
 const q = ref(''); const filterRole = ref(''); const filterDept = ref(''); const filterActive = ref('')
 const showAdd = ref(false)
-const form = ref({ name:'', phone:'', password:'', role_id:'', base_salary:0 })
+const form = ref({ name:'', phone:'', password:'', role_id:'', base_salary:0, pay_period:'weekly' })
 
 const hasFilters = computed(() => q.value || filterRole.value || filterDept.value || filterActive.value)
 function clearFilters() { q.value = ''; filterRole.value = ''; filterDept.value = ''; filterActive.value = ''; load() }
