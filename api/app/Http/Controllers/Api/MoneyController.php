@@ -27,6 +27,16 @@ class MoneyController extends BaseApiController
         $uid      = $request->user()->id;
         $requests = DB::table('money_requests')->where('user_id', $uid)->orderByDesc('created_at')->get();
         $salaries = DB::table('salaries')->where('user_id', $uid)->orderByDesc('paid_at')->get();
+
+        // Advances deducted from each salary: they are marked repaid at the exact
+        // moment the salary is paid (repaid_at == paid_at).
+        $repaid = DB::table('money_requests')
+            ->where('user_id', $uid)
+            ->where('type', 'advance')
+            ->where('repaid', 1)
+            ->get(['reason', 'amount', 'day', 'repaid_at']);
+        $salaries->each(fn($s) => $s->advances = $repaid->where('repaid_at', $s->paid_at)->values());
+
         $advances = DB::table('money_requests')
             ->where('user_id', $uid)
             ->where('status', 'approved')

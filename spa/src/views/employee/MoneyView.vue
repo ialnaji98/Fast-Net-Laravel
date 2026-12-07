@@ -51,10 +51,42 @@
 
       <h3 style="margin:20px 0 8px">الرواتب</h3>
       <div v-if="!salaries.length" class="empty-state" style="min-height:80px">لا توجد رواتب</div>
-      <div v-else class="list">
-        <div v-for="s in salaries" :key="s.id" class="list-row">
-          <div class="list-info"><b>{{ fPeriod(s.month) }}</b><small>{{ s.note }}</small></div>
-          <span>{{ fMoney(s.net) }}</span>
+      <div v-else class="req-list">
+        <div v-for="s in salaries" :key="s.id" class="req-card">
+          <button type="button" class="sal-head" @click="openSal = openSal === s.id ? null : s.id">
+            <div>
+              <div class="req-reason">{{ fPeriod(s.month) }}</div>
+              <div class="req-sub">{{ fDate(s.paid_at) }} · {{ PAYOUT[s.method] || s.method || '—' }}</div>
+            </div>
+            <div class="req-right">
+              <span class="req-amount">{{ fMoney(s.net) }}</span>
+              <span class="badge" :class="s.received_at ? 'green' : 'yellow'">{{ s.received_at ? 'مستلم' : 'مدفوع' }}</span>
+            </div>
+          </button>
+
+          <div v-if="openSal === s.id" class="sal-detail">
+            <!-- Breakdown: base + overtime + bonus − advances − deductions = net -->
+            <div class="sal-line"><span>الراتب الأساسي</span><b>{{ fMoney(s.base) }}</b></div>
+            <div v-if="s.overtime_pay > 0" class="sal-line plus">
+              <span>الإضافي ({{ s.overtime_hours }} ساعة)</span><b>+ {{ fMoney(s.overtime_pay) }}</b>
+            </div>
+            <div v-if="s.bonus > 0" class="sal-line plus"><span>مكافأة</span><b>+ {{ fMoney(s.bonus) }}</b></div>
+            <div v-for="(a, i) in s.advances" :key="i" class="sal-line minus">
+              <span>سلفة: {{ a.reason }}<small v-if="a.day"> · {{ a.day }}</small></span><b>− {{ fMoney(a.amount) }}</b>
+            </div>
+            <div v-if="otherDeductions(s) > 0" class="sal-line minus"><span>خصومات</span><b>− {{ fMoney(otherDeductions(s)) }}</b></div>
+            <div class="sal-line total"><span>الصافي</span><b>{{ fMoney(s.net) }}</b></div>
+
+            <div class="sal-info">
+              <div><span>تاريخ الصرف</span><b>{{ fDate(s.paid_at) }}</b></div>
+              <div><span>طريقة الدفع</span><b>{{ PAYOUT[s.method] || s.method || '—' }}</b></div>
+              <div v-if="s.received_at"><span>تاريخ الاستلام</span><b>{{ fDate(s.received_at) }}</b></div>
+              <div v-if="s.transfer_ref"><span>رقم الحوالة</span><b class="dir-ltr">{{ s.transfer_ref }}</b></div>
+              <div v-if="s.transfer_account"><span>الحساب</span><b class="dir-ltr">{{ s.transfer_account }}</b></div>
+              <div v-if="s.transfer_note" class="wide"><span>ملاحظة الحوالة</span><b>{{ s.transfer_note }}</b></div>
+              <div v-if="s.note" class="wide"><span>ملاحظة</span><b>{{ s.note }}</b></div>
+            </div>
+          </div>
         </div>
       </div>
     </template>
@@ -126,7 +158,7 @@
 import { ref, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { icon } from '../../composables/icons'
-import { fMoney, fPeriod } from '../../composables/format'
+import { fMoney, fDate, fPeriod, PAYOUT } from '../../composables/format'
 import { toast, fail } from '../../composables/toast'
 
 const { api } = useApi()
@@ -137,6 +169,11 @@ const requests = ref([])
 const salaries = ref([])
 const showAdd  = ref(false)
 const editId   = ref(null)
+const openSal  = ref(null)   // salary whose breakdown is expanded
+
+// `deductions` includes the deducted advances; what is left is other deductions.
+const otherDeductions = (s) =>
+  Math.round((Number(s.deductions) - (s.advances || []).reduce((t, a) => t + Number(a.amount), 0)) * 100) / 100
 
 const CATEGORIES = ['مواصلات', 'مشتريات', 'خدمات', 'إيجار', 'رواتب', 'أدوات مكتبية', 'صيانة', 'أخرى']
 
@@ -170,6 +207,8 @@ async function load() {
   try {
     const r = await api('/me/money')
     data.value = r; requests.value = r.requests || []; salaries.value = r.salaries || []
+    // Show the latest salary's breakdown right away.
+    if (openSal.value === null && salaries.value.length) openSal.value = salaries.value[0].id
   } catch (e) { fail(e) } finally { loading.value = false }
 }
 
@@ -208,6 +247,24 @@ onMounted(load)
 .req-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--line); }
 
 .req-star { color: var(--danger, #dc2626); }
+
+/* Salary card: tappable header + breakdown */
+.sal-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  width: 100%; background: none; border: 0; padding: 0; cursor: pointer;
+  font: inherit; color: inherit; text-align: start;
+}
+.sal-detail { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.sal-line { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+.sal-line small { color: var(--muted); }
+.sal-line.plus b { color: var(--ok, #16a34a); }
+.sal-line.minus b { color: var(--danger, #dc2626); }
+.sal-line.total { margin-top: 2px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 15px; font-weight: 700; }
+.sal-info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 6px; padding: 10px; background: var(--surface-2, var(--bg)); border-radius: 8px; }
+.sal-info div { display: flex; flex-direction: column; gap: 1px; font-size: 13px; }
+.sal-info span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.sal-info .wide { grid-column: 1 / -1; }
+.dir-ltr { direction: ltr; text-align: end; }
 
 /* Type segmented control */
 .type-seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
