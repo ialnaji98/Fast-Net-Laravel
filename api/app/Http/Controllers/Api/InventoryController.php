@@ -28,15 +28,62 @@ class InventoryController extends BaseApiController
         return $out;
     }
 
-    // Category fields: trimmed, unique, non-empty names.
-    private function cleanFields(mixed $in): array
+    // Values of a field's list: trimmed, unique, non-empty.
+    private function cleanOptions(mixed $in): array
     {
         $out = [];
+        foreach ((array)$in as $o) {
+            $o = $this->str(is_scalar($o) ? $o : '', 80);
+            if ($o !== '' && !in_array($o, $out, true)) $out[] = $o;
+        }
+        return array_slice($out, 0, 100);
+    }
+
+    // Category fields as [{name, options[]}]: unique non-empty names, each with its
+    // list of values. Also accepts the older shape (plain field names).
+    private function cleanFields(mixed $in): array
+    {
+        $out  = [];
+        $seen = [];
         foreach ((array)$in as $f) {
-            $f = $this->str(is_scalar($f) ? $f : '', 40);
-            if ($f !== '' && !in_array($f, $out, true)) $out[] = $f;
+            $name = is_array($f) ? ($f['name'] ?? '') : $f;
+            $name = $this->str(is_scalar($name) ? $name : '', 40);
+            if ($name === '' || isset($seen[$name])) continue;
+            $seen[$name] = true;
+            $out[] = ['name' => $name, 'options' => $this->cleanOptions(is_array($f) ? ($f['options'] ?? []) : [])];
         }
         return array_slice($out, 0, 12);
+    }
+
+    private function decodeFields(?string $json): array
+    {
+        $raw = json_decode($json ?? '[]', true);
+        return is_array($raw) ? $this->cleanFields($raw) : [];
+    }
+
+    // A value typed for a list field that isn't in its list yet joins the list,
+    // so the admin builds the lists just by adding items.
+    private function syncOptions(string $category, array $attrs): void
+    {
+        if ($category === '' || !$attrs) return;
+        $cat = DB::table('inventory_categories')->where('name', $category)->first();
+        if (!$cat) return;
+
+        $fields  = $this->decodeFields($cat->fields);
+        $changed = false;
+        foreach ($fields as &$f) {
+            $v = $attrs[$f['name']] ?? null;
+            if ($v !== null && !in_array($v, $f['options'], true) && count($f['options']) < 100) {
+                $f['options'][] = $v;
+                $changed = true;
+            }
+        }
+        unset($f);
+
+        if ($changed) {
+            DB::table('inventory_categories')->where('id', $cat->id)
+                ->update(['fields' => json_encode($fields, JSON_UNESCAPED_UNICODE)]);
+        }
     }
 
     // Item name from its category and detail values, e.g. "راوتر · TP-Link · v2".
@@ -127,8 +174,7 @@ class InventoryController extends BaseApiController
             ->map(fn($r) => $this->withAttrs($r));
         $categories = DB::table('inventory_categories')->orderBy('name')->get()
             ->map(function ($c) {
-                $f = json_decode($c->fields, true);
-                $c->fields = is_array($f) ? $f : [];
+                $c->fields = $this->decodeFields($c->fields);
                 return $c;
             });
         return response()->json(['rows' => $rows, 'categories' => $categories]);
@@ -157,6 +203,7 @@ class InventoryController extends BaseApiController
             'active'       => 1,
             'created_at'   => D::now(),
         ]);
+        $this->syncOptions($category, $attrs);
         return response()->json(['id' => $id]);
     }
 
@@ -178,6 +225,11 @@ class InventoryController extends BaseApiController
         if ($request->has('price'))  $data['price']  = $this->num($request->price);
         if ($request->has('active')) $data['active'] = $request->active ? 1 : 0;
         if ($data) DB::table('inventory_items')->where('id', $id)->update($data);
+
+        if (isset($attrs)) {
+            $category = $data['category'] ?? DB::table('inventory_items')->where('id', $id)->value('category');
+            $this->syncOptions((string)$category, $attrs);
+        }
         return response()->json(['ok' => true]);
     }
 
