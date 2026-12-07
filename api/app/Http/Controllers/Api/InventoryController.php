@@ -8,14 +8,53 @@ use Illuminate\Support\Facades\DB;
 
 class InventoryController extends BaseApiController
 {
+    // `attrs` is stored as a JSON object text; expose it to clients as an object.
+    private function withAttrs(object $row): object
+    {
+        $a = $row->attrs ? json_decode($row->attrs, true) : [];
+        $row->attrs = is_array($a) ? (object)$a : (object)[];
+        return $row;
+    }
+
+    // Item details: non-empty string values only, keyed by field name.
+    private function cleanAttrs(mixed $in): array
+    {
+        $out = [];
+        foreach ((array)$in as $k => $v) {
+            $k = $this->str($k, 40);
+            $v = $this->str(is_scalar($v) ? $v : '', 80);
+            if ($k !== '' && $v !== '') $out[$k] = $v;
+        }
+        return $out;
+    }
+
+    // Category fields: trimmed, unique, non-empty names.
+    private function cleanFields(mixed $in): array
+    {
+        $out = [];
+        foreach ((array)$in as $f) {
+            $f = $this->str(is_scalar($f) ? $f : '', 40);
+            if ($f !== '' && !in_array($f, $out, true)) $out[] = $f;
+        }
+        return array_slice($out, 0, 12);
+    }
+
+    // Item name from its category and detail values, e.g. "راوتر · TP-Link · v2".
+    private function buildName(string $category, array $attrs): string
+    {
+        return $this->str(implode(' · ', array_filter([$category, ...array_values($attrs)])), 200);
+    }
+
     // GET /api/inventory/items
     public function items()
     {
         $rows = DB::table('inventory_items')
             ->where('active', 1)
             ->where('qty_in_stock', '>', 0)
+            ->orderBy('category')
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->map(fn($r) => $this->withAttrs($r));
         return response()->json(['rows' => $rows]);
     }
 
@@ -81,20 +120,38 @@ class InventoryController extends BaseApiController
     public function index()
     {
         $this->requirePerm('inventory', 'view');
-        $rows = DB::table('inventory_items')->orderBy('name')->get();
-        return response()->json(['rows' => $rows]);
+        $rows = DB::table('inventory_items')
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get()
+            ->map(fn($r) => $this->withAttrs($r));
+        $categories = DB::table('inventory_categories')->orderBy('name')->get()
+            ->map(function ($c) {
+                $f = json_decode($c->fields, true);
+                $c->fields = is_array($f) ? $f : [];
+                return $c;
+            });
+        return response()->json(['rows' => $rows, 'categories' => $categories]);
     }
 
     // POST /api/admin/inventory
     public function store(Request $request)
     {
         $this->requirePerm('inventory', 'add');
-        $request->validate(['name' => 'required|string|max:200']);
+        $request->validate(['name' => 'nullable|string|max:200']);
+
+        $category = $this->str($request->category ?? '', 60);
+        $attrs    = $this->cleanAttrs($request->attrs);
+        $name     = $this->str($request->name ?? '', 200) ?: $this->buildName($category, $attrs);
+        if ($name === '') return response()->json(['error' => 'الاسم مطلوب.'], 422);
+
         $id = DB::table('inventory_items')->insertGetId([
-            'name'         => $this->str($request->name),
-            'category'     => $this->str($request->category ?? ''),
-            'unit'         => $this->str($request->unit ?? 'قطعة'),
-            'qty_in_stock' => $this->num($request->qty_in_stock ?? 0),
+            'name'         => $name,
+            'category'     => $category,
+            'attrs'        => $attrs ? json_encode($attrs, JSON_UNESCAPED_UNICODE) : null,
+            'unit'         => $this->str($request->unit ?? 'قطعة') ?: 'قطعة',
+            // `qty` is what the admin form sends; `qty_in_stock` kept for API clients.
+            'qty_in_stock' => $this->num($request->qty_in_stock ?? $request->qty ?? 0),
             'price'        => $this->num($request->price ?? 0),
             'notes'        => $this->str($request->notes ?? ''),
             'active'       => 1,
@@ -111,9 +168,68 @@ class InventoryController extends BaseApiController
         foreach (['name','category','unit','notes'] as $f) {
             if ($request->has($f)) $data[$f] = $this->str($request->$f ?? '');
         }
+        if ($request->has('attrs')) {
+            $attrs = $this->cleanAttrs($request->attrs);
+            $data['attrs'] = $attrs ? json_encode($attrs, JSON_UNESCAPED_UNICODE) : null;
+        }
+        if (array_key_exists('name', $data) && $data['name'] === '') {
+            return response()->json(['error' => 'الاسم مطلوب.'], 422);
+        }
         if ($request->has('price'))  $data['price']  = $this->num($request->price);
         if ($request->has('active')) $data['active'] = $request->active ? 1 : 0;
-        DB::table('inventory_items')->where('id', $id)->update($data);
+        if ($data) DB::table('inventory_items')->where('id', $id)->update($data);
+        return response()->json(['ok' => true]);
+    }
+
+    // POST /api/admin/inventory-categories
+    public function storeCategory(Request $request)
+    {
+        $this->requirePerm('inventory', 'add');
+        $request->validate(['name' => 'required|string|max:60']);
+        $name = $this->str($request->name, 60);
+        if (DB::table('inventory_categories')->where('name', $name)->exists()) {
+            return response()->json(['error' => 'التصنيف موجود.'], 422);
+        }
+        $id = DB::table('inventory_categories')->insertGetId([
+            'name'       => $name,
+            'fields'     => json_encode($this->cleanFields($request->fields), JSON_UNESCAPED_UNICODE),
+            'created_at' => D::now(),
+        ]);
+        return response()->json(['id' => $id]);
+    }
+
+    // PUT /api/admin/inventory-categories/:id
+    public function updateCategory(Request $request, int $id)
+    {
+        $this->requirePerm('inventory', 'edit');
+        $request->validate(['name' => 'required|string|max:60']);
+        $cat = DB::table('inventory_categories')->where('id', $id)->first();
+        if (!$cat) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $name = $this->str($request->name, 60);
+        if (DB::table('inventory_categories')->where('name', $name)->where('id', '!=', $id)->exists()) {
+            return response()->json(['error' => 'التصنيف موجود.'], 422);
+        }
+
+        DB::transaction(function () use ($id, $cat, $name, $request) {
+            DB::table('inventory_categories')->where('id', $id)->update([
+                'name'   => $name,
+                'fields' => json_encode($this->cleanFields($request->fields), JSON_UNESCAPED_UNICODE),
+            ]);
+            // Items reference their category by name: keep them linked on rename.
+            if ($cat->name !== $name) {
+                DB::table('inventory_items')->where('category', $cat->name)->update(['category' => $name]);
+            }
+        });
+        return response()->json(['ok' => true]);
+    }
+
+    // DELETE /api/admin/inventory-categories/:id
+    // Items keep their category text and details; only the field definition goes.
+    public function destroyCategory(int $id)
+    {
+        $this->requirePerm('inventory', 'delete');
+        DB::table('inventory_categories')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }
 

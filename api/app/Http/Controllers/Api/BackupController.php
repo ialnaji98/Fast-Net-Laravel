@@ -13,6 +13,7 @@ class BackupController extends BaseApiController
         'roles',
         'settings',
         'card_categories',
+        'inventory_categories',
         'inventory_items',
         'router_credentials',
         'network_devices',

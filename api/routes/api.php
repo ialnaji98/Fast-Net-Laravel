@@ -193,6 +193,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/inventory/{id}',              [InventoryController::class, 'destroy']);
         Route::get('/inventory/withdrawals',          [InventoryController::class, 'withdrawals']);
         Route::delete('/inventory/withdrawals/{id}',  [InventoryController::class, 'destroyWithdrawal']);
+        Route::post('/inventory-categories',          [InventoryController::class, 'storeCategory']);
+        Route::put('/inventory-categories/{id}',      [InventoryController::class, 'updateCategory']);
+        Route::delete('/inventory-categories/{id}',   [InventoryController::class, 'destroyCategory']);
 
         // Card categories & stock
         Route::get('/card-categories',         [CardCategoryController::class, 'index']);
