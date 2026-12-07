@@ -27,9 +27,13 @@ class AttendanceController extends BaseApiController
         $shift = $this->attendance->openShift($uid);
         $exit  = $this->attendance->openExit($uid);
 
+        // Today's rows, plus the open shift if it started on a previous day
+        // (overnight shift still running after midnight).
         $todayRows = DB::table('attendance')
             ->where('user_id', $uid)
-            ->where('day', $today)
+            ->where(function ($q) use ($today) {
+                $q->where('day', $today)->orWhereNull('check_out');
+            })
             ->get(['id', 'check_in', 'check_out'])
             ->toArray();
 
@@ -46,18 +50,20 @@ class AttendanceController extends BaseApiController
             ->whereIn('t.status', ['open', 'submitted'])
             ->count();
 
-        $todayDow     = (int)date('w'); // 0=Sun … 6=Sat
-        $empShift     = DB::table('employee_shifts')
-            ->where('user_id', $uid)
-            ->where('day', $todayDow)
-            ->first(['start_time', 'end_time']);
-
-        if ($empShift && $empShift->start_time && $empShift->end_time) {
-            [$sh, $sm] = explode(':', $empShift->start_time);
-            [$eh, $em] = explode(':', $empShift->end_time);
-            $shiftMs = max(0, ((int)$eh * 60 + (int)$em - ((int)$sh * 60 + (int)$sm)) * 60000);
+        // Use the open shift's own snapshot (it may belong to yesterday's schedule),
+        // otherwise today's scheduled shift.
+        if ($shift && $shift->shift_start && $shift->shift_end) {
+            $shiftMs = $this->shiftDurationMs($shift->shift_start, $shift->shift_end);
         } else {
-            $shiftMs = ($cfg['shift_hours'] ?? 8) * 3600000;
+            $todayDow = (int) date('w', strtotime($today)); // 0=Sun … 6=Sat
+            $empShift = DB::table('employee_shifts')
+                ->where('user_id', $uid)
+                ->where('day', $todayDow)
+                ->first(['start_time', 'end_time']);
+
+            $shiftMs = ($empShift && $empShift->start_time && $empShift->end_time)
+                ? $this->shiftDurationMs($empShift->start_time, $empShift->end_time)
+                : ($cfg['shift_hours'] ?? 8) * 3600000;
         }
 
         return response()->json([
@@ -166,7 +172,7 @@ class AttendanceController extends BaseApiController
         $id = DB::table('exits')->insertGetId([
             'user_id'       => $uid,
             'attendance_id' => $shift->id,
-            'day'           => D::today(),
+            'day'           => $shift->day, // the shift's day, even after midnight
             'kind'          => $request->kind,
             'reason'        => $this->str($request->reason ?? ''),
             'expected_min'  => $this->num($request->expected_min ?? 0),
@@ -206,9 +212,17 @@ class AttendanceController extends BaseApiController
         $day   = $request->query('day',   D::today());
         $month = $request->query('month', D::monthOf());
 
+        // Rows of the day, plus shifts that started the previous day and are
+        // still open (overnight shifts running past midnight).
+        $prevDay = D::addDays($day, -1);
         $today = DB::table('attendance as a')
             ->join('users as u', 'u.id', '=', 'a.user_id')
-            ->where('a.day', $day)
+            ->where(function ($q) use ($day, $prevDay) {
+                $q->where('a.day', $day)
+                  ->orWhere(function ($q2) use ($prevDay) {
+                      $q2->where('a.day', $prevDay)->whereNull('a.check_out');
+                  });
+            })
             ->select('a.*', 'u.name', 'u.job_title', 'u.avatar')
             ->get();
 
@@ -261,12 +275,13 @@ class AttendanceController extends BaseApiController
         $day  = $this->str($request->day);
         $uid  = (int) $request->user_id;
         $snap = $this->shiftSnapshot($uid, $day);
+        $in   = D::gazaTime($day, $request->check_in);
 
         $id = DB::table('attendance')->insertGetId([
             'user_id'     => $uid,
             'day'         => $day,
-            'check_in'    => D::gazaTime($day, $request->check_in),
-            'check_out'   => $request->check_out ? D::gazaTime($day, $request->check_out) : null,
+            'check_in'    => $in,
+            'check_out'   => $request->check_out ? $this->timeAfter($day, $request->check_out, $in) : null,
             'note'        => $this->str($request->note ?? ''),
             'edited'      => true,
             'shift_start' => $snap['shift_start'],
@@ -288,7 +303,9 @@ class AttendanceController extends BaseApiController
             $data['check_in'] = D::gazaTime($row->day, $request->check_in);
         }
         if ($request->has('check_out')) {
-            $data['check_out'] = $request->check_out ? D::gazaTime($row->day, $request->check_out) : null;
+            // A check-out earlier than the check-in means it is on the next day.
+            $in = $data['check_in'] ?? $row->check_in;
+            $data['check_out'] = $request->check_out ? $this->timeAfter($row->day, $request->check_out, $in) : null;
         }
         if ($request->has('note')) {
             $data['note'] = $this->str($request->note ?? '');
@@ -331,6 +348,10 @@ class AttendanceController extends BaseApiController
             return response()->json(['error' => 'لا يوجد حضور لهذا الموظف في هذا اليوم.'], 422);
         }
 
+        // Times earlier than the shift start / exit start fall on the next day.
+        $outAt  = $this->timeAfter($day, $request->out_at, $att->check_in);
+        $backAt = $request->back_at ? $this->timeAfter($day, $request->back_at, $outAt) : null;
+
         $id = DB::table('exits')->insertGetId([
             'user_id'       => (int)$request->user_id,
             'attendance_id' => $att->id,
@@ -338,8 +359,8 @@ class AttendanceController extends BaseApiController
             'kind'          => $request->kind,
             'reason'        => $this->str($request->reason ?? ''),
             'expected_min'  => $this->num($request->expected_min ?? 0),
-            'out_at'        => D::gazaTime($day, $request->out_at),
-            'back_at'       => $request->back_at ? D::gazaTime($day, $request->back_at) : null,
+            'out_at'        => $outAt,
+            'back_at'       => $backAt,
             'status'        => 'approved',
             'created_at'    => D::now(),
         ]);
@@ -399,6 +420,24 @@ class AttendanceController extends BaseApiController
         };
 
         if ($text) $this->telegram->send($token, $chatId, $text);
+    }
+
+    // Timestamp (ms) of HH:MM on $day, moved to the next day when it would not
+    // be after $afterMs. Supports overnight shifts (e.g. in 18:00, out 01:00).
+    private function timeAfter(string $day, string $hhmm, int $afterMs): int
+    {
+        $ms = D::gazaTime($day, $hhmm);
+        return $ms > $afterMs ? $ms : D::gazaTime(D::addDays($day, 1), $hhmm);
+    }
+
+    // Length of a scheduled shift in ms; end <= start means it ends the next day.
+    private function shiftDurationMs(string $start, string $end): int
+    {
+        [$sh, $sm] = array_map('intval', explode(':', $start));
+        [$eh, $em] = array_map('intval', explode(':', $end));
+        $min = ($eh * 60 + $em) - ($sh * 60 + $sm);
+        if ($min <= 0) $min += 24 * 60;
+        return $min * 60000;
     }
 
     // Returns the employee's scheduled start/end times for the given day (Y-m-d).

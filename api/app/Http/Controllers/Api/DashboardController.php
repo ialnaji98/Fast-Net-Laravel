@@ -17,8 +17,12 @@ class DashboardController extends BaseApiController
         // Employees
         $totalEmps = DB::table('users')->where('role', '!=', 'admin')->where('active', 1)->count();
 
+        // Includes an overnight shift that started yesterday and is still open.
         $presentIds = DB::table('attendance')
-            ->where('day', $today)
+            ->where(function ($q) use ($today) {
+                $q->where('day', $today)
+                  ->orWhere(fn($q2) => $q2->where('day', D::addDays($today, -1))->whereNull('check_out'));
+            })
             ->pluck('user_id')
             ->unique()->toArray();
 

@@ -112,7 +112,9 @@
             <label v-else>الموظف<input :value="attModal.name" disabled /></label>
             <label>التاريخ<input v-model="attModal.day" type="date" /></label>
             <label>وقت الدخول<input v-model="attModal.check_in" type="time" /></label>
-            <label>وقت الخروج<input v-model="attModal.check_out" type="time" placeholder="اختياري" /></label>
+            <label>وقت الخروج<input v-model="attModal.check_out" type="time" placeholder="اختياري" />
+              <small class="muted">إذا كان وقت الخروج أقل من الدخول (مثلاً دخول 18:00 وخروج 01:00) يُحتسب في اليوم التالي</small>
+            </label>
             <label class="span2">ملاحظة<input v-model="attModal.note" /></label>
           </div>
         </div>
