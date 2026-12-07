@@ -79,9 +79,7 @@
             <div class="cols">
               <label>الوحدة<input v-model="form.unit" placeholder="قطعة، متر، لتر…" /></label>
               <label v-if="!form.id">الكمية الحالية<input v-model.number="form.qty" type="number" min="0" /></label>
-              <label v-else>السعر (₪)<input v-model.number="form.price" type="number" min="0" /></label>
             </div>
-            <label v-if="!form.id">السعر (₪)<input v-model.number="form.price" type="number" min="0" /></label>
             <label>ملاحظة<input v-model="form.notes" /></label>
           </div>
         </div>
@@ -205,7 +203,7 @@ async function load() {
 // --- Item add / edit ---
 const showItem = ref(false)
 // `adding[field]` = the admin chose "new value" for a list field and is typing it.
-const emptyForm = () => ({ id: null, category: '', attrs: {}, adding: {}, name: '', nameAuto: true, unit: 'قطعة', qty: 0, price: 0, notes: '' })
+const emptyForm = () => ({ id: null, category: '', attrs: {}, adding: {}, name: '', nameAuto: true, unit: 'قطعة', qty: 0, notes: '' })
 const form = ref(emptyForm())
 const NEW = '__new__'
 
@@ -242,7 +240,7 @@ function openAdd() {
 function openEdit(i) {
   const attrs = { ...(i.attrs || {}) }
   form.value = { id: i.id, category: i.category || '', attrs, adding: {}, name: i.name, nameAuto: false,
-                 unit: i.unit || 'قطعة', qty: 0, price: Number(i.price) || 0, notes: i.notes || '' }
+                 unit: i.unit || 'قطعة', qty: 0, notes: i.notes || '' }
   // The name counts as auto-generated when it matches what the details would produce.
   const order = fieldsOf(i.category).map(f => f.name)
   const gen = [i.category, ...[...order, ...Object.keys(attrs).filter(k => !order.includes(k))].map(k => attrs[k])].filter(Boolean).join(' · ')
@@ -256,7 +254,7 @@ async function saveItem() {
   if (!name) return fail({ message: 'أدخل اسم الصنف أو اختر تصنيفاً وعبّي تفاصيله' })
   const attrs = {}
   for (const k of formFields.value) { const v = (f.attrs[k] || '').trim(); if (v) attrs[k] = v }
-  const data = { name, category: f.category, attrs, unit: f.unit, price: f.price || 0, notes: f.notes }
+  const data = { name, category: f.category, attrs, unit: f.unit, notes: f.notes }
   saving.value = true
   try {
     if (f.id) {

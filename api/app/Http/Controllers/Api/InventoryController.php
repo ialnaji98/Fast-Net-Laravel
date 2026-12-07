@@ -198,7 +198,6 @@ class InventoryController extends BaseApiController
             'unit'         => $this->str($request->unit ?? 'قطعة') ?: 'قطعة',
             // `qty` is what the admin form sends; `qty_in_stock` kept for API clients.
             'qty_in_stock' => $this->num($request->qty_in_stock ?? $request->qty ?? 0),
-            'price'        => $this->num($request->price ?? 0),
             'notes'        => $this->str($request->notes ?? ''),
             'active'       => 1,
             'created_at'   => D::now(),
@@ -222,7 +221,6 @@ class InventoryController extends BaseApiController
         if (array_key_exists('name', $data) && $data['name'] === '') {
             return response()->json(['error' => 'الاسم مطلوب.'], 422);
         }
-        if ($request->has('price'))  $data['price']  = $this->num($request->price);
         if ($request->has('active')) $data['active'] = $request->active ? 1 : 0;
         if ($data) DB::table('inventory_items')->where('id', $id)->update($data);
 
