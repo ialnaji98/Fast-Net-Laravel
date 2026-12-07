@@ -81,8 +81,18 @@ class DashboardController extends BaseApiController
         $bb  = DB::table('bb_subscribers')->where('kind', 'broadband')->count();
         $acc = DB::table('bb_subscribers')->where('kind', 'account')->count();
 
-        // Expenses month
-        $expensesMonth = DB::table('expenses')->where('day', 'like', "$month%")->sum('amount');
+        // Month's spending = everything the company paid out this month:
+        // general expenses (approved employee expense requests land here too),
+        // salaries (by payment date), approved advances and card purchases.
+        $monthStartMs = D::gazaTime("$month-01", '00:00');
+        $nextMonthMs  = D::gazaTime(D::addMonths("$month-01", 1), '00:00');
+        $spend = [
+            'expenses'  => (float)DB::table('expenses')->where('day', 'like', "$month%")->sum('amount'),
+            'salaries'  => (float)DB::table('salaries')->where('paid_at', '>=', $monthStartMs)->where('paid_at', '<', $nextMonthMs)->sum('net'),
+            'advances'  => (float)DB::table('money_requests')->where('type', 'advance')->where('status', 'approved')->where('day', 'like', "$month%")->sum('amount'),
+            'purchases' => (float)DB::table('card_purchases')->where('day', 'like', "$month%")->sum('total'),
+        ];
+        $expensesMonth = array_sum($spend);
 
         // Out now (open exits)
         $outNow = DB::table('exits')->whereNull('back_at')->count();
@@ -118,7 +128,8 @@ class DashboardController extends BaseApiController
             'overtime_pending'=> $overtimePending,
             'bb'              => $bb,
             'acc'             => $acc,
-            'expenses_month'  => (float)$expensesMonth,
+            'expenses_month'  => round($expensesMonth, 2),
+            'expenses_breakdown' => $spend,
             'out_now'         => $outNow,
             'exits_pending'   => $exitsPending,
             'leaves_pending'  => $leavesPending,
