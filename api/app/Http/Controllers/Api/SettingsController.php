@@ -28,12 +28,21 @@ class SettingsController extends BaseApiController
             'telegram_bot_token','telegram_chat_id','telegram_tasks_chat_id','telegram_finance_chat_id','telegram_store_chat_id',
             'tg_attendance_enabled','tg_tasks_enabled','tg_finance_enabled',
             'palpay_theme',
+            'jawwal_portal_username','jawwal_portal_password','jawwal_portal_usercode',
         ];
 
+        $credentialsChanged = false;
         foreach ($allowed as $key) {
             if ($request->has($key)) {
                 SettingsHelper::set($key, (string)$request->$key);
+                if (in_array($key, ['jawwal_portal_username', 'jawwal_portal_password', 'jawwal_portal_usercode'])) {
+                    $credentialsChanged = true;
+                }
             }
+        }
+
+        if ($credentialsChanged) {
+            SettingsHelper::set('jawwal_jwt_exp', '0');
         }
 
         return response()->json(['ok' => true]);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\JawwalController;
 use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\StoreController;
 use App\Http\Controllers\Api\AuthController;
@@ -309,6 +310,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/card-templates',                      [IspCardController::class, 'storeTemplate']);
         Route::put('/card-templates/{id}',                  [IspCardController::class, 'updateTemplate']);
         Route::delete('/card-templates/{id}',               [IspCardController::class, 'destroyTemplate']);
+
+        // Jawwal portal orders
+        Route::get('/jawwal/orders', [JawwalController::class, 'orders']);
+        Route::post('/jawwal/test',  [JawwalController::class, 'test']);
 
         // Settings
         Route::get('/settings', [SettingsController::class, 'index']);

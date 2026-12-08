@@ -24,6 +24,9 @@
         <button :class="{ on: tab === 'notifications' }" @click="tab='notifications'">
           <span v-html="icon('bell', 15)" /> الإشعارات
         </button>
+        <button :class="{ on: tab === 'jawwal' }" @click="tab='jawwal'">
+          <span v-html="icon('inbox', 15)" /> جوال
+        </button>
       </div>
 
       <!-- General -->
@@ -326,6 +329,36 @@
 
       </div>
 
+      <!-- Jawwal portal tab -->
+      <div v-if="tab === 'jawwal'" class="set-section">
+        <div class="set-group">
+          <h3 class="set-group-title">بيانات بوابة جوال (esales.jawwal.ps)</h3>
+          <div class="set-row">
+            <label class="set-label">اسم المستخدم</label>
+            <input v-model="form.jawwal_portal_username" class="set-input" placeholder="599749909" dir="ltr" autocomplete="off" />
+          </div>
+          <div class="set-row">
+            <label class="set-label">كلمة المرور</label>
+            <input v-model="form.jawwal_portal_password" class="set-input" type="password" placeholder="••••••" dir="ltr" autocomplete="new-password" />
+          </div>
+          <div class="set-row">
+            <label class="set-label">كود المستخدم</label>
+            <input v-model="form.jawwal_portal_usercode" class="set-input" placeholder="599749909" dir="ltr" autocomplete="off" />
+            <small style="color:var(--muted);display:block;margin-top:4px">رقم الهاتف أو كود العميل</small>
+          </div>
+        </div>
+
+        <div class="set-footer" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn primary" @click="saveJawwal" :disabled="jwSaving">
+            {{ jwSaving ? 'جاري الحفظ…' : 'حفظ' }}
+          </button>
+          <button class="btn" @click="testJawwal" :disabled="jwTesting">
+            {{ jwTesting ? 'جاري الاختبار…' : 'اختبار الاتصال' }}
+          </button>
+          <span v-if="jwMsg" :style="`color:${jwOk?'var(--ok)':'var(--danger)'}`">{{ jwMsg }}</span>
+        </div>
+      </div>
+
     </template>
   </div>
 </template>
@@ -350,7 +383,13 @@ const form = ref({
   sms_username: '', sms_password: '', sms_sender: '',
   telegram_bot_token: '', telegram_chat_id: '', telegram_tasks_chat_id: '', telegram_finance_chat_id: '', telegram_store_chat_id: '',
   tg_attendance_enabled: true, tg_tasks_enabled: true, tg_finance_enabled: true,
+  jawwal_portal_username: '', jawwal_portal_password: '', jawwal_portal_usercode: '',
 })
+
+const jwSaving = ref(false)
+const jwTesting = ref(false)
+const jwMsg = ref('')
+const jwOk = ref(false)
 
 const tg = ref({
   step: 1, configured: false,
@@ -374,6 +413,9 @@ async function load() {
       sms_username:          s.sms_username            || '',
       sms_password:          s.sms_password            || '',
       sms_sender:            s.sms_sender              || '',
+      jawwal_portal_username: s.jawwal_portal_username || '',
+      jawwal_portal_password: s.jawwal_portal_password || '',
+      jawwal_portal_usercode: s.jawwal_portal_usercode || '',
       telegram_bot_token:        s.telegram_bot_token          || '',
       telegram_chat_id:          s.telegram_chat_id            || '',
       telegram_tasks_chat_id:    s.telegram_tasks_chat_id      || '',
@@ -494,6 +536,35 @@ async function save() {
     toast('تم حفظ الإعدادات')
   } catch (e) { fail(e) }
   finally { saving.value = false }
+}
+
+async function saveJawwal() {
+  jwSaving.value = true; jwMsg.value = ''
+  try {
+    await api('/admin/settings', {
+      method: 'PUT',
+      data: {
+        jawwal_portal_username: form.value.jawwal_portal_username,
+        jawwal_portal_password: form.value.jawwal_portal_password,
+        jawwal_portal_usercode: form.value.jawwal_portal_usercode,
+      }
+    })
+    toast('تم حفظ بيانات جوال')
+  } catch (e) { fail(e) }
+  finally { jwSaving.value = false }
+}
+
+async function testJawwal() {
+  jwTesting.value = true; jwMsg.value = ''; jwOk.value = false
+  try {
+    const r = await api('/admin/jawwal/test', { method: 'POST' })
+    jwOk.value = r.ok
+    jwMsg.value = r.ok ? '✓ تم الاتصال بنجاح' : (r.error || 'فشل الاتصال')
+  } catch (e) {
+    jwOk.value = false
+    jwMsg.value = e?.response?.data?.error || 'تعذّر الاتصال'
+  }
+  finally { jwTesting.value = false }
 }
 
 onMounted(load)
