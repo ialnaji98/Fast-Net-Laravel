@@ -11,7 +11,7 @@ class FundController extends BaseApiController
     // GET /admin/funds
     public function index()
     {
-        $this->requirePerm('finance', 'view');
+        $this->requirePerm('funds', 'view');
 
         $accounts = DB::table('payment_accounts')->orderBy('name')->get();
         $funds    = [];
@@ -113,7 +113,7 @@ class FundController extends BaseApiController
     // GET /admin/funds/{id}/transactions  (id=0 → cash)
     public function transactions(int $id)
     {
-        $this->requirePerm('finance', 'view');
+        $this->requirePerm('funds', 'view');
 
         $isCash = $id === 0;
 
@@ -270,7 +270,7 @@ class FundController extends BaseApiController
     // POST /admin/funds/{id}/transactions  (id=0 → cash)
     public function storeTransaction(Request $request, int $id)
     {
-        $this->requirePerm('finance', 'add');
+        $this->requirePerm('funds', 'add');
         $request->validate([
             'type'   => 'required|in:deposit,withdrawal',
             'amount' => 'required|numeric|min:0.01',
@@ -300,7 +300,7 @@ class FundController extends BaseApiController
     // DELETE /admin/fund-transactions/{id}
     public function destroyTransaction(int $id)
     {
-        $this->requirePerm('finance', 'delete');
+        $this->requirePerm('funds', 'delete');
         DB::table('fund_transactions')->where('id', $id)->delete();
         return response()->json(['ok' => true]);
     }

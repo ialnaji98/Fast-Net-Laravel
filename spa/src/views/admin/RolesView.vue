@@ -144,6 +144,11 @@ const MODULES = [
     { key: 'edit',   label: 'تعديل' },
     { key: 'delete', label: 'حذف' },
   ]},
+  { key: 'funds',        label: 'الصناديق',             perms: [
+    { key: 'view',   label: 'عرض الصناديق' },
+    { key: 'add',    label: 'إضافة قيد' },
+    { key: 'delete', label: 'حذف قيد' },
+  ]},
   { key: 'salaries',     label: 'الرواتب',              perms: [
     { key: 'view',   label: 'عرض الرواتب' },
     { key: 'pay',    label: 'صرف الراتب' },
