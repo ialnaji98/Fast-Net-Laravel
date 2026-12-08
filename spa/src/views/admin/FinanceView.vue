@@ -109,7 +109,7 @@
                   <input v-model="form.paid_to" placeholder="المورد أو الجهة" />
                 </label>
               </div>
-              <label v-if="!editId">طريقة الدفع
+              <label>طريقة الدفع
                 <select v-model="form.pay_account_id">
                   <option value="">نقداً</option>
                   <option v-for="a in accounts" :key="a.id" :value="a.id">
@@ -117,7 +117,7 @@
                   </option>
                 </select>
               </label>
-              <template v-if="!editId && form.pay_account_id">
+              <template v-if="form.pay_account_id">
                 <label>رقم الحوالة
                   <input v-model="form.transfer_ref" placeholder="اختياري" />
                 </label>
@@ -239,14 +239,17 @@ function openAdd() {
 function openEdit(r) {
   editId.value = r.id
   form.value = {
-    user_id:        r.user_id,
-    type:           r.type           || 'expense',
-    reason:         r.reason         || '',
-    amount:         r.amount         || '',
-    day:            r.day            || new Date().toISOString().slice(0, 10),
-    category:       r.category       || 'أخرى',
-    paid_to:        r.paid_to        || '',
-    pay_account_id: '',
+    user_id:          r.user_id,
+    type:             r.type             || 'expense',
+    reason:           r.reason           || '',
+    amount:           r.amount           || '',
+    day:              r.day              || new Date().toISOString().slice(0, 10),
+    category:         r.category         || 'أخرى',
+    paid_to:          r.paid_to          || '',
+    pay_account_id:   r.pay_account_id   || '',
+    transfer_ref:     r.transfer_ref     || '',
+    transfer_account: r.transfer_account || '',
+    transfer_note:    r.transfer_note    || '',
   }
   showAdd.value = true
 }

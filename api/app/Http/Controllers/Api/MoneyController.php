@@ -242,12 +242,20 @@ class MoneyController extends BaseApiController
             'type'     => 'sometimes|in:advance,expense',
         ]);
 
+        $payAccountId = $request->has('pay_account_id')
+            ? ($this->num($request->input('pay_account_id')) ?: null)
+            : ($row->pay_account_id ?? null);
+
         $data = [
-            'amount'   => $this->num($request->amount),
-            'reason'   => $this->str($request->reason),
-            'day'      => $this->str($request->input('day', '')),
-            'category' => $this->str($request->input('category', 'أخرى')),
-            'paid_to'  => $this->str($request->input('paid_to', '')),
+            'amount'           => $this->num($request->amount),
+            'reason'           => $this->str($request->reason),
+            'day'              => $this->str($request->input('day', '')),
+            'category'         => $this->str($request->input('category', 'أخرى')),
+            'paid_to'          => $this->str($request->input('paid_to', '')),
+            'pay_account_id'   => $payAccountId,
+            'transfer_ref'     => $payAccountId ? ($this->str($request->input('transfer_ref',     '')) ?: null) : null,
+            'transfer_account' => $payAccountId ? ($this->str($request->input('transfer_account', '')) ?: null) : null,
+            'transfer_note'    => $payAccountId ? ($this->str($request->input('transfer_note',    '')) ?: null) : null,
         ];
         if ($request->has('user_id')) {
             $data['user_id'] = (int)$request->input('user_id');
