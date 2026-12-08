@@ -311,9 +311,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/card-templates/{id}',                  [IspCardController::class, 'updateTemplate']);
         Route::delete('/card-templates/{id}',               [IspCardController::class, 'destroyTemplate']);
 
-        // Jawwal portal orders
-        Route::get('/jawwal/orders', [JawwalController::class, 'orders']);
-        Route::post('/jawwal/test',  [JawwalController::class, 'test']);
+        // Jawwal portal
+        Route::get('/jawwal/status',          [JawwalController::class, 'authStatus']);
+        Route::post('/jawwal/auth/start',     [JawwalController::class, 'authStart']);
+        Route::post('/jawwal/auth/send-sms',  [JawwalController::class, 'authSendSms']);
+        Route::post('/jawwal/auth/verify',    [JawwalController::class, 'authVerify']);
+        Route::post('/jawwal/auth/logout',    [JawwalController::class, 'authLogout']);
+        Route::get('/jawwal/orders',          [JawwalController::class, 'orders']);
 
         // Settings
         Route::get('/settings', [SettingsController::class, 'index']);

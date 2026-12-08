@@ -10,32 +10,38 @@ class JawwalService
 {
     private const API = 'https://esales.jawwal.ps/PaltelJawwalSalesAPIProxy';
 
-    // ── Authentication ────────────────────────────────────────────────────────
+    // Headers required by the Jawwal server (checks Referer + User-Agent)
+    private const HEADERS = [
+        'Referer'    => 'https://esales.jawwal.ps/jawwalPaltelSales/',
+        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36',
+        'Accept'     => 'application/json, text/plain, */*',
+    ];
 
-    /**
-     * Returns a valid JWT token for the Jawwal portal.
-     * Caches the token in settings; re-authenticates when expired.
-     */
-    public function getToken(): string
+    // ── Token cache ───────────────────────────────────────────────────────────
+
+    public function getCachedToken(): ?string
     {
-        $cached  = DB::table('settings')->where('key', 'jawwal_jwt')->value('value');
+        $token   = DB::table('settings')->where('key', 'jawwal_jwt')->value('value');
         $expires = (int) DB::table('settings')->where('key', 'jawwal_jwt_exp')->value('value');
-
-        if ($cached && $expires > time() + 60) {
-            return $cached;
-        }
-
-        return $this->authenticate();
+        return ($token && $expires > time() + 60) ? $token : null;
     }
 
+    public function getToken(): string
+    {
+        $cached = $this->getCachedToken();
+        if ($cached) return $cached;
+        throw new \RuntimeException('لم يتم تسجيل الدخول في جوال. يرجى المصادقة أولاً.');
+    }
+
+    // ── Stage 1: Handshake + Authenticate ────────────────────────────────────
+
     /**
-     * Full login flow:
-     *  1. handShakingApi  → extract encryption key
-     *  2. POST authenticate with AES-encrypted credentials
-     *  3. POST refreshtoken (extends expiry to ~12 h)
-     *  4. Cache token + expiry in settings
+     * Returns:
+     *   ['step' => 'done']                    — JWT obtained, cached
+     *   ['step' => 'otp']                      — OTP sent to phone; use verifyOtp() next
+     *   ['step' => 'credentials_missing']
      */
-    public function authenticate(): string
+    public function startAuth(): array
     {
         $settings = DB::table('settings')->whereIn('key', [
             'jawwal_portal_username',
@@ -48,85 +54,176 @@ class JawwalService
         $usercode = $settings['jawwal_portal_usercode'] ?? '';
 
         if (!$username || !$password) {
-            throw new \RuntimeException('بيانات دخول جوال غير مكتملة. يرجى ضبطها في الإعدادات.');
+            return ['step' => 'credentials_missing', 'error' => 'بيانات دخول جوال غير مكتملة. يرجى ضبطها في الإعدادات.'];
         }
 
-        // 1. Handshake → get encryption key
-        $hs = Http::timeout(10)->get(self::API . '/handShakingApi');
+        // 1. Handshake → extract encryptoCode
+        $hs = Http::timeout(10)->withHeaders(self::HEADERS)->get(self::API . '/handShakingApi');
         if (!$hs->ok()) {
-            throw new \RuntimeException('فشل الاتصال بخادم جوال (handshake).');
+            return ['step' => 'error', 'error' => 'فشل الاتصال بخادم جوال (handshake). HTTP ' . $hs->status()];
         }
-        $hsData = $hs->json('data', '');
-        $key    = $this->deriveKeyFromHandshake($hsData);
 
-        // 2. Encrypt credentials using CryptoJS-compatible AES
+        $hsData       = $hs->json('data', '');
+        $encryptoCode = $this->extractEncryptoCode($hsData);
+        $key          = base64_decode(base64_decode($encryptoCode));
+
+        // 2. Encrypt credentials
         $usernameEnc = $this->cryptoJsEncrypt($username, $key);
         $passwordEnc = $this->cryptoJsEncrypt($password, $key);
         $loginKey    = DB::table('settings')->where('key', 'jawwal_unique_login_key')->value('value') ?? '';
         $loginKeyEnc = $this->cryptoJsEncrypt($loginKey, $key);
 
         // 3. Authenticate
-        $auth = Http::timeout(15)->post(self::API . '/authenticate', [
-            'username'      => $usernameEnc,
-            'password'      => $passwordEnc,
-            'usercode'      => base64_encode($usercode ?: $username),
-            'uniqeLoginKey' => $loginKeyEnc,
-        ]);
+        $auth = Http::timeout(15)
+            ->withHeaders(array_merge(self::HEADERS, ['Content-Type' => 'application/json']))
+            ->post(self::API . '/authenticate', [
+                'username'      => $usernameEnc,
+                'password'      => $passwordEnc,
+                'usercode'      => base64_encode($usercode ?: $username),
+                'uniqeLoginKey' => $loginKeyEnc,
+            ]);
 
-        if (!$auth->ok() || ($auth->json('data.token') === null)) {
-            $msg = $auth->json('msg') ?? $auth->json('statusCode') ?? 'خطأ في تسجيل الدخول';
-            throw new \RuntimeException('فشل تسجيل الدخول في جوال: ' . $msg);
+        if (!$auth->ok()) {
+            return ['step' => 'error', 'error' => 'خطأ في التواصل مع خادم جوال: HTTP ' . $auth->status()];
         }
 
         $token          = $auth->json('data.token');
+        $userId         = $auth->json('data.userSetup.userId');
         $uniqueLoginKey = $auth->json('data.userSetup.uniqueUserKey', $loginKey);
 
-        // 4. Refresh token (longer expiry: ~12 h)
-        $refresh = Http::timeout(10)
-            ->withToken($token)
-            ->post(self::API . '/refreshtoken?isRefreshToken=true', ['value' => 'value']);
-
-        if ($refresh->ok() && $refresh->json('token')) {
-            $token = $refresh->json('token');
+        // Direct login: token returned immediately
+        if ($token && $userId) {
+            $this->storeToken($token, $uniqueLoginKey);
+            return ['step' => 'done'];
         }
 
-        // 5. Cache token (expire in 11 h to be safe)
-        SettingsHelper::set('jawwal_jwt',             $token);
-        SettingsHelper::set('jawwal_jwt_exp',          (string)(time() + 39600));
-        SettingsHelper::set('jawwal_unique_login_key', $uniqueLoginKey);
+        // OTP flow: store session state so verifyOtp() can use it
+        // Keep encryptoCode so sendOtpSms() can encrypt again
+        SettingsHelper::set('jawwal_auth_code',    $encryptoCode);
+        SettingsHelper::set('jawwal_auth_exp',      (string)(time() + 300)); // 5 min
 
-        return $token;
+        return ['step' => 'otp', 'message' => 'سيُرسل رمز التحقق على هاتفك المرتبط بحساب جوال.'];
+    }
+
+    // ── Stage 2a: Send OTP SMS ─────────────────────────────────────────────────
+
+    /**
+     * Triggers Jawwal to send an SMS with the OTP code.
+     * Returns ['ok' => true] or ['ok' => false, 'error' => '...']
+     */
+    public function sendOtpSms(): array
+    {
+        $encryptoCode = DB::table('settings')->where('key', 'jawwal_auth_code')->value('value') ?? '';
+        $exp          = (int) DB::table('settings')->where('key', 'jawwal_auth_exp')->value('value');
+
+        if (!$encryptoCode || $exp < time()) {
+            return ['ok' => false, 'error' => 'انتهت جلسة المصادقة. يرجى البدء من جديد.'];
+        }
+
+        $settings = DB::table('settings')->whereIn('key', [
+            'jawwal_portal_username', 'jawwal_portal_password',
+        ])->pluck('value', 'key')->toArray();
+
+        $key         = base64_decode(base64_decode($encryptoCode));
+        $usernameEnc = $this->cryptoJsEncrypt($settings['jawwal_portal_username'] ?? '', $key);
+        $passwordEnc = $this->cryptoJsEncrypt($settings['jawwal_portal_password'] ?? '', $key);
+
+        $resp = Http::timeout(15)
+            ->withHeaders(array_merge(self::HEADERS, ['Content-Type' => 'application/json']))
+            ->post(self::API . '/sendSms', [
+                'username' => $usernameEnc,
+                'password' => $passwordEnc,
+            ]);
+
+        if (!$resp->ok()) {
+            return ['ok' => false, 'error' => 'فشل إرسال SMS: HTTP ' . $resp->status()];
+        }
+
+        $statusCode = $resp->json('statusCode') ?? $resp->json('status');
+        if ($statusCode !== 'Success') {
+            $data = $resp->json('data') ?? '';
+            if ($data === 'too many SMS sent') {
+                return ['ok' => false, 'error' => 'تجاوزت الحد المسموح به من المحاولات. يرجى الانتظار.'];
+            }
+            return ['ok' => false, 'error' => 'فشل إرسال SMS: ' . ($data ?: $statusCode)];
+        }
+
+        // Store the userId returned (Jawwal may return it in data field)
+        $userId = $resp->json('data');
+        if ($userId) {
+            SettingsHelper::set('jawwal_auth_userid', (string) $userId);
+        }
+
+        // Extend expiry to 10 minutes for OTP entry
+        SettingsHelper::set('jawwal_auth_exp', (string)(time() + 600));
+
+        return ['ok' => true];
+    }
+
+    // ── Stage 2b: Verify OTP ──────────────────────────────────────────────────
+
+    /**
+     * Submits the OTP code to complete authentication.
+     * Returns ['ok' => true] or ['ok' => false, 'error' => '...']
+     */
+    public function verifyOtp(string $code): array
+    {
+        $encryptoCode = DB::table('settings')->where('key', 'jawwal_auth_code')->value('value') ?? '';
+        $exp          = (int) DB::table('settings')->where('key', 'jawwal_auth_exp')->value('value');
+        $userId       = DB::table('settings')->where('key', 'jawwal_auth_userid')->value('value')
+            ?? DB::table('settings')->where('key', 'jawwal_portal_username')->value('value')
+            ?? '';
+
+        if (!$encryptoCode || $exp < time()) {
+            return ['ok' => false, 'error' => 'انتهت جلسة المصادقة. يرجى البدء من جديد.'];
+        }
+
+        $resp = Http::timeout(15)
+            ->withHeaders(array_merge(self::HEADERS, ['Content-Type' => 'application/json; charset=UTF-8']))
+            ->post(self::API . '/authenticateViaSms?' . http_build_query([
+                'userId' => $userId,
+                'code'   => $code,
+            ]), ['value' => 'value']);
+
+        if (!$resp->ok()) {
+            return ['ok' => false, 'error' => 'فشل التحقق: HTTP ' . $resp->status()];
+        }
+
+        $statusCode = $resp->json('statusCode') ?? $resp->json('data.statusCode');
+        $token      = $resp->json('data.token') ?? $resp->json('token');
+
+        if ($statusCode !== 'Success' || !$token) {
+            $msg = $resp->json('msg') ?? $resp->json('data.msg') ?? 'رمز التحقق غير صحيح.';
+            return ['ok' => false, 'error' => $msg];
+        }
+
+        $uniqueLoginKey = $resp->json('data.userSetup.uniqueUserKey', '');
+        $this->storeToken($token, $uniqueLoginKey);
+
+        // Clean up session state
+        SettingsHelper::set('jawwal_auth_code',   '');
+        SettingsHelper::set('jawwal_auth_userid',  '');
+
+        return ['ok' => true];
     }
 
     // ── Orders ─────────────────────────────────────────────────────────────────
 
-    /**
-     * GET /getUserOrders?from=YYYY-MM-DD&to=YYYY-MM-DD&status=STATUS
-     * Returns the raw data array from Jawwal.
-     */
     public function getOrders(string $from, string $to, string $status = ''): array
     {
         $token = $this->getToken();
 
+        $params = array_filter(['from' => $from, 'to' => $to, 'status' => $status]);
+
         $resp = Http::timeout(20)
+            ->withHeaders(self::HEADERS)
             ->withToken($token)
-            ->get(self::API . '/getUserOrders', array_filter([
-                'from'   => $from,
-                'to'     => $to,
-                'status' => $status,
-            ]));
+            ->get(self::API . '/getUserOrders', $params);
 
         if ($resp->status() === 401) {
-            // Token expired; force re-auth once
+            // Token expired — clear it and throw so the frontend can re-auth
             SettingsHelper::set('jawwal_jwt_exp', '0');
-            $token = $this->getToken();
-            $resp  = Http::timeout(20)
-                ->withToken($token)
-                ->get(self::API . '/getUserOrders', array_filter([
-                    'from'   => $from,
-                    'to'     => $to,
-                    'status' => $status,
-                ]));
+            throw new \RuntimeException('انتهت صلاحية الجلسة. يرجى تسجيل الدخول مجدداً.');
         }
 
         if (!$resp->ok()) {
@@ -136,36 +233,59 @@ class JawwalService
         return $resp->json() ?? [];
     }
 
-    // ── Crypto helpers ─────────────────────────────────────────────────────────
+    // ── Logout ────────────────────────────────────────────────────────────────
 
-    /**
-     * Handshake response format: "prefix_BASE64_suffix"
-     * Extract the middle part (between first and last underscore),
-     * then derive key with double base64-decode, matching the Angular app.
-     */
-    private function deriveKeyFromHandshake(string $data): string
+    public function logout(): void
+    {
+        SettingsHelper::set('jawwal_jwt',         '');
+        SettingsHelper::set('jawwal_jwt_exp',      '0');
+        SettingsHelper::set('jawwal_auth_code',    '');
+        SettingsHelper::set('jawwal_auth_userid',  '');
+        SettingsHelper::set('jawwal_unique_login_key', '');
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private function extractEncryptoCode(string $data): string
     {
         $first = strpos($data, '_');
         $last  = strrpos($data, '_');
 
         if ($first === false || $last === $first) {
-            throw new \RuntimeException('استجابة handshake غير متوقعة من جوال.');
+            throw new \RuntimeException('استجابة handshake غير متوقعة: ' . substr($data, 0, 50));
         }
 
-        $encryptoCode = substr($data, $first + 1, $last - $first - 1);
-        return base64_decode(base64_decode($encryptoCode));
+        return substr($data, $first + 1, $last - $first - 1);
+    }
+
+    private function storeToken(string $token, string $uniqueLoginKey = ''): void
+    {
+        // Extend via refreshtoken (12-hour expiry)
+        $refresh = Http::timeout(10)
+            ->withHeaders(self::HEADERS)
+            ->withToken($token)
+            ->post(self::API . '/refreshtoken?isRefreshToken=true', ['value' => 'value']);
+
+        if ($refresh->ok() && $refresh->json('token')) {
+            $token = $refresh->json('token');
+        }
+
+        SettingsHelper::set('jawwal_jwt',             $token);
+        SettingsHelper::set('jawwal_jwt_exp',          (string)(time() + 39600)); // 11 h
+        if ($uniqueLoginKey) {
+            SettingsHelper::set('jawwal_unique_login_key', $uniqueLoginKey);
+        }
     }
 
     /**
      * Replicates CryptoJS.AES.encrypt(value, passphrase).toString()
-     * Uses EVP_BytesToKey (MD5) for key derivation with a random 8-byte salt.
-     * Output: Base64("Salted__" + salt(8) + ciphertext)
+     * EVP_BytesToKey (MD5) + AES-256-CBC, random 8-byte salt.
      */
     private function cryptoJsEncrypt(string $value, string $passphrase): string
     {
-        $salt    = random_bytes(8);
-        $salted  = '';
-        $dx      = '';
+        $salt   = random_bytes(8);
+        $salted = '';
+        $dx     = '';
         while (strlen($salted) < 48) {
             $dx     = md5($dx . $passphrase . $salt, true);
             $salted .= $dx;
@@ -174,19 +294,5 @@ class JawwalService
         $iv        = substr($salted, 32, 16);
         $encrypted = openssl_encrypt($value, 'aes-256-cbc', $aesKey, OPENSSL_RAW_DATA, $iv);
         return base64_encode('Salted__' . $salt . $encrypted);
-    }
-
-    // ── Credential management ─────────────────────────────────────────────────
-
-    /** Force a fresh login and return the new token (useful for "Test connection"). */
-    public function forceAuthenticate(): array
-    {
-        SettingsHelper::set('jawwal_jwt_exp', '0');
-        try {
-            $token = $this->authenticate();
-            return ['ok' => true, 'token_prefix' => substr($token, 0, 20) . '...'];
-        } catch (\Throwable $e) {
-            return ['ok' => false, 'error' => $e->getMessage()];
-        }
     }
 }

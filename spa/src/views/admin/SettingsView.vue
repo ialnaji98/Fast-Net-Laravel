@@ -348,14 +348,10 @@
           </div>
         </div>
 
-        <div class="set-footer" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <div class="set-footer">
           <button class="btn primary" @click="saveJawwal" :disabled="jwSaving">
             {{ jwSaving ? 'جاري الحفظ…' : 'حفظ' }}
           </button>
-          <button class="btn" @click="testJawwal" :disabled="jwTesting">
-            {{ jwTesting ? 'جاري الاختبار…' : 'اختبار الاتصال' }}
-          </button>
-          <span v-if="jwMsg" :style="`color:${jwOk?'var(--ok)':'var(--danger)'}`">{{ jwMsg }}</span>
         </div>
       </div>
 
@@ -387,9 +383,6 @@ const form = ref({
 })
 
 const jwSaving = ref(false)
-const jwTesting = ref(false)
-const jwMsg = ref('')
-const jwOk = ref(false)
 
 const tg = ref({
   step: 1, configured: false,
@@ -552,19 +545,6 @@ async function saveJawwal() {
     toast('تم حفظ بيانات جوال')
   } catch (e) { fail(e) }
   finally { jwSaving.value = false }
-}
-
-async function testJawwal() {
-  jwTesting.value = true; jwMsg.value = ''; jwOk.value = false
-  try {
-    const r = await api('/admin/jawwal/test', { method: 'POST' })
-    jwOk.value = r.ok
-    jwMsg.value = r.ok ? '✓ تم الاتصال بنجاح' : (r.error || 'فشل الاتصال')
-  } catch (e) {
-    jwOk.value = false
-    jwMsg.value = e?.response?.data?.error || 'تعذّر الاتصال'
-  }
-  finally { jwTesting.value = false }
 }
 
 onMounted(load)
