@@ -213,7 +213,12 @@ class JawwalService
     {
         $token = $this->getToken();
 
-        $params = array_filter(['from' => $from, 'to' => $to, 'status' => $status]);
+        // Jawwal expects DD/MM/YYYY format
+        $toDate = fn(string $d) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)
+            ? date('d/m/Y', strtotime($d))
+            : $d;
+
+        $params = array_filter(['from' => $toDate($from), 'to' => $toDate($to), 'status' => $status]);
 
         $resp = Http::timeout(20)
             ->withHeaders(self::HEADERS)
@@ -262,7 +267,7 @@ class JawwalService
     {
         // Extend via refreshtoken (12-hour expiry)
         $refresh = Http::timeout(10)
-            ->withHeaders(self::HEADERS)
+            ->withHeaders(array_merge(self::HEADERS, ['isRefreshToken' => 'true']))
             ->withToken($token)
             ->post(self::API . '/refreshtoken?isRefreshToken=true', ['value' => 'value']);
 

@@ -62,10 +62,10 @@
           </div>
           <select v-model="statusFilter" @change="load" class="filter-select">
             <option value="">كل الحالات</option>
-            <option value="pending">معلّق</option>
-            <option value="approved">موافق</option>
-            <option value="rejected">مرفوض</option>
-            <option value="cancelled">ملغى</option>
+            <option value="Completed">مكتملة</option>
+            <option value="Pending">معلّقة</option>
+            <option value="Rejected">مرفوضة</option>
+            <option value="Cancelled">ملغاة</option>
           </select>
           <button v-if="statusFilter" class="btn sm" @click="statusFilter='';load()">مسح</button>
         </div>
@@ -248,19 +248,20 @@ async function load() {
 
 function statusClass(s) {
   if (!s) return 'badge-default'
-  s = String(s).toLowerCase()
-  if (s.includes('approv') || s.includes('accept') || s === 'done' || s === 'completed') return 'badge-ok'
-  if (s.includes('reject') || s.includes('cancel') || s === 'failed') return 'badge-err'
-  if (s.includes('pend') || s === 'new' || s === 'submitted') return 'badge-warn'
+  const l = String(s).toLowerCase()
+  if (l.includes('complet') || l.includes('approv') || l.includes('accept') || l === 'done') return 'badge-ok'
+  if (l.includes('reject') || l.includes('cancel') || l === 'failed') return 'badge-err'
+  if (l.includes('pend') || l === 'new' || l === 'submitted' || l === 'inprogress') return 'badge-warn'
   return 'badge-default'
 }
 
 function statusLabel(s) {
   if (!s) return '—'
   const map = {
-    pending: 'معلّق', new: 'جديد', submitted: 'مرسل',
-    approved: 'موافق', accepted: 'موافق', done: 'منجز', completed: 'منجز',
-    rejected: 'مرفوض', cancelled: 'ملغى', canceled: 'ملغى', failed: 'فاشل',
+    completed: 'مكتملة', done: 'منجزة',
+    pending: 'معلّقة', new: 'جديد', submitted: 'مرسل', inprogress: 'جاري',
+    approved: 'موافق', accepted: 'موافق',
+    rejected: 'مرفوضة', cancelled: 'ملغاة', canceled: 'ملغاة', failed: 'فاشل',
   }
   return map[s.toLowerCase()] || s
 }
