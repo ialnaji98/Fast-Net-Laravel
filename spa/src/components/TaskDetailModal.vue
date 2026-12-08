@@ -45,6 +45,22 @@
             <p class="task-detail-body note-admin">{{ task.admin_note }}</p>
           </div>
 
+          <!-- Inventory section -->
+          <div class="task-detail-section">
+            <div class="task-detail-sec-title">الأصناف المستخدمة من المخزون</div>
+            <div v-if="withdrawalsLoading" class="comments-loading">جاري التحميل…</div>
+            <template v-else>
+              <div v-if="!withdrawals.length" class="comments-empty">لا توجد أصناف مسحوبة</div>
+              <div v-for="w in withdrawals" :key="w.id" class="inv-row">
+                <div class="inv-row-info">
+                  <span class="inv-item-name">{{ w.item_name }}</span>
+                  <span class="inv-item-meta">{{ w.user_name }} · {{ w.qty }} {{ w.unit }}</span>
+                </div>
+                <button class="icon-btn danger" @click="removeWithdrawal(w)" v-html="icon('trash',14)" title="استرداد الصنف" />
+              </div>
+            </template>
+          </div>
+
           <!-- Comments -->
           <div class="task-detail-section">
             <div class="task-detail-sec-title">التعليقات</div>
@@ -124,25 +140,38 @@ const emit  = defineEmits(['close', 'reload', 'edit'])
 
 const { api } = useApi()
 
-const comments       = ref([])
-const commentsLoading = ref(false)
-const newComment     = ref('')
-const commentImage   = ref(null)
-const savingComment  = ref(false)
-const detailNote     = ref('')
-const saving         = ref(false)
-const lightbox       = ref(null)
+const comments        = ref([])
+const commentsLoading  = ref(false)
+const newComment      = ref('')
+const commentImage    = ref(null)
+const savingComment   = ref(false)
+const detailNote      = ref('')
+const saving          = ref(false)
+const lightbox        = ref(null)
+const withdrawals     = ref([])
+const withdrawalsLoading = ref(false)
 
 watch(() => props.task, async (t) => {
   if (!t) return
   comments.value     = []
+  withdrawals.value  = []
   newComment.value   = ''
   commentImage.value = null
   detailNote.value   = ''
-  commentsLoading.value = true
-  try { comments.value = (await api(`/tasks/${t.id}/comments`)).comments || [] }
-  catch {}
-  finally { commentsLoading.value = false }
+  commentsLoading.value  = true
+  withdrawalsLoading.value = true
+  try {
+    const [commentRes, withdrawalRes] = await Promise.all([
+      api(`/tasks/${t.id}/comments`),
+      api(`/admin/tasks/${t.id}/withdrawals`),
+    ])
+    comments.value    = commentRes.comments || []
+    withdrawals.value = withdrawalRes.rows  || []
+  } catch {}
+  finally {
+    commentsLoading.value  = false
+    withdrawalsLoading.value = false
+  }
 })
 
 function pickImage(e) {
@@ -167,6 +196,15 @@ async function postComment() {
     comments.value = (await api(`/tasks/${props.task.id}/comments`)).comments || []
   } catch (e) { fail(e) }
   finally { savingComment.value = false }
+}
+
+async function removeWithdrawal(w) {
+  if (!confirm(`استرداد "${w.item_name}" (${w.qty} ${w.unit}) من المخزون؟`)) return
+  try {
+    await api(`/admin/inventory/withdrawals/${w.id}`, { method: 'DELETE' })
+    withdrawals.value = withdrawals.value.filter(x => x.id !== w.id)
+    toast('تم الاسترداد')
+  } catch (e) { fail(e) }
 }
 
 async function closeTask() {
@@ -223,6 +261,13 @@ function priorityLabel(p) { return { high: 'عالية', normal: 'عادية', l
 .note-submit          { color:var(--accent) }
 .note-admin           { color:var(--ok) }
 .detail-note-input    { width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:var(--surface); color:var(--ink); font-size:14px; resize:vertical; font-family:inherit; box-sizing:border-box }
+
+/* Inventory */
+.inv-row              { display:flex; justify-content:space-between; align-items:center; background:var(--surface-2); border-radius:8px; padding:7px 10px; margin-bottom:6px }
+.inv-row-info         { display:flex; flex-direction:column; gap:2px; min-width:0 }
+.inv-item-name        { font-size:13px; font-weight:600; color:var(--ink) }
+.inv-item-meta        { font-size:11px; color:var(--muted) }
+
 .comments-loading     { font-size:13px; color:var(--muted); padding:4px 0 }
 .comments-empty       { font-size:13px; color:var(--muted); padding:4px 0 }
 .comment-item         { background:var(--surface-2); border-radius:8px; padding:8px 10px; margin-bottom:8px }

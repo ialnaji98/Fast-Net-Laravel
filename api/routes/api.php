@@ -98,6 +98,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/inventory/withdraw',     [InventoryController::class, 'withdraw']);
     Route::get('/me/withdrawals',          [InventoryController::class, 'myWithdrawals']);
     Route::delete('/inventory/withdrawals/{id}', [InventoryController::class, 'cancelWithdrawal']);
+    Route::get('/tasks/{id}/withdrawals',                [InventoryController::class, 'taskWithdrawals']);
+    Route::delete('/tasks/{id}/withdrawals/{wid}',       [InventoryController::class, 'cancelTaskWithdrawal']);
 
     // Leaves (employee)
     Route::get('/me/leaves',      [LeaveController::class, 'myLeaves']);
@@ -151,6 +153,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Tasks (admin)
         Route::get('/tasks',                [TaskController::class, 'index']);
         Route::get('/tasks/{id}',           [TaskController::class, 'show']);
+        Route::get('/tasks/{id}/withdrawals', [InventoryController::class, 'taskWithdrawals']);
         Route::post('/tasks',               [TaskController::class, 'store']);
         Route::put('/tasks/{id}',           [TaskController::class, 'update']);
         Route::post('/tasks/close-all',     [TaskController::class, 'closeAll']);

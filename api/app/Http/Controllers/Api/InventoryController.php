@@ -321,6 +321,40 @@ class InventoryController extends BaseApiController
         return response()->json(['rows' => $rows]);
     }
 
+    // GET /api/tasks/{id}/withdrawals — all withdrawals linked to a task
+    public function taskWithdrawals(int $id)
+    {
+        $rows = DB::table('inventory_withdrawals as iw')
+            ->join('inventory_items as ii', 'ii.id', '=', 'iw.item_id')
+            ->join('users as u', 'u.id', '=', 'iw.user_id')
+            ->where('iw.task_id', $id)
+            ->select('iw.*', 'ii.name as item_name', 'ii.unit', 'u.name as user_name')
+            ->orderByDesc('iw.created_at')
+            ->get();
+        return response()->json(['rows' => $rows]);
+    }
+
+    // DELETE /api/tasks/{id}/withdrawals/{wid} — employee cancels own task withdrawal
+    public function cancelTaskWithdrawal(Request $request, int $id, int $wid)
+    {
+        $uid = $request->user()->id;
+        $row = DB::table('inventory_withdrawals')
+            ->where('id', $wid)
+            ->where('task_id', $id)
+            ->where('user_id', $uid)
+            ->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+
+        $task = DB::table('tasks')->where('id', $id)->first();
+        if ($task && $task->status === 'closed') {
+            return response()->json(['error' => 'لا يمكن التعديل على مهمة مغلقة.'], 422);
+        }
+
+        DB::table('inventory_items')->where('id', $row->item_id)->increment('qty_in_stock', $row->qty);
+        DB::table('inventory_withdrawals')->where('id', $wid)->delete();
+        return response()->json(['ok' => true]);
+    }
+
     // DELETE /api/admin/inventory/withdrawals/:id
     public function destroyWithdrawal(int $id)
     {

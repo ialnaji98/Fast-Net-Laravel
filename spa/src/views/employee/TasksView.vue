@@ -106,6 +106,33 @@
             </div>
           </div>
 
+          <!-- Inventory -->
+          <div class="task-detail-section">
+            <div class="task-detail-sec-title">الأصناف المستخدمة من المخزون</div>
+            <div v-if="withdrawalsLoading" class="comments-loading">جاري التحميل…</div>
+            <template v-else>
+              <div v-if="!withdrawals.length" class="comments-empty">لا توجد أصناف مسحوبة</div>
+              <div v-for="w in withdrawals" :key="w.id" class="inv-row">
+                <div class="inv-row-info">
+                  <span class="inv-item-name">{{ w.item_name }}</span>
+                  <span class="inv-item-meta">{{ w.qty }} {{ w.unit }}<span v-if="w.user_id !== auth.user?.id"> · {{ w.user_name }}</span></span>
+                </div>
+                <button v-if="w.user_id === auth.user?.id && detail.status !== 'closed'"
+                  class="icon-btn danger" @click="removeWithdrawal(w)" v-html="icon('trash',14)" title="استرداد الصنف" />
+              </div>
+              <div v-if="detail.status !== 'closed'" class="inv-add-form">
+                <select v-model="pickItem" class="filter-select inv-select">
+                  <option :value="null" disabled>اختر صنفاً…</option>
+                  <option v-for="it in inventoryItems" :key="it.id" :value="it">{{ it.name }} ({{ it.qty_in_stock }} {{ it.unit }})</option>
+                </select>
+                <input v-model.number="pickQty" type="number" min="1" class="inv-qty-input" placeholder="الكمية" />
+                <button class="btn primary sm" @click="withdrawItem" :disabled="!pickItem || pickQty < 1 || withdrawing">
+                  {{ withdrawing ? '…' : 'سحب' }}
+                </button>
+              </div>
+            </template>
+          </div>
+
           <!-- Comments -->
           <div class="task-detail-section">
             <div class="task-detail-sec-title">التعليقات</div>
@@ -201,6 +228,12 @@ const newComment    = ref('')
 const commentImage  = ref(null)
 const savingComment = ref(false)
 const lightbox      = ref(null)
+const withdrawals   = ref([])
+const withdrawalsLoading = ref(false)
+const inventoryItems = ref([])
+const pickItem      = ref(null)
+const pickQty       = ref(1)
+const withdrawing   = ref(false)
 
 const filtered = computed(() => rows.value.filter(t => t.status === tab.value))
 const count    = (s) => rows.value.filter(t => t.status === s).length
@@ -212,13 +245,62 @@ function statusLabel(s)   { return { open: 'مفتوحة', submitted: 'بانت�
 
 async function viewTask(t) {
   detail.value = t
-  comments.value = []
-  newComment.value = ''
-  commentImage.value = null
-  commentsLoading.value = true
-  try { comments.value = (await api(`/tasks/${t.id}/comments`)).comments || [] }
-  catch (e) { /* silent */ }
-  finally { commentsLoading.value = false }
+  comments.value      = []
+  withdrawals.value   = []
+  pickItem.value      = null
+  pickQty.value       = 1
+  newComment.value    = ''
+  commentImage.value  = null
+  commentsLoading.value     = true
+  withdrawalsLoading.value  = true
+  try {
+    const [commentRes, withdrawalRes] = await Promise.all([
+      api(`/tasks/${t.id}/comments`),
+      api(`/tasks/${t.id}/withdrawals`),
+    ])
+    comments.value    = commentRes.comments || []
+    withdrawals.value = withdrawalRes.rows  || []
+    if (t.status !== 'closed' && !inventoryItems.value.length) {
+      const invRes = await api('/inventory/items')
+      inventoryItems.value = invRes.rows || []
+    }
+  } catch (e) { /* silent */ }
+  finally {
+    commentsLoading.value    = false
+    withdrawalsLoading.value = false
+  }
+}
+
+async function withdrawItem() {
+  if (!pickItem.value || pickQty.value < 1) return
+  withdrawing.value = true
+  try {
+    await api('/inventory/withdraw', {
+      method: 'POST',
+      data: { item_id: pickItem.value.id, qty: pickQty.value, task_id: detail.value.id },
+    })
+    toast(`تم سحب ${pickQty.value} ${pickItem.value.unit} من ${pickItem.value.name}`)
+    pickItem.value  = null
+    pickQty.value   = 1
+    const [withdrawalRes, invRes] = await Promise.all([
+      api(`/tasks/${detail.value.id}/withdrawals`),
+      api('/inventory/items'),
+    ])
+    withdrawals.value    = withdrawalRes.rows || []
+    inventoryItems.value = invRes.rows || []
+  } catch (e) { fail(e) }
+  finally { withdrawing.value = false }
+}
+
+async function removeWithdrawal(w) {
+  if (!confirm(`استرداد "${w.item_name}" (${w.qty} ${w.unit}) للمخزون؟`)) return
+  try {
+    await api(`/tasks/${detail.value.id}/withdrawals/${w.id}`, { method: 'DELETE' })
+    withdrawals.value = withdrawals.value.filter(x => x.id !== w.id)
+    toast('تم الاسترداد')
+    const invRes = await api('/inventory/items')
+    inventoryItems.value = invRes.rows || []
+  } catch (e) { fail(e) }
 }
 
 function openSubmit(t) {
@@ -332,4 +414,13 @@ onMounted(load)
 .comment-img        { max-width:100%; max-height:260px; border-radius:8px; margin-top:6px; cursor:zoom-in; display:block }
 .lightbox           { position:fixed; inset:0; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center; z-index:9999; cursor:zoom-out; padding:16px; box-sizing:border-box }
 .lightbox img       { max-width:100%; max-height:100%; border-radius:8px; object-fit:contain }
+/* Inventory */
+.inv-row            { display:flex; justify-content:space-between; align-items:center; background:var(--surface-2); border-radius:8px; padding:7px 10px; margin-bottom:6px }
+.inv-row-info       { display:flex; flex-direction:column; gap:2px; min-width:0 }
+.inv-item-name      { font-size:13px; font-weight:600; color:var(--ink) }
+.inv-item-meta      { font-size:11px; color:var(--muted) }
+.inv-add-form       { display:flex; gap:6px; align-items:center; margin-top:8px; flex-wrap:wrap }
+.inv-select         { flex:1 1 160px; min-width:0 }
+.inv-qty-input      { width:70px; border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; outline:none; flex-shrink:0 }
+.inv-qty-input:focus { border-color:var(--primary) }
 </style>
