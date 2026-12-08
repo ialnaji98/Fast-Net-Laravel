@@ -20,7 +20,7 @@
       <div v-if="!requests.length" class="empty-state" style="min-height:80px">لا توجد طلبات</div>
       <div v-else class="req-list">
         <div v-for="r in requests" :key="r.id" class="req-card">
-          <div class="req-top">
+          <button type="button" class="req-head" @click="openReq = openReq === r.id ? null : r.id">
             <div>
               <div class="req-reason">{{ r.reason }}</div>
               <div class="req-sub">
@@ -35,16 +35,36 @@
             </div>
             <div class="req-right">
               <span class="req-amount">{{ fMoney(r.amount) }}</span>
-              <span v-if="r.day" class="req-date">{{ r.day }}</span>
+              <span class="badge" :class="r.status==='approved'?'green':r.status==='rejected'?'red':'yellow'">
+                {{ r.status==='approved' ? 'مسوّى' : r.status==='rejected' ? 'مرفوض' : 'معلّق' }}
+              </span>
             </div>
-          </div>
-          <div class="req-foot">
-            <span class="badge" :class="r.status==='approved'?'green':r.status==='rejected'?'red':'yellow'">
-              {{ r.status==='approved' ? 'مسوّى' : r.status==='rejected' ? 'مرفوض' : 'معلّق' }}
-            </span>
-            <button v-if="r.status === 'pending'" class="btn sm" @click="openEdit(r)">
-              <span v-html="icon('edit', 13)" /> تعديل
-            </button>
+          </button>
+
+          <!-- Expanded details -->
+          <div v-if="openReq === r.id" class="req-detail">
+            <div class="rd-row"><span>التاريخ</span><b>{{ r.day || '—' }}</b></div>
+            <div v-if="r.status !== 'pending'" class="rd-row">
+              <span>تاريخ القرار</span><b>{{ r.decided_at ? fDate(r.decided_at) : '—' }}</b>
+            </div>
+            <template v-if="r.status === 'approved'">
+              <div class="rd-row">
+                <span>طريقة الصرف</span>
+                <b>{{ r.account_name ? (r.account_bank || r.account_name) : 'نقداً' }}</b>
+              </div>
+              <div v-if="r.type === 'advance'" class="rd-row">
+                <span>مُسترد من الراتب</span>
+                <b :class="r.repaid ? 'clr-ok' : 'clr-warn'">{{ r.repaid ? 'نعم' : 'لا' }}</b>
+              </div>
+            </template>
+            <div v-if="r.admin_note" class="rd-row wide">
+              <span>ملاحظة المدير</span><b>{{ r.admin_note }}</b>
+            </div>
+            <div class="rd-actions">
+              <button v-if="r.status === 'pending'" class="btn sm" @click="openEdit(r)">
+                <span v-html="icon('edit', 13)" /> تعديل
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -169,7 +189,8 @@ const requests = ref([])
 const salaries = ref([])
 const showAdd  = ref(false)
 const editId   = ref(null)
-const openSal  = ref(null)   // salary whose breakdown is expanded
+const openSal  = ref(null)
+const openReq  = ref(null)
 
 // `deductions` includes the deducted advances; what is left is other deductions.
 const otherDeductions = (s) =>
@@ -245,6 +266,21 @@ onMounted(load)
 .req-amount { font-size: 16px; font-weight: 700; color: var(--primary); }
 .req-date { font-size: 11px; color: var(--muted); }
 .req-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--line); }
+/* Request card: tappable header + detail */
+.req-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  width: 100%; background: none; border: 0; padding: 0; cursor: pointer;
+  font: inherit; color: inherit; text-align: start;
+}
+.req-detail { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.rd-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 13px; padding: 3px 0; }
+.rd-row span { color: var(--muted); flex-shrink: 0; }
+.rd-row b { font-weight: 600; text-align: left; }
+.rd-row.wide { flex-direction: column; gap: 2px; }
+.rd-row.wide b { text-align: start; font-weight: 500; color: var(--ink); }
+.rd-actions { display: flex; justify-content: flex-end; padding-top: 4px; }
+.clr-ok   { color: var(--ok, #16a34a); }
+.clr-warn { color: var(--danger, #dc2626); }
 
 .req-star { color: var(--danger, #dc2626); }
 
