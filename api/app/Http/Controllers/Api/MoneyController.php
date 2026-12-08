@@ -228,7 +228,6 @@ class MoneyController extends BaseApiController
         $this->requirePerm('finance', 'edit');
         $row = DB::table('money_requests')->where('id', $id)->first();
         if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
-        if ($row->status !== 'pending') return response()->json(['error' => 'لا يمكن تعديل طلب محسوم.'], 422);
 
         $request->validate([
             'user_id'  => 'sometimes|integer',

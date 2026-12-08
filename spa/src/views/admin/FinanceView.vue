@@ -49,15 +49,15 @@
 
           <div class="req-actions">
             <template v-if="r.status === 'pending'">
-              <button class="btn sm" @click="openEdit(r)">
-                <span v-html="icon('edit', 13)" /> تعديل
-              </button>
               <button class="btn sm success" @click="openSettle(r)">
                 <span v-html="icon('check', 13)" /> تسوية
               </button>
               <button class="btn sm danger" @click="reject(r)">رفض</button>
             </template>
             <span v-else-if="r.status === 'approved'" class="badge green">مسوّى</span>
+            <button class="btn sm" @click="openEdit(r)">
+              <span v-html="icon('edit', 13)" /> تعديل
+            </button>
             <button class="icon-btn danger" @click="deleteRow(r)" v-html="icon('trash', 14)" title="حذف" />
           </div>
         </div>
@@ -69,7 +69,7 @@
       <div v-if="showAdd" class="modal-wrap in" @click.self="showAdd=false">
         <div class="modal">
           <header>
-            <h3>{{ editId ? 'تعديل العهدة' : 'طلب عهدة جديد' }}</h3>
+            <h3>{{ editId ? (form.type === 'advance' ? 'تعديل السلفة' : 'تعديل العهدة') : 'طلب جديد' }}</h3>
             <button class="icon-btn" @click="showAdd=false" v-html="icon('close', 22)" />
           </header>
           <div class="modal-body">
