@@ -180,10 +180,13 @@ class MoneyController extends BaseApiController
             : null;
 
         $data = [
-            'status'         => $request->status,
-            'admin_note'     => $this->str($request->input('note', '')),
-            'decided_at'     => $now,
-            'pay_account_id' => $payAccountId,
+            'status'           => $request->status,
+            'admin_note'       => $this->str($request->input('note', '')),
+            'decided_at'       => $now,
+            'pay_account_id'   => $payAccountId,
+            'transfer_ref'     => $payAccountId ? ($this->str($request->input('transfer_ref',     '')) ?: null) : null,
+            'transfer_account' => $payAccountId ? ($this->str($request->input('transfer_account', '')) ?: null) : null,
+            'transfer_note'    => $payAccountId ? ($this->str($request->input('transfer_note',    '')) ?: null) : null,
         ];
 
         DB::table('money_requests')->where('id', $id)->update($data);

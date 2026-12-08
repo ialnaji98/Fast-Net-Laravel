@@ -52,6 +52,15 @@
                 <span>طريقة الصرف</span>
                 <b>{{ r.account_name ? (r.account_bank || r.account_name) : 'نقداً' }}</b>
               </div>
+              <div v-if="r.transfer_ref" class="rd-row">
+                <span>رقم الحوالة</span><b class="dir-ltr">{{ r.transfer_ref }}</b>
+              </div>
+              <div v-if="r.transfer_account" class="rd-row">
+                <span>الحساب</span><b class="dir-ltr">{{ r.transfer_account }}</b>
+              </div>
+              <div v-if="r.transfer_note" class="rd-row wide">
+                <span>ملاحظة الحوالة</span><b>{{ r.transfer_note }}</b>
+              </div>
               <div v-if="r.type === 'advance'" class="rd-row">
                 <span>مُسترد من الراتب</span>
                 <b :class="r.repaid ? 'clr-ok' : 'clr-warn'">{{ r.repaid ? 'نعم' : 'لا' }}</b>
@@ -281,6 +290,7 @@ onMounted(load)
 .rd-actions { display: flex; justify-content: flex-end; padding-top: 4px; }
 .clr-ok   { color: var(--ok, #16a34a); }
 .clr-warn { color: var(--danger, #dc2626); }
+.dir-ltr  { direction: ltr; display: inline-block; }
 
 .req-star { color: var(--danger, #dc2626); }
 

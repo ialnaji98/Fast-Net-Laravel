@@ -43,6 +43,7 @@
           <div v-if="r.status === 'approved'" class="req-pay-info">
             <span v-html="icon('wallet', 13)" />
             <span>{{ r.account_name ? (r.account_bank || r.account_name) : 'نقداً' }}</span>
+            <span v-if="r.transfer_ref" class="transfer-ref">· {{ r.transfer_ref }}</span>
           </div>
           <span v-else-if="r.status === 'rejected'" class="badge red">مرفوض</span>
           <span v-else class="badge yellow">معلّق</span>
@@ -161,8 +162,19 @@
                   </option>
                 </select>
               </label>
-              <label>ملاحظة (اختياري)
-                <input v-model="settleModal.note" placeholder="ملاحظة للموظف" />
+              <template v-if="settleModal.pay_account_id">
+                <label>رقم الحوالة
+                  <input v-model="settleModal.transfer_ref" placeholder="اختياري" />
+                </label>
+                <label>الحساب المحوَّل إليه
+                  <input v-model="settleModal.transfer_account" placeholder="اختياري" />
+                </label>
+                <label>ملاحظة الحوالة
+                  <input v-model="settleModal.transfer_note" placeholder="اختياري" />
+                </label>
+              </template>
+              <label>ملاحظة للموظف
+                <input v-model="settleModal.note" placeholder="اختياري" />
               </label>
             </div>
           </div>
@@ -204,7 +216,7 @@ const form    = ref(emptyForm())
 const showAdd = ref(false)
 const editId  = ref(null)
 
-const settleModal = ref({ show: false, row: null, pay_account_id: '', note: '' })
+const settleModal = ref({ show: false, row: null, pay_account_id: '', note: '', transfer_ref: '', transfer_account: '', transfer_note: '' })
 
 function openAdd() {
   editId.value  = null
@@ -228,7 +240,7 @@ function openEdit(r) {
 }
 
 function openSettle(r) {
-  settleModal.value = { show: true, row: r, pay_account_id: '', note: '' }
+  settleModal.value = { show: true, row: r, pay_account_id: '', note: '', transfer_ref: '', transfer_account: '', transfer_note: '' }
 }
 
 async function load() {
@@ -268,9 +280,12 @@ async function confirmSettle() {
     await api(`/admin/money/${settleModal.value.row.id}/decide`, {
       method: 'POST',
       data: {
-        status:          'approved',
-        pay_account_id:  settleModal.value.pay_account_id || null,
-        note:            settleModal.value.note,
+        status:           'approved',
+        pay_account_id:   settleModal.value.pay_account_id || null,
+        note:             settleModal.value.note,
+        transfer_ref:     settleModal.value.transfer_ref     || null,
+        transfer_account: settleModal.value.transfer_account || null,
+        transfer_note:    settleModal.value.transfer_note    || null,
       },
     })
     toast('تمت التسوية')
@@ -322,7 +337,8 @@ onMounted(load)
   display: flex; align-items: center; justify-content: space-between;
   gap: 8px; padding-top: 8px; border-top: 1px solid var(--line);
 }
-.req-pay-info { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); }
+.req-pay-info { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.transfer-ref { font-size: 11.5px; color: var(--muted); }
 .req-actions { display: flex; gap: 6px; }
 
 .req-star { color: var(--danger, #dc2626); }
