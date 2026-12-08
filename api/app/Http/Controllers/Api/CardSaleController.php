@@ -30,7 +30,7 @@ class CardSaleController extends BaseApiController
     // POST /api/admin/cards
     public function store(Request $request)
     {
-        $this->requirePerm('cards', 'add');
+        $this->requirePerm('cards', 'sell');
         $request->validate([
             'category_id' => 'required|integer',
             'day'         => 'required|string',

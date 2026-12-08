@@ -116,7 +116,7 @@ class LeaveController extends BaseApiController
     // POST /api/admin/leaves/:id/decide
     public function decide(Request $request, int $id)
     {
-        $this->requirePerm('leaves', 'edit');
+        $this->requirePerm('leaves', 'approve');
         $request->validate(['status' => 'required|in:approved,rejected']);
         DB::table('leaves')->where('id', $id)->update([
             'status'     => $request->status,

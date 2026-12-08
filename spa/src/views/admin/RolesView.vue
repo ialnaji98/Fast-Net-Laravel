@@ -15,11 +15,12 @@
         <div class="list-info">
           <b>{{ r.name }}</b>
           <small>
-            <template v-if="r.is_system"><span class="badge amber" style="font-size:10px;padding:1px 6px;margin-left:4px">نظام</span></template>
+            <template v-if="r.is_system">
+              <span class="badge amber" style="font-size:10px;padding:1px 6px;margin-left:4px">نظام</span>
+            </template>
             {{ permCount(r.permissions) }} صلاحية من {{ ALL_PERMS.length }}
           </small>
         </div>
-        <!-- permission chips preview -->
         <div class="perm-chips">
           <span v-for="mod in activeModules(r.permissions)" :key="mod.key" class="perm-chip" :title="mod.label">
             {{ mod.label }}
@@ -34,7 +35,7 @@
 
     <!-- ===== Add / Edit Modal ===== -->
     <div v-if="showModal" class="modal-wrap in" @click.self="cancel">
-      <div class="modal" style="max-width:600px">
+      <div class="modal" style="max-width:680px">
         <header>
           <h3>{{ editing ? 'تعديل الدور' : 'دور جديد' }}</h3>
           <button class="icon-btn" @click="cancel" v-html="icon('close', 22)" />
@@ -62,44 +63,45 @@
               </div>
             </div>
 
-            <!-- Permissions matrix -->
+            <!-- Permissions -->
             <div style="margin-top:16px">
-              <div style="font-size:13px;font-weight:600;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
-                <span>الصلاحيات</span>
+              <div class="perm-header">
+                <span style="font-size:13px;font-weight:600">الصلاحيات</span>
                 <div style="display:flex;gap:8px">
                   <button class="btn sm ghost" @click="selectAll">تحديد الكل</button>
                   <button class="btn sm ghost" @click="clearAll">إلغاء الكل</button>
                 </div>
               </div>
 
-              <div class="perm-table-wrap">
-                <table class="perm-table">
-                  <thead>
-                    <tr>
-                      <th class="perm-module-col">الوحدة</th>
-                      <th v-for="a in ACTIONS" :key="a.key" class="perm-action-col">
-                        <div>{{ a.label }}</div>
-                        <input type="checkbox" :checked="isColAll(a.key)" @change="toggleCol(a.key, $event.target.checked)" title="تحديد العمود" />
-                      </th>
-                      <th class="perm-action-col" style="color:var(--primary)">الكل</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="mod in MODULES" :key="mod.key" :class="{ 'row-active': isRowAny(mod.key) }">
-                      <td class="perm-module-col">{{ mod.label }}</td>
-                      <td v-for="a in ACTIONS" :key="a.key" class="perm-cell">
-                        <input
-                          type="checkbox"
-                          :checked="hasPerm(mod.key, a.key)"
-                          @change="togglePerm(mod.key, a.key, $event.target.checked)"
-                        />
-                      </td>
-                      <td class="perm-cell">
-                        <input type="checkbox" :checked="isRowAll(mod.key)" @change="toggleRow(mod.key, $event.target.checked)" />
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+              <div class="perm-cards">
+                <div
+                  v-for="mod in MODULES"
+                  :key="mod.key"
+                  class="perm-card"
+                  :class="{ 'card-active': isRowAny(mod.key) }"
+                >
+                  <div class="perm-card-head">
+                    <span class="perm-card-label">{{ mod.label }}</span>
+                    <label class="perm-all-label" title="تحديد الكل">
+                      <input
+                        type="checkbox"
+                        :checked="isRowAll(mod.key)"
+                        :indeterminate="isRowAny(mod.key) && !isRowAll(mod.key)"
+                        @change="toggleRow(mod.key, $event.target.checked)"
+                      />
+                    </label>
+                  </div>
+                  <div class="perm-card-perms">
+                    <label v-for="p in mod.perms" :key="p.key" class="perm-label">
+                      <input
+                        type="checkbox"
+                        :checked="hasPerm(mod.key, p.key)"
+                        @change="togglePerm(mod.key, p.key, $event.target.checked)"
+                      />
+                      <span>{{ p.label }}</span>
+                    </label>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -124,30 +126,94 @@ import { toast, fail } from '../../composables/toast'
 const { api } = useApi()
 
 const MODULES = [
-  { key: 'attendance',   label: 'الحضور والغياب' },
-  { key: 'tasks',        label: 'المهام' },
-  { key: 'finance',      label: 'المالية' },
-  { key: 'salaries',    label: 'صرف الرواتب' },
-  { key: 'subscribers',  label: 'مشتركو الهوتسبوت' },
-  { key: 'accounts',     label: 'حسابات الشبكة' },
-  { key: 'broadband',    label: 'البرودباند' },
-  { key: 'devices',      label: 'الأجهزة والراوترات' },
-  { key: 'cards',        label: 'بطاقات المزود' },
-  { key: 'distributors', label: 'الموزعون' },
-  { key: 'expenses',     label: 'المصروفات' },
-  { key: 'inventory',    label: 'المخزون' },
-  { key: 'employees',    label: 'الموظفون' },
-  { key: 'leaves',       label: 'الإجازات' },
+  { key: 'attendance',   label: 'الحضور والغياب',      perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'tasks',        label: 'المهام',               perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'finance',      label: 'المالية',              perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة قيد' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'salaries',     label: 'الرواتب',              perms: [
+    { key: 'view',   label: 'عرض الرواتب' },
+    { key: 'pay',    label: 'صرف الراتب' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'subscribers',  label: 'مشتركو الهوتسبوت',    perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'accounts',     label: 'حسابات الشبكة',        perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'broadband',    label: 'البرودباند',           perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'devices',      label: 'الأجهزة والراوترات',   perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'cards',        label: 'بطاقات المزود',        perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'شراء مخزون' },
+    { key: 'sell',   label: 'بيع بطاقات' },
+    { key: 'edit',   label: 'تعديل التصنيفات' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'distributors', label: 'الموزعون',             perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة / قيود' },
+    { key: 'pay',    label: 'صرف مبلغ لموزع' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'expenses',     label: 'المصروفات',            perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'inventory',    label: 'المخزون',              perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة / استلام' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'employees',    label: 'الموظفون',             perms: [
+    { key: 'view',   label: 'عرض' },
+    { key: 'add',    label: 'إضافة' },
+    { key: 'edit',   label: 'تعديل' },
+    { key: 'delete', label: 'حذف' },
+  ]},
+  { key: 'leaves',       label: 'الإجازات',             perms: [
+    { key: 'view',    label: 'عرض' },
+    { key: 'add',     label: 'إضافة' },
+    { key: 'approve', label: 'اعتماد الإجازة' },
+    { key: 'delete',  label: 'حذف' },
+  ]},
 ]
 
-const ACTIONS = [
-  { key: 'view',   label: 'عرض' },
-  { key: 'add',    label: 'إضافة' },
-  { key: 'edit',   label: 'تعديل' },
-  { key: 'delete', label: 'حذف' },
-]
-
-const ALL_PERMS = MODULES.flatMap(m => ACTIONS.map(a => `${m.key}.${a.key}`))
+const ALL_PERMS = MODULES.flatMap(m => m.perms.map(p => `${m.key}.${p.key}`))
 
 const COLORS = [
   '#6366f1', '#3b82f6', '#0ea5e9', '#10b981',
@@ -155,9 +221,9 @@ const COLORS = [
   '#64748b', '#1e293b',
 ]
 
-const loading = ref(true)
-const saving  = ref(false)
-const rows    = ref([])
+const loading   = ref(true)
+const saving    = ref(false)
+const rows      = ref([])
 const showModal = ref(false)
 const editing   = ref(null)
 
@@ -172,12 +238,15 @@ function activeModules(perms) {
   return MODULES.filter(m => perms.some(p => p.startsWith(m.key + '.')))
 }
 
+function modPerms(modKey) {
+  return MODULES.find(m => m.key === modKey)?.perms ?? []
+}
+
 function hasPerm(mod, action) {
   return form.value.permissions.includes(`${mod}.${action}`)
 }
-function isRowAll(mod)  { return ACTIONS.every(a => hasPerm(mod, a.key)) }
-function isRowAny(mod)  { return ACTIONS.some(a => hasPerm(mod, a.key)) }
-function isColAll(action) { return MODULES.every(m => hasPerm(m.key, action)) }
+function isRowAll(mod)  { return modPerms(mod).every(p => hasPerm(mod, p.key)) }
+function isRowAny(mod)  { return modPerms(mod).some(p => hasPerm(mod, p.key)) }
 
 function togglePerm(mod, action, on) {
   const key = `${mod}.${action}`
@@ -186,11 +255,7 @@ function togglePerm(mod, action, on) {
 }
 
 function toggleRow(mod, on) {
-  ACTIONS.forEach(a => togglePerm(mod, a.key, on))
-}
-
-function toggleCol(action, on) {
-  MODULES.forEach(m => togglePerm(m.key, action, on))
+  modPerms(mod).forEach(p => togglePerm(mod, p.key, on))
 }
 
 function selectAll() { form.value.permissions = [...ALL_PERMS] }
@@ -265,25 +330,79 @@ onMounted(load)
 }
 .color-swatch:hover { transform: scale(1.2); }
 
-.perm-table-wrap {
-  overflow-x: auto; border-radius: 10px; border: 1px solid var(--border);
+/* ── Permission cards layout ── */
+.perm-header {
+  display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
 }
-.perm-table {
-  width: 100%; border-collapse: collapse; font-size: 13px;
+
+.perm-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
 }
-.perm-table thead tr {
-  background: var(--surface); border-bottom: 1px solid var(--border);
+
+.perm-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color .15s;
 }
-.perm-table th, .perm-table td {
-  padding: 8px 10px; text-align: center; white-space: nowrap;
+.perm-card.card-active {
+  border-color: var(--primary);
 }
-.perm-module-col {
-  text-align: right !important; font-weight: 500; min-width: 130px;
-  background: var(--surface); position: sticky; right: 0; z-index: 1;
+
+.perm-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
-.perm-action-col { min-width: 60px; font-size: 12px; color: var(--muted); }
-.perm-cell input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary); }
-.perm-table thead th input[type=checkbox] { width: 14px; height: 14px; }
-.row-active .perm-module-col { color: var(--primary); font-weight: 600; }
-.perm-table tbody tr:hover { background: var(--surface); }
+.perm-card.card-active .perm-card-head {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.perm-card-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.perm-card.card-active .perm-card-label {
+  color: var(--primary);
+}
+
+.perm-all-label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.perm-all-label input[type=checkbox] {
+  width: 15px; height: 15px; cursor: pointer; accent-color: var(--primary);
+}
+
+.perm-card-perms {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+}
+
+.perm-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+  padding: 3px 0;
+  border-radius: 5px;
+  transition: background .1s;
+}
+.perm-label:hover {
+  background: var(--surface);
+}
+.perm-label input[type=checkbox] {
+  width: 14px; height: 14px; cursor: pointer; accent-color: var(--primary); flex-shrink: 0;
+}
 </style>

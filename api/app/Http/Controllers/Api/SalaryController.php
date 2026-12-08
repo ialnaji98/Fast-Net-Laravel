@@ -113,7 +113,7 @@ class SalaryController extends BaseApiController
     // POST /api/admin/salaries
     public function store(Request $request)
     {
-        $this->requirePerm('salaries', 'add');
+        $this->requirePerm('salaries', 'pay');
         $request->validate([
             'user_id'        => 'required|integer',
             'month'          => 'required|string',

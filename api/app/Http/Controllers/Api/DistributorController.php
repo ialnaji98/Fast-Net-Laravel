@@ -172,7 +172,7 @@ class DistributorController extends BaseApiController
     // POST /api/admin/distributors/:id/payments
     public function storePayment(Request $request, int $id)
     {
-        $this->requirePerm('distributors', 'add');
+        $this->requirePerm('distributors', 'pay');
         $request->validate(['amount' => 'required|numeric|min:0.01']);
         $pid = DB::table('distributor_payments')->insertGetId([
             'distributor_id' => $id,
