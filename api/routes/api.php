@@ -166,6 +166,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/money',                [MoneyController::class, 'storeAdmin']);
         Route::put('/money/{id}',            [MoneyController::class, 'updateAdmin']);
         Route::post('/money/{id}/decide',    [MoneyController::class, 'decide']);
+        Route::delete('/money/{id}',         [MoneyController::class, 'destroyAdmin']);
         Route::get('/salaries',              [SalaryController::class, 'index']);
         Route::get('/salaries/suggest',      [SalaryController::class, 'suggest']);
         Route::post('/salaries',             [SalaryController::class, 'store']);

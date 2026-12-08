@@ -47,16 +47,19 @@
           <span v-else-if="r.status === 'rejected'" class="badge red">مرفوض</span>
           <span v-else class="badge yellow">معلّق</span>
 
-          <div v-if="r.status === 'pending'" class="req-actions">
-            <button class="btn sm" @click="openEdit(r)">
-              <span v-html="icon('edit', 13)" /> تعديل
-            </button>
-            <button class="btn sm success" @click="openSettle(r)">
-              <span v-html="icon('check', 13)" /> تسوية
-            </button>
-            <button class="btn sm danger" @click="reject(r)">رفض</button>
+          <div class="req-actions">
+            <template v-if="r.status === 'pending'">
+              <button class="btn sm" @click="openEdit(r)">
+                <span v-html="icon('edit', 13)" /> تعديل
+              </button>
+              <button class="btn sm success" @click="openSettle(r)">
+                <span v-html="icon('check', 13)" /> تسوية
+              </button>
+              <button class="btn sm danger" @click="reject(r)">رفض</button>
+            </template>
+            <span v-else-if="r.status === 'approved'" class="badge green">مسوّى</span>
+            <button class="icon-btn danger" @click="deleteRow(r)" v-html="icon('trash', 14)" title="حذف" />
           </div>
-          <span v-if="r.status === 'approved'" class="badge green">مسوّى</span>
         </div>
       </div>
     </div>
@@ -281,6 +284,16 @@ async function reject(r) {
   try {
     await api(`/admin/money/${r.id}/decide`, { method: 'POST', data: { status: 'rejected' } })
     toast('تم الرفض')
+    load()
+  } catch (e) { fail(e) }
+}
+
+async function deleteRow(r) {
+  const label = r.type === 'advance' ? 'السلفة' : 'العهدة'
+  if (!confirm(`حذف ${label} "${r.name}" (${r.amount} ₪)؟`)) return
+  try {
+    await api(`/admin/money/${r.id}`, { method: 'DELETE' })
+    toast('تم الحذف')
     load()
   } catch (e) { fail(e) }
 }

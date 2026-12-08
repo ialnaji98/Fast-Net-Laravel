@@ -253,6 +253,16 @@ class MoneyController extends BaseApiController
         return response()->json(['ok' => true]);
     }
 
+    // DELETE /api/admin/money/:id
+    public function destroyAdmin(int $id)
+    {
+        $this->requirePerm('finance', 'delete');
+        $row = DB::table('money_requests')->where('id', $id)->first();
+        if (!$row) return response()->json(['error' => 'غير موجود.'], 404);
+        DB::table('money_requests')->where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    }
+
     // POST /api/admin/money  (admin records advance directly)
     public function storeAdmin(Request $request)
     {
