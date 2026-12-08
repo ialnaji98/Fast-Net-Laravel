@@ -117,6 +117,17 @@
                   </option>
                 </select>
               </label>
+              <template v-if="!editId && form.pay_account_id">
+                <label>رقم الحوالة
+                  <input v-model="form.transfer_ref" placeholder="اختياري" />
+                </label>
+                <label>الحساب المحوَّل إليه
+                  <input v-model="form.transfer_account" placeholder="اختياري" />
+                </label>
+                <label>ملاحظة الحوالة
+                  <input v-model="form.transfer_note" placeholder="اختياري" />
+                </label>
+              </template>
             </div>
           </div>
           <footer>
@@ -211,6 +222,7 @@ const TYPE_LABELS = { jawwal: 'جوال باي', palpay: 'بال باي', bank: 
 const emptyForm = () => ({
   user_id: '', type: 'expense', reason: '', amount: '', day: new Date().toISOString().slice(0, 10),
   category: 'أخرى', paid_to: '', pay_account_id: '',
+  transfer_ref: '', transfer_account: '', transfer_note: '',
 })
 const form    = ref(emptyForm())
 const showAdd = ref(false)

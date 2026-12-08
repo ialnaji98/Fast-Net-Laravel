@@ -296,18 +296,21 @@ class MoneyController extends BaseApiController
         $type         = $request->input('type', 'expense');
 
         $id = DB::table('money_requests')->insertGetId([
-            'user_id'        => $userId,
-            'amount'         => $amount,
-            'reason'         => $reason,
-            'day'            => $day,
-            'category'       => $category,
-            'paid_to'        => $paidTo,
-            'type'           => $type,
-            'pay_account_id' => $payAccountId,
-            'status'         => 'approved',
-            'repaid'         => 0,
-            'created_at'     => $now,
-            'decided_at'     => $now,
+            'user_id'          => $userId,
+            'amount'           => $amount,
+            'reason'           => $reason,
+            'day'              => $day,
+            'category'         => $category,
+            'paid_to'          => $paidTo,
+            'type'             => $type,
+            'pay_account_id'   => $payAccountId,
+            'transfer_ref'     => $payAccountId ? ($this->str($request->input('transfer_ref',     '')) ?: null) : null,
+            'transfer_account' => $payAccountId ? ($this->str($request->input('transfer_account', '')) ?: null) : null,
+            'transfer_note'    => $payAccountId ? ($this->str($request->input('transfer_note',    '')) ?: null) : null,
+            'status'           => 'approved',
+            'repaid'           => 0,
+            'created_at'       => $now,
+            'decided_at'       => $now,
         ]);
 
         if ($type !== 'advance') {
