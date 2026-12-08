@@ -40,7 +40,9 @@
 
         <!-- Tier 3: payment info (if approved) + actions -->
         <div class="req-bottom">
-          <div v-if="r.status === 'approved'" class="req-pay-info">
+          <div v-if="r.status === 'approved'" class="req-pay-info"
+               :class="{ clickable: r.transfer_ref || r.transfer_account || r.transfer_note || r.admin_note }"
+               @click="r.transfer_ref || r.transfer_account || r.transfer_note || r.admin_note ? (openRow = openRow === r.id ? null : r.id) : null">
             <span v-html="icon('wallet', 13)" />
             <span>{{ r.account_name ? (r.account_bank || r.account_name) : 'نقداً' }}</span>
             <span v-if="r.transfer_ref" class="transfer-ref">· {{ r.transfer_ref }}</span>
@@ -60,6 +62,21 @@
               <span v-html="icon('edit', 13)" /> تعديل
             </button>
             <button class="icon-btn danger" @click="deleteRow(r)" v-html="icon('trash', 14)" title="حذف" />
+          </div>
+        </div>
+        <!-- Transfer details (expandable) -->
+        <div v-if="openRow === r.id" class="req-transfer-detail">
+          <div v-if="r.transfer_ref" class="rtd-row">
+            <span>رقم الحوالة</span><b class="ltr">{{ r.transfer_ref }}</b>
+          </div>
+          <div v-if="r.transfer_account" class="rtd-row">
+            <span>الحساب</span><b class="ltr">{{ r.transfer_account }}</b>
+          </div>
+          <div v-if="r.transfer_note" class="rtd-row">
+            <span>ملاحظة الحوالة</span><b>{{ r.transfer_note }}</b>
+          </div>
+          <div v-if="r.admin_note" class="rtd-row">
+            <span>ملاحظة المدير</span><b>{{ r.admin_note }}</b>
           </div>
         </div>
       </div>
@@ -229,6 +246,7 @@ const showAdd = ref(false)
 const editId  = ref(null)
 
 const settleModal = ref({ show: false, row: null, pay_account_id: '', note: '', transfer_ref: '', transfer_account: '', transfer_note: '' })
+const openRow     = ref(null)
 
 function openAdd() {
   editId.value  = null
@@ -353,7 +371,14 @@ onMounted(load)
   gap: 8px; padding-top: 8px; border-top: 1px solid var(--line);
 }
 .req-pay-info { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.req-pay-info.clickable { cursor: pointer; }
+.req-pay-info.clickable:hover { color: var(--primary); }
 .transfer-ref { font-size: 11.5px; color: var(--muted); }
+.req-transfer-detail { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--surface-2); border-radius: 8px; }
+.rtd-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 13px; }
+.rtd-row span { color: var(--muted); flex-shrink: 0; }
+.rtd-row b { font-weight: 600; text-align: left; }
+.ltr { direction: ltr; display: inline-block; }
 .req-actions { display: flex; gap: 6px; }
 
 .req-star { color: var(--danger, #dc2626); }
