@@ -262,7 +262,6 @@ const ADMIN_NAV = [
   { key: 'apurch',     label: 'مشتريات البطاقات',     icon: 'inbox' },
   { key: 'acardstock', label: 'مخزون البطاقات',       icon: 'card' },
   { key: 'aicards',    label: 'بطاقات المزود',        icon: 'card' },
-  { key: 'ajawwal',    label: 'طلبات جوال',           icon: 'inbox' },
   { key: 'atpls',      label: 'قوالب الاختصار',       icon: 'settings' },
   { key: 'acats',      label: 'أنواع البطاقات',       icon: 'card' },
   { key: 'apay',       label: 'حسابات الحوالات',      icon: 'wallet' },
