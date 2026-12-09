@@ -10,6 +10,22 @@ use Illuminate\Support\Facades\DB;
 
 class BroadbandController extends BaseApiController
 {
+    /**
+     * Calculate prorated subscription cost.
+     * If the period is a full month or more, return the full price.
+     * Otherwise: price × (actualDays / daysInMonth).
+     */
+    private function proratedCost(float $price, string $periodStart, string $periodEnd): float
+    {
+        if (!$price || !$periodStart || !$periodEnd) return round($price, 2);
+        $start       = Carbon::parse($periodStart);
+        $end         = Carbon::parse($periodEnd);
+        $subDays     = $start->diffInDays($end) + 1;
+        $daysInMonth = $start->daysInMonth;
+        if ($subDays >= $daysInMonth) return round($price, 2);
+        return round($price * $subDays / $daysInMonth, 2);
+    }
+
     /** Append 23:59 to a YYYY-MM-DD date string for end-of-day expiry storage. */
     private function withEOD(string $date): string
     {
@@ -299,7 +315,7 @@ class BroadbandController extends BaseApiController
         $payAmt    = $this->num($request->amount);
         $payDay    = $this->str($request->day ?? $nowDay);
         $payNote   = $this->str($request->note ?? '');
-        $subCost   = round((float)($sub->price ?? 0), 2);
+        $subCost   = $this->proratedCost((float)($sub->price ?? 0), $periodStart, $newExpDate);
 
         // bb_payments stores the subscription record (period + cost), not payment details
         $pid = DB::table('bb_payments')->insertGetId([
@@ -426,7 +442,7 @@ class BroadbandController extends BaseApiController
             return response()->json(['error' => 'الفترة المحددة تتعارض مع دفعة موجودة'], 422);
         }
 
-        $newSubCost   = $sub ? round((float)($sub->price ?? 0), 2) : 0;
+        $newSubCost   = $sub ? $this->proratedCost((float)($sub->price ?? 0), $newPeriodStart, $newExpDate) : 0;
         $newMonths    = 1;
         $newDay       = $this->str($request->input('day')  ?? $p->day);
         $newNote      = $this->str($request->input('note') ?? $p->note ?? '');

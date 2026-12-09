@@ -567,10 +567,30 @@ function calcPeriodEnd(start, months = 1) {
   return `${ty}-${tm}-${tdd}`
 }
 
-// Auto-update period_end when period_start changes (user can still override)
+function proratedCost(price, start, end) {
+  if (!price || !start || !end) return price
+  const s = new Date(start + 'T12:00:00Z')
+  const e = new Date(end   + 'T12:00:00Z')
+  const subDays    = Math.round((e - s) / 86400000) + 1
+  const daysInMonth = new Date(s.getFullYear(), s.getMonth() + 1, 0).getDate()
+  if (subDays >= daysInMonth) return price
+  return Math.round(price * subDays / daysInMonth * 100) / 100
+}
+
+function applyProrated() {
+  const price  = sub.value?.price || 0
+  const walBal = wallet.value?.balance ?? 0
+  const cost   = proratedCost(price, payForm.value.period_start, payForm.value.period_end)
+  payForm.value.amount = Math.max(0, Math.round((cost - walBal) * 100) / 100)
+}
+
+// Auto-update period_end when period_start changes, then recalculate amount
 watch(() => payForm.value.period_start, (start) => {
-  if (start) payForm.value.period_end = calcPeriodEnd(start, 1)
+  if (start) {
+    payForm.value.period_end = calcPeriodEnd(start, 1)
+  }
 })
+watch(() => payForm.value.period_end, () => { applyProrated() })
 watch(() => editPayForm.value.period_start, (start) => {
   if (start) editPayForm.value.period_end = calcPeriodEnd(start, 1)
 })
@@ -601,8 +621,8 @@ const expiryClass = computed(() => {
 const suggestedAmount = computed(() => {
   if (!sub.value?.price) return null
   const walletBal = wallet.value?.balance ?? 0
-  const due = sub.value.price - walletBal
-  return Math.max(0, Math.round(due * 100) / 100)
+  const cost = proratedCost(sub.value.price, payForm.value.period_start, payForm.value.period_end)
+  return Math.max(0, Math.round((cost - walletBal) * 100) / 100)
 })
 
 function paymentLabel(p) {
@@ -691,11 +711,13 @@ function defaultPeriodStart() {
 }
 
 function openPay() {
-  const price   = sub.value?.price || 0
-  const walBal  = wallet.value?.balance ?? 0
-  const suggested = Math.max(0, Math.round((price - walBal) * 100) / 100)
+  const price  = sub.value?.price || 0
+  const walBal = wallet.value?.balance ?? 0
   const pStart = defaultPeriodStart()
-  payForm.value = { amount: suggested || price, period_start: pStart, period_end: calcPeriodEnd(pStart, 1), paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
+  const pEnd   = calcPeriodEnd(pStart, 1)
+  const cost   = proratedCost(price, pStart, pEnd)
+  const suggested = Math.max(0, Math.round((cost - walBal) * 100) / 100)
+  payForm.value = { amount: suggested || cost, period_start: pStart, period_end: pEnd, paySelector: 'cash', day: today, note: '', sender_name: '', reference_no: '' }
   receiptFile.value = null
   showPayModal.value = true
 }
